@@ -1,0 +1,1100 @@
+# PPP 规范 v0.2：播放器侧归一化视图与两级内容源
+
+| 项目 | 内容 |
+| --- | --- |
+| 规范版本 | `0.2`（修订号 `0.2.1`，见附 B） |
+| 状态 | 冻结候选（M0），待 Kevin 签署 |
+| 日期 | 2026-12-03 |
+| 作者 | Jing（规范） |
+| 方向依据 | `docs/ppp-hpp-compat-review.md`（Zang，2026-12-03），其 §五 骨架与 Kevin 的 7 条裁决不得推翻 |
+| 事实基线 | HPP 1.0 参考实现 `huanguo-source.js`（31,043 B，757 行）、`sim.test.mjs`（410 行，含宿主 mock）、`manifest.json`、`README.md`，均来自 `brady2037/hghub-plugin@main` |
+| 配套机读文件 | `docs/schemas/ppp-manifest.schema.json`、`docs/schemas/ppp-static.schema.json`、`docs/schemas/validate.mjs` |
+| 修订记录 | **v0.2.1**（2026-12-03）：按 Zang 裁决 R1–R8 定点修订，逐条与作废条款见附 B / 附 B.1；配套 backlog 见 `docs/PPP.backlog.md` |
+
+本规范中所有关于 HPP 行为的断言均以基线源码为准；源码与本文冲突时以源码为事实、以本文为规范意图，并按 §0.4 提修订。
+
+---
+
+## 0 术语与版本策略
+
+### 0.1 术语
+
+| 术语 | 定义 |
+| --- | --- |
+| **Peer** | 一个可独立寻址的内容来源实例。由 `peerId` 唯一标识，承载一个清单条目或一份 L0 静态文档。 |
+| **Source（源）** | Peer 的实现体：L0 为一份 JSON，L1 为一个 HPP 1.0 单文件 JS 模块。 |
+| **Runtime** | 播放器内的加载、调度、归一化、缓存与安全策略执行者。是唯一允许直接接触 Source 的组件。 |
+| **PPP View** | Runtime 产出的归一化视图：`Section / Item / Detail / Playlist / Episode / Stream / Page / Comment`。播放器 UI **只**消费 PPP View，不感知档位。 |
+| **L0 / `ppp-static`** | 单份 JSON 静态档，零代码，任意静态托管可发布。 |
+| **L1 / `hpp`** | HPP 1.0 JS 模块档，宿主注入 `hg`，全 7 能力。 |
+| **能力（capability）** | HPP 的 7 个命名空间：`endpoints / home / feed / catalog / search / media / comments`。名称不得改写。 |
+| **游标（cursor）** | 插件/静态档产生的不透明分页令牌。Runtime **禁止**解析、拼接、递增或校验其内容。 |
+| **resolve** | 从「条目 + 分集」到「可播放地址列表」的过程，即 `media.resolvePlayback` 或其 L0 等价物。 |
+| **first-frame** | 播放器拿到地址后，解码器渲染出第一帧的时间点。 |
+| **deadline** | 绝对时间戳（`Date.now()` 口径），由 Runtime 下发，插件据此计算剩余预算。 |
+| **控制信号** | `CANCELLED` 与 `TIMEOUT` 两个错误码：表示调用被外力终止或预算耗尽，不是业务失败。 |
+| **builtin（内置源）** | 随播放器发布、经代码评审的源，由 Runtime 在注册时标记 `builtin=true`；**不是清单字段**。经清单/URL/本地导入的源一律 `builtin=false`（用户源）。 |
+
+### 0.2 版本号与兼容策略
+
+- 本文版本写作 `0.2`，当前修订号 `0.2.1`（见附 B）；清单与静态档中的 `ppp` / `pppVersion` 字段使用同一字符串，仍写作 `0.2`——修订号仅属文档层面，不进入字段与 Schema 口径。
+- 签署前（M0 冻结候选阶段）允许以第三位（`0.2.x`）做定点修订，记录见附 B；签署后仅按下列次/主版本策略演进。
+- **次版本（0.x）**：只允许新增可选字段、新增能力之外的元数据、放宽校验；禁止删除字段、禁止收紧既有字段语义、禁止改变错误码分类。Runtime 遇到更高的次版本 **应当** 按本版本解析并保留未知字段。
+- **主版本（x.0）**：允许破坏性变更；`ppp` 主版本不同的静态档 **必须** 被拒绝加载并给出明确提示。
+- HPP 侧版本以 `meta.protocol` 表示，当前仅 `1` 受支持：字段缺失 **视为 1** 并记 `warn`；字段存在且 ≠1 **必须** 拒绝加载（`UNSUPPORTED`）。
+- 清单条目 `protocol` 只接受 `hpp` / `ppp` / `ppp-static`；未知值 **必须** 拒绝该条目，**禁止** 强归 `hpp`（PPP-M-16）。
+
+### 0.3 与 v0.1.0-draft 的差异（废弃条款）
+
+v0.1.0-draft 已被本版取代。以下条款 **废弃**，实现方不得再按草案编码：
+
+| 草案条款 | 处置 | 原因 |
+| --- | --- | --- |
+| `interface PPPPeer { catalog?(ctx) }` 对象实现 | 废弃 | 真实 HPP 是 `export default hg => ({...})` 工厂 + 宿主注入，对象实现无法加载任何真实插件。 |
+| `media(itemId)` 一步返回地址 | 废弃 | 真实链路为 `getDetail` → `playlists/episodes` → `resolvePlayback(mediaId, episodeId, codecs)` 两段式；一步式无法表达多分集与多编码。 |
+| `dispatch()` 对所有 Peer 逐个重试（含 media） | 废弃 | `mediaId` 是 Peer 局部 ID；跨 Peer 重发会产生错播与脏数据。 |
+| `poster: string` | 废弃 | 真实字段为 `cover:{url, transform}`，封面可能是 AES-CBC 密文。 |
+| `Context{config,cache,fetch,log}` 自造上下文 | 废弃 | 宿主注入对象为 `hg{http,storage,codec,endpoint,PluginError}`，调用上下文为 `ctx{requestId,deadline,signal}`；草案对象让插件拿不到线路、错误码与取消信号。 |
+| 外层 `withTimeout()` 包裹整次调用 | 废弃 | 插件内部按 `ctx.deadline` 自行降级（返回缓存/固定线路），外层硬包裹会丢掉降级能力。外层仅保留兜底硬超时。 |
+| `page / hasNext / total` 三件套 | 废弃 | HPP 是不透明 `cursor` + `next`；`total` 仅作为可选透传。 |
+| `capabilities{catalog,search,media}` | 废弃 | 能力为 7 个命名空间；草案丢失 home/feed/comments/endpoints。 |
+| 无「线路（endpoint）」概念 | 废弃 | `endpoints.list` + `hg.endpoint.current` 是该源的核心可用性手段。 |
+| `type:'channel'\|'movie'\|'series'\|'episode'` 硬枚举 | 废弃 | 真实 `type` 是开放短标签（如 `'short'`）。 |
+| `stream.type:'hls'\|'mp4'…` | 废弃 | 真实字段为 `kind/format/codec/label` 四元组，且 `codecs` 偏好由调用方回传。 |
+| `riskLevel` 无推导规则 | 修正 | 保留三值，但改为由 `meta.mature` 确定性推导，禁止手工降级。 |
+| 清单格式未定义 | 修正 | 本版 §2 定义 PPP manifest，且必须是 HPP manifest 的超集。 |
+| `throw new Error` | 废弃 | 使用 `hg.PluginError(code, message)`，码表见 §5.12。 |
+
+另有三处语义缺陷在本版被修掉（评审 §四）：地址必须带 Peer 命名空间（§3）、双层缓存冲突（§6.4）、非功能指标口径拆分（§8）。
+
+### 0.4 规范性用语
+
+- **必须 / 禁止**：绝对要求。违反即不构成 PPP 实现。
+- **应当 / 不应当**：强建议；偏离时必须在实现说明中记录理由与影响。
+- **可以 / 无需**：可选。
+- 条款编号 `PPP-<域>-<序号>` 用于验收引用；域为 `M`（manifest）、`A`（address）、`S`（static）、`H`（hpp）、`R`（runtime）、`X`（security）、`N`（non-functional）。
+
+---
+
+## 1 分层模型
+
+### 1.1 三层结构
+
+```
+Manifest（发现层） → Peer（来源层） → PPP View（视图层） → 播放器 UI
+```
+
+1. **发现层**：一份 manifest 列出若干 Peer 描述；L0 也可以不经 manifest、直接以静态档 URL 导入。
+2. **来源层**：Peer 提供 7 个能力中的若干子集；L0 只有 `catalog`（含内联 detail 与地址）与本地搜索。
+3. **视图层**：Runtime 把任意 Peer 的输出归一化为 PPP View，并保证字段、错误、分页语义一致。
+
+**播放器 UI 禁止**直接引用 Peer、档位或 HPP 概念；它只接收 PPP View。
+
+### 1.2 PPP View 定义
+
+PPP View 是 Runtime 的唯一对外数据契约。字段使用与 HPP 相同的名字（仅做归一化，不改名），以保证桥接零翻译歧义。
+
+| View 类型 | 字段 | 说明 |
+| --- | --- | --- |
+| `Page<T>` | `items: T[]`, `next: string \| null`, `total?: number` | 所有列表能力的统一返回。`next === null` 表示结束。 |
+| `Section` | `id`, `title`, `layout:'row'`, `items: Item[]`, `more?: boolean` | `more:true` 表示该分区可通过 `listSection` 继续翻页。 |
+| `Item` | `id, title, type, cover?, description?, tags?, score?, episodeCount?, totalEpisodes?, status?, stats?, author?, entryEpisodeId?` | 卡片。字段定义见 §5.10。 |
+| `Detail` | `Item & { playlists: Playlist[], interaction?, publishedAt?, year? }` | 详情。 |
+| `Playlist` | `id, kind:'main', label, episodes: Episode[]` | 播放列表。 |
+| `Episode` | `id, index, label, title?, durationSec?, episodeNumber?` | 分集。 |
+| `Stream` | `url, kind:'media', format, codec, label` | 可播放地址。 |
+| `Comment` | `id, author{name, avatar?}, text, likes?, liked?, replyCount?, pinned?, region?, replies?` | 只读评论。 |
+
+`Item.id` 在 Peer 内 **必须** 唯一且稳定；跨 Peer 不保证唯一，因此对外地址必须带 `peerId`（§3）。
+
+### 1.3 档位定义
+
+| 档位 | 标识 | 载体 | 发布门槛 | 能力 | 安全定位 |
+| --- | --- | --- | --- | --- | --- |
+| **L0** | `ppp-static` | 单份 JSON（可 `next` 链式分页） | 任何人，任意静态托管 | `catalog` + 内联 detail/urls + 本地搜索 | 唯一安全档：无代码执行 |
+| **L1** | `hpp` | HPP 1.0 单文件 JS 模块 | 有开发能力者 | 全 7 能力 | L2 级隔离（三级口径见 §7.4），能力收窄 + 独立 realm，非 VM 沙箱 |
+
+两档并存，共用同一套 PPP View。**禁止**为 L1 引入 L0 不存在的 View 字段来表达档位差异；档位差异只在能力可用性上体现。
+
+### 1.4 能力可用性矩阵
+
+| 能力 | L0 | L1 |
+| --- | --- | --- |
+| `endpoints.list` | 不支持（单一 URL） | 支持 |
+| `home.getSections` / `listSection` | 不支持（Runtime 以 `items` 合成单分区） | 支持 |
+| `feed.list` | 不支持（Runtime 可映射到 catalog 第一页） | 支持 |
+| `catalog.getCategories` / `list` | 支持（`categories` 可选） | 支持 |
+| `search.search` | 本地子串匹配，须标注「本地搜索」 | 支持 |
+| `media.getDetail` | 内联于 `item` | 支持 |
+| `media.resolvePlayback` | 内联于 `episode.urls` | 支持 |
+| `comments.list` | 不支持 | 支持 |
+
+Runtime **必须** 把不支持的能力表达为 `UNSUPPORTED`，**禁止** 用空数组伪装成功。
+
+### 1.5 发现与导入流程
+
+1. 用户提供 manifest URL 或静态档 URL。Runtime **必须** 拒绝 `file:`、`data:`、`javascript:` 等非 HTTP(S) 方案（本地文件导入走平台原生文件选择器，见 §2.6）。
+2. Runtime 拉取文档，**必须** 以「最终 URL」（跟随重定向后的地址）作为相对路径基准。
+3. 按文档形状判定：含 `plugins` 数组 → manifest；含 `ppp` 与 `peer` → L0 静态档。两者同时出现 **必须** 判为非法。
+4. 校验通过后进入预览：展示 `name`、每个 Peer 的 `id`/`name`/`version`、档位、`riskLevel`、来源 URL 与内容哈希。
+5. 用户显式确认后写入 Peer 注册表。L1 还需满足 §7.2 的二次确认。
+
+---
+
+## 2 Manifest 规范
+
+机读定义：`docs/schemas/ppp-manifest.schema.json`（JSON Schema draft 2020-12）。Schema 与本章冲突时以本章为准，并 **必须** 同步修订 Schema。
+
+### 2.1 超集原则
+
+PPP manifest **必须** 是 HPP manifest 的超集：
+
+- HPP 清单的 `{name, description, plugins:[{id,name,version,description,url}]}` **必须** 原样通过校验，一个字段都不改、一个字段都不加即可导入。
+- 下列两个真实地址 **必须** 能被直接导入并给出等价预览（验收用例 1、2）：
+  - `https://cdn.jsdelivr.net/gh/brady2037/hghub-plugin@main/manifest.json`
+  - `https://raw.githubusercontent.com/brady2037/hghub-plugin/main/manifest.json`
+- PPP 专有字段一律可选，缺省即为 HPP 语义。
+
+### 2.2 顶层字段
+
+| 字段 | 类型 | 必需 | 缺省 | 语义 |
+| --- | --- | --- | --- | --- |
+| `name` | string(1..100) | 是 | — | 清单展示名。 |
+| `description` | string(≤2000) | 否 | `""` | 清单说明；可含人类可读提示（真实清单用它提示 Android 本地导入限制）。 |
+| `pppVersion` | string | 否 | 视为 `0.1` | 清单遵循的 PPP 版本。**主版本必须为 `0`**，否则拒绝整份清单（PPP-M-10）。 |
+| `plugins` | array(≥1) | 是 | — | Peer 描述列表。 |
+| 其他字段 | any | 否 | — | **必须** 忽略并原样保留（向前兼容）。 |
+
+### 2.3 Peer（`plugins[]` 元素）字段
+
+| 字段 | 类型 | 必需 | 缺省 | 语义 |
+| --- | --- | --- | --- | --- |
+| `id` | string，`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$` | 是 | — | 插件/来源 ID，须与 L1 模块 `meta.id` 一致；不一致时以模块 `meta.id` 为准并告警。 |
+| `name` | string(1..80) | 是 | — | 展示名。 |
+| `version` | string，`^\d+\.\d+\.\d+([-+][0-9A-Za-z.-]+)?$` | 是 | — | 须与模块 `meta.version` 一致；不一致 **必须** 使该条**导入失败**（拒绝注册，**禁止** 以 `meta.version` 静默覆盖清单值，PPP-M-07）。 |
+| `description` | string(≤1000) | 否 | `""` | 说明。 |
+| `url` | string(1..2048) | 是 | — | Peer 实现地址：L1 为 `.js` 模块，L0 为 `.json` 静态档。按 §2.5 解析。 |
+| `protocol` | `"hpp"` \| `"ppp"` \| `"ppp-static"` | 否 | `"hpp"` | 档位/协议族。缺省即 HPP —— 老清单无需改动。合法值仅 `hpp`/`ppp`/`ppp-static`；未知值必须拒绝该条目、禁止强归 `hpp`（PPP-M-16）；`ppp` 为 PPP 原生插件标识（本版识别并保留，无对应模块格式，加载时 `UNSUPPORTED`）。 |
+| `peerId` | string，`^[a-z0-9][a-z0-9._-]{0,63}$` | 否 | 由 `id` 归一化得到 | 地址命名空间标识；归一化规则见 §3.3。 |
+| `contentType` | string(1..32) | 否 | `"vod"` | 开放短标签（`vod`/`comic`/`live`…），仅用于 UI 分组提示。 |
+| `riskLevel` | `"safe"` \| `"gray"` \| `"forbidden"` | 否 | 计算值 | 只能是「下调风险」的建议值；**禁止** 低于模块 `meta.mature` 推出的等级（§7.1）。 |
+| `priority` | integer(0..100) | 否 | `50` | 调度优先级，越大越先；同值时按清单顺序。 |
+| `enabled` | boolean | 否 | 按 `builtin` 判定（§2.4） | 用户是否启用；缺省 `builtin:true` ⇒ `true`、`builtin:false`（用户源）⇒ `false`（PPP-M-17）。 |
+| `timeout` | object | 否 | `{}` | `{detail?:ms, media?:ms}`，取值 1000..60000；覆盖 Runtime 默认预算（§6.5）。 |
+| `viewTtlSec` | integer(0..86400) | 否 | — | 可选兼容扩展（v0.2.1 正式采纳；HPP 宿主忽略未知字段）：允许 Runtime 缓存该 Peer 归一化视图的最长秒数；Runtime 实际 TTL **必须** ≤ 本值且 ≤ 自身默认（§6.4）；`0` 表示不缓存。 |
+| 其他字段 | any | 否 | — | **必须** 忽略并保留。 |
+
+### 2.4 缺省规则汇总
+
+1. `protocol` 缺省 = `hpp`；`ppp-static` 必须显式声明；合法值仅 `hpp`/`ppp`/`ppp-static`，未知值必须拒绝该条目、禁止强归 `hpp`（PPP-M-16）。
+2. `enabled` 缺省按 `builtin` 判定：`builtin:true`（内置源）⇒ `true`；`builtin:false`（用户源，清单/URL/本地导入）⇒ `false`，且首次启用必须经过显式确认（§7.2）。首次启用确认与成人二次确认是两个独立状态，**禁止** 合并为一个布尔（PPP-M-17、PPP-X-04）。用户手动设置优先于一切缺省。（原「缺省 = `true`」的无条件表述作废，见附 B.1 / R2）
+3. `riskLevel` 缺省由 §7.1 计算；清单值只能更严格。
+4. `peerId` 缺省 = `id` 小写化并把不在 `[a-z0-9._-]` 的字符替换为 `-`；结果非法则 **必须** 拒绝该条目。
+5. `timeout` 缺失时用 Runtime 默认值，不继承清单级配置（本版无清单级 timeout）。
+
+### 2.5 相对 URL 解析
+
+- `url` **必须** 按「manifest 的最终 URL」解析：若 manifest 经 302 跳转，基准是跳转后的 URL，而非用户粘贴的 URL。
+- 解析使用标准 URL join 语义；结果 **必须** 为绝对 HTTPS URL。
+- 明文 HTTP 默认禁止；`allowHttp` 是**开发模式开关**（默认关闭），语义为「放行任意明文 `http`」，**不做主机白名单**；开启时 **必须** 在 UI 上标注「非加密来源」；`https → http` 降级在任何情况下禁止，**即使 `allowHttp` 已打开**（§7.5）。回环/内网/链路本地/单标签主机由**独立开关** `allowPrivateHosts` 控制，与 `allowHttp` **正交**：开发场景访问 `http://localhost` 等需**同时**打开两者；第三方源 **禁止** 同时打开两者（§7.5）。
+- 解析结果与原清单不同源时 **可以** 允许（CDN 分发常见），但 **必须** 在预览中显示真实主机名。
+- `url` 指向的文档 **必须** 再次校验：L1 模块 `meta.id`/`meta.version` 与清单一致，`meta.version` 不一致 **必须** 该条**导入失败**（禁止静默覆盖，PPP-M-07）；L0 文档 `peer.id` 归一化后与 `peerId` 一致。
+
+### 2.6 本地清单与 Android 限制
+
+- Android 文件选择器 **不能** 读取本地 `manifest.json` 同目录的相对路径插件文件（上游 README 明确记载）。因此 Android 本地导入 **必须** 要求用户直接选择 `.js`（L1）或 `.json` 静态档（L0），**禁止** 引导用户选择本地 manifest。
+- 桌面端本地 manifest **可以** 使用相对路径，基准为 `file://` 所在目录；此时 `url` 允许 `file:`，但 Runtime **必须** 在预览中标注「本地未签名来源」，并按 L1 规则二次确认。
+- 远程 manifest **禁止** 指向 `file:` URL。
+
+### 2.7 校验与错误
+
+| 情形 | 处理 |
+| --- | --- |
+| 文档非 JSON / 超过 256 KB | 拒绝，`INVALID_ARGUMENT` |
+| `plugins` 为空 | 拒绝，`INVALID_ARGUMENT` |
+| 单个条目字段非法（含 `protocol` 未知值——必须拒绝该条，禁止强归 `hpp`） | **必须** 跳过该条目并在预览中列出原因，其余条目不受影响（PPP-M-16） |
+| 同 `peerId` 重复（同一清单内） | **必须** 拒绝后者并告警 |
+| `pppVersion` 主版本 ≠ `0` | 拒绝整份清单（PPP-M-10） |
+| L1 模块 `meta.version` 与清单条目 `version` 不一致 | 该条**导入失败**，禁止以 `meta.version` 覆盖（PPP-M-07） |
+| 未知字段 | 接受并保留，不报错 |
+
+---
+
+## 3 地址规范
+
+### 3.1 URN 语法
+
+```
+ppp-uri      = "ppp://" peer-id "/" item-id [ "#" episode-id ]
+peer-id      = 1*( ALPHA / DIGIT / "." / "_" / "-" )
+item-id      = 1*( pchar )        ; pchar 见 RFC 3986，禁止未编码的 "/" "?" "#"
+episode-id   = 1*( pchar )
+```
+
+示例：
+
+```
+ppp://hghub.huangguo/42          ; 条目
+ppp://hghub.huangguo/42#1        ; 第 1 集
+ppp://my-shorts/w1#3             ; L0 静态档分集
+```
+
+### 3.2 解析规则
+
+1. `peerId` 取自 authority，**必须** 小写化后匹配注册表；未注册 → `NOT_FOUND`。
+2. `itemId` 取第一个 `/` 之后的 path，百分号解码一次；**禁止** 二次解码。
+3. `episodeId` 取 fragment，百分号解码一次；空 fragment（末尾只有 `#`）视为非法 → `INVALID_ARGUMENT`。
+4. 无 `episodeId` 时：优先用 `item.entryEpisodeId`，其次用 `detail.playlists[0].episodes[0].id`；都没有 → `NOT_FOUND`。
+5. `itemId` / `episodeId` **必须** 原样传给插件（`media.getDetail({id})` / `resolvePlayback({mediaId,episodeId})`），**禁止** 做数字归一化、补零、去前导零等加工。
+6. 未知 query 参数 **必须** 忽略；实现 **禁止** 依赖它们。
+
+### 3.3 peerId 字符集与归一化
+
+- 合法字符：`a-z 0-9 . _ -`，首字符必须为 `a-z0-9`，长度 1..64。
+- 归一化：`id.toLowerCase()`，非合法字符替换为 `-`，连续 `-` 折叠，去掉首尾 `-`；结果为空或超长则拒绝该条目。
+- 例：`hghub.huangguo` → `hghub.huangguo`；`My Source/1` → `my-source-1`。
+- 归一化 **只发生一次**，在注册时完成并持久化；运行期 **禁止** 重新归一化，否则会改变已发布地址。
+
+### 3.4 冲突与重装
+
+| 情形 | 处理 |
+| --- | --- |
+| 同 `peerId`、同 `url`、版本更高 | 允许更新；保留用户设置（启用状态、线路选择） |
+| 同 `peerId`、同 `url`、版本相同 | 允许覆盖（调试场景），**必须** 清空该 Peer 的视图缓存 |
+| 同 `peerId`、不同 `url` | **必须** 拒绝，除非用户显式选择「替换来源」；替换后清空该 Peer 的全部缓存与存储命名空间 |
+| 地址指向的 `peerId` 与注册表不一致 | 拒绝加载，`UPSTREAM_CHANGED` |
+| 两条清单提供同 `peerId` | 先注册者生效，后注册者进入「冲突待裁决」状态，不自动覆盖 |
+
+### 3.5 绑定规则（硬约束）
+
+- `itemId` 与 `episodeId` 是 **Peer 局部 ID**。解析播放地址时，Runtime **禁止** 把 `mediaId` 发给另一个 Peer。
+- 跨 Peer 重试 **仅允许** 出现在无状态查询能力：`home`、`feed`、`catalog`、`search`。
+- `media.getDetail`、`media.resolvePlayback`、`comments.list` **必须** 绑定发起时的 `peerId`；Peer 不可用时直接失败，**禁止** 换源。
+- 分享地址 **必须** 使用 §3.1 的完整 URN；**禁止** 只分享裸 `itemId`。
+
+---
+
+## 4 L0 静态档规范
+
+机读定义：`docs/schemas/ppp-static.schema.json`（draft 2020-12）。本章与 Schema 冲突时以本章为准并同步修订 Schema。
+
+### 4.1 形态
+
+L0 是 **单份 JSON 文档**，可直接托管在任意静态服务器（Gist、jsDelivr、对象存储、自建）。文档自带 `peer` 身份、条目、内联详情与播放地址。分页通过 `next` 指向下一份同构文档。
+
+```json
+{
+  "ppp": "0.2",
+  "peer": { "id": "my-shorts", "name": "我的短剧源", "contentType": "vod" },
+  "categories": [{ "id": "all", "label": "全部" }],
+  "items": [ /* 见 §4.3 */ ],
+  "next": "https://cdn.example.com/ppp/page2.json"
+}
+```
+
+### 4.2 顶层字段
+
+| 字段 | 类型 | 必需 | 缺省 | 语义 |
+| --- | --- | --- | --- | --- |
+| `ppp` | string，`^0\.[0-9]+$` | 是 | — | 规范版本；主版本不匹配 → 拒绝。 |
+| `peer` | object | 是 | — | `{id, name, contentType?, mature?, description?}`；`id` 按 §3.3 归一化。 |
+| `peer.mature` | boolean | 否 | `false` | `true` ⇒ `riskLevel='gray'`（§7.1）。 |
+| `categories` | array | 否 | `[]` | `{id,label}`；缺省时 Runtime 合成单一「全部」分类。 |
+| `items` | array | 是 | — | 条目列表；单份文档 **应当** ≤ 200 条，**禁止** 超过 500 条。 |
+| `next` | string \| null | 否 | `null` | **对外可用**的下一份文档 URL（绝对地址或相对路径，按当前文档最终 URL 解析）；`null`/缺失 = 结束；**禁止** 把偏移量、页码等内部状态作为 `next` 对外暴露（PPP-S-02）。 |
+| `generatedAt` | string (ISO 8601) | 否 | — | 生成时间，仅用于 UI 展示与缓存判断。 |
+
+### 4.3 条目与内联详情
+
+| 字段 | 类型 | 必需 | 缺省 | 语义 |
+| --- | --- | --- | --- | --- |
+| `id` | string，禁止含空白 `/` `?` `#` | 是 | — | Peer 内唯一；直接用于 URN。 |
+| `title` | string(1..200) | 是 | — | 标题。 |
+| `type` | string，`^[a-z][a-z0-9-]{0,15}$` | 否 | `"short"` | 开放短标签，与 HPP 一致。 |
+| `cover` | string \| object | 否 | — | 见 §4.4。 |
+| `description` | string(≤2000) | 否 | — | 简介。 |
+| `tags` | string[]（≤20） | 否 | `[]` | 标签。 |
+| `score` | number(0..10) | 否 | — | 评分。 |
+| `episodeCount` / `totalEpisodes` | integer(≥0) | 否 | — | 已更/总集数。 |
+| `status` | `"ongoing"` \| `"finished"` | 否 | — | 连载状态。 |
+| `stats` | object | 否 | — | `{plays,likes,favorites,comments}`，均为非负整数。 |
+| `author` | object | 否 | — | `{id,name,avatar?,followers?}`。 |
+| `entryEpisodeId` | string | 否 | 首集 `id` | 无 fragment 时的默认分集。 |
+| `categoryIds` | string[] | 否 | `[]` | 归属分类，供 `catalog.list` 过滤。 |
+| `playlists` | array(≥1) | 是 | — | 内联详情；结构同 §1.2 的 `Playlist`。 |
+
+`Playlist`：`{id, kind?, label?, episodes[]}`，`kind` 缺省 `"main"`，本版 **仅允许** `"main"`；`episodes` 至少 1 条。
+
+`Episode`：`{id, index, label?, title?, durationSec?, urls[]}`；`index` 从 1 连续递增；`label` 缺省为 `String(index)`；`urls` 至少 1 条且 **禁止** 超过 8 条。
+
+`urls[]` 元素（即 Stream 的内联形式）：
+
+| 字段 | 类型 | 必需 | 缺省 | 语义 |
+| --- | --- | --- | --- | --- |
+| `url` | string，`^https?://` | 是 | — | 播放地址；`http` 仅在显式 `allowHttp` 下可用（§7.5）。 |
+| `kind` | `"media"` | 否 | `"media"` | 固定值；出现其他值 Runtime 必须忽略该条。 |
+| `format` | string | 否 | `"hls"` | 开放短标签：`hls`/`mp4`/`dash`；未知值保留但不默认选中。 |
+| `codec` | `"h264"` \| `"hevc"` | 否 | `"h264"` | 编码。 |
+| `label` | string(≤40) | 否 | — | 线路名（如「线路2(HEVC)」）。 |
+| `headers` | object<string,string> | 否 | `{}` | 播放该地址时必须附带的请求头（如 `Referer`）。 |
+
+### 4.4 封面双形态
+
+`cover` 允许两种形态，Runtime **必须** 都支持：
+
+1. **字符串**：`"https://cdn.example.com/a.jpg"` —— 直接加载。
+2. **资源对象**：`{ "url": "...", "transform": { "type": "aes-cbc", "key": "<base64>", "iv": "<base64>", "padding": "pkcs7" } }` —— 与 HPP `cover` 完全同构。
+
+约束：
+
+- `transform.key` / `transform.iv` 是 **UTF-8 字节的 Base64**，不是十六进制。AES-CBC 的 IV 长度必须 16 字节；`key` 长度必须为 16/24/32 字节。
+- `transform.padding` 本版仅允许 `"pkcs7"`。
+- Runtime **必须** 解密后再交给图像栈；**禁止** 把密文直接当图片渲染（会产生破图或信息泄露）。
+- 解密失败（key 长度非法、填充错误、网络失败）**必须** 显示占位图并记录错误，**禁止** 静默重试超过 1 次。
+- Runtime **必须** 限制解密后图像尺寸（建议 ≤ 4096×4096）与字节数（≤ 8 MB），防止解压炸弹。
+
+### 4.5 分页（`next`）
+
+- `next` 是字符串时，**必须** 是**对外可用的下一份文档 URL**：按当前文档的 **最终 URL** 解析相对路径得到绝对地址；`null` 或缺失表示结束。
+- Runtime **必须** 原样使用 `next`，**禁止** 改写、拼接、去参数、缓存成页码，**禁止** 把偏移量、页码、条数等内部状态暴露为 `next`（PPP-S-02）。
+- 翻页结果 **必须** 按 `item.id` 去重（同页内重复为非法，跨页重复 **应当** 跳过并在诊断中记录）。
+- 单次会话 **硬上限**：最多跟随 **50 页**、累计加载条目最多 **5000 条**；任一触顶 **必须** 停止并提示「目录过深」（PPP-S-16）。
+- `next` 指向非同源主机时 **可以** 允许，但 **必须** 按 §7.5 出口策略校验（HTTPS、非回环/内网/链路本地/单标签主机）。
+
+### 4.6 本地搜索语义
+
+L0 没有远程搜索端点，Runtime **必须** 在已加载条目上做本地匹配：
+
+- 匹配字段：`title`、`tags[]`、`author.name`、`description`。
+- 匹配方式：Unicode 大小写不敏感的子串匹配；查询 **必须** trim；空查询返回空结果。
+- 排序：`title` 命中优先于 `tags`，其次按 `score` 降序、`id` 升序稳定排序。
+- 结果 `next` **必须** 为 `null`（本地搜索不分页），UI **必须** 标注「本地搜索」。
+- 本地搜索 **必须** 只覆盖已加载部分（≤50 页 / ≤5000 条，PPP-S-16）；UI **必须** 明确声明「仅覆盖已加载部分」，**禁止** 暗示覆盖全量目录（PPP-S-17）。
+
+### 4.7 Runtime 对 L0 的合成规则
+
+| 能力 | 行为 |
+| --- | --- |
+| `catalog.getCategories` | 返回文档 `categories`；缺失时返回 `[{id:"all",label:"全部"}]`。 |
+| `catalog.list` | 按 `categoryIds` 过滤；`categoryId` 缺失或 `all` 返回全部；`sort` 仅支持 `latest`（按文档顺序），其他值 → `UNSUPPORTED`。 |
+| `home.getSections` | 合成单分区 `{id:"latest", title: peer.name, layout:"row", items, more: next !== null}`。 |
+| `feed.list` | 等价于 `catalog.list({categoryId:"all"})`。 |
+| `media.getDetail` | 返回条目本身（已含 `playlists`）。 |
+| `media.resolvePlayback` | 在该分集的 `urls` 上按 `codecs` 偏好排序后返回 `{streams, durationSec?}`；**不发起任何网络请求**。 |
+| `comments.list` | `UNSUPPORTED`。 |
+
+### 4.8 L0 限制
+
+- **禁止** 在 L0 中出现任何可执行内容（`<script>`、JS 表达式、模板）；Runtime 只按 JSON 解析，且 **必须** 以 `JSON.parse` 严格解析，禁止 `eval`/`Function`。
+- 单份文档 **禁止** 超过 1 MB；超过则拒绝并提示拆分。
+- L0 **禁止** 声明 `headers` 之外的可执行能力（如自定义请求、签名算法）；需要这些能力必须升级为 L1。
+
+---
+
+## 5 L1 桥接规范
+
+### 5.1 模块形态
+
+- L1 是 **单文件 ES 模块**，零 `import`（含动态 `import()`）。出现任何 `import` **必须** 拒绝加载。
+- 导出两个符号：
+  - `export const meta = {...}`
+  - `export default hg => ({ endpoints, home, feed, catalog, search, media, comments })`
+- 工厂函数 **必须** 被调用一次并缓存结果；同一模块实例在 Runtime 生命周期内 **应当** 复用，以保留插件内部闭包状态（如线路缓存引用）。
+- 工厂返回对象中的能力 **可以** 缺失；缺失等同 `UNSUPPORTED`。
+- 工厂 **可以** 抛错；抛错时该 Peer 进入不可用状态，`UPSTREAM_CHANGED`。
+
+### 5.2 `meta` 字段
+
+| 字段 | 类型 | 必需 | 语义 |
+| --- | --- | --- | --- |
+| `id` | string | 是 | 唯一 ID；与清单 `id` 不一致时以本字段为准并告警。 |
+| `name` | string | 是 | 展示名。 |
+| `version` | string | 是 | 语义化版本；与清单 `version` 不一致 **必须** 该条**导入失败**（PPP-M-07）。 |
+| `protocol` | number | 否（缺失视为 `1`） | 本版仅接受 `1`：缺失 **视为 1** 并记 `warn`；存在且 ≠1 → `UNSUPPORTED`（PPP-H-17）。 |
+| `kind` | string | 否 | 本版仅 `"source"`；其他值 **可以** 加载但 UI 应标注非内容源。 |
+| `mature` | boolean | 否 | 成人内容标记；`true` ⇒ `riskLevel='gray'`（§7.1）。缺省 `false`。 |
+| `defaultHeaders` | object<string,string> | 否 | 每个请求都必须合并的请求头（§5.13）。 |
+| `description` | string | 否 | 说明。 |
+| `viewTtlSec` | number \| object | 否 | 可选兼容扩展（v0.2.1 正式采纳）：缓存 TTL 上限（§6.4），`0` 表示不缓存；HPP 宿主忽略未知字段，故为兼容扩展。 |
+
+### 5.3 `hg.http.fetch` 契约
+
+签名：`hg.http.fetch(req) => Promise<{ok, status, url, data}>`。`req` 字段：
+
+| 字段 | 类型 | 必需 | 缺省 | 宿主必须实现的行为 |
+| --- | --- | --- | --- | --- |
+| `url` | string | 是 | — | 绝对 HTTPS（`http` 仅在显式 `allowHttp`）。宿主 **必须** 在代理改写 **之前** 按 §7.5 校验并拒绝 `file:`/`data:`/`javascript:`/`ppp:`、userinfo、回环/内网/链路本地/单标签主机（含整数与十六进制字面量 IP），重定向后对最终 URL 重校验，违反抛确定性错误码（§7.5）。 |
+| `method` | string | 否 | `GET` | 大写化；非 GET 时允许 `body`。 |
+| `query` | object | 否 | — | 宿主负责百分号编码并合并进 URL；已存在的同名参数由 `query` 覆盖。值为 `null`/`undefined` 的键 **必须** 丢弃。 |
+| `headers` | object | 否 | — | 与 `meta.defaultHeaders`、Runtime 头合并，优先级见 §5.13。 |
+| `body` | `{json: any}` | 否 | — | 宿主序列化为 JSON 并设 `Content-Type: application/json`；`GET` 请求带 `body` → `INVALID_ARGUMENT`。 |
+| `signal` | AbortSignal | 否 | — | **必须** 原样绑定到底层请求；abort 时 reject `CANCELLED`。 |
+| `responseType` | `"json"` \| `"text"` | 否 | `"json"` | `json` 时 `data` 为解析后的值；解析失败 → `UPSTREAM_CHANGED`。`text` 时 `data` 为字符串。 |
+| `timeoutMs` | number | 否 | 15000 | 单请求预算。宿主 **必须** 取 `min(timeoutMs, deadline 剩余, 全局上限)`；≤0 时立即 reject `TIMEOUT`。 |
+| `retry` | number | 否 | 0 | 宿主级重试次数，**只** 对网络错误与 5xx 生效；**禁止** 对 4xx、`CANCELLED`、`TIMEOUT` 重试。 |
+| `maxBytes` | number | 否 | 8 MB | 响应体上限；超出 **必须** 中止并 reject `UPSTREAM_CHANGED`（不得静默截断）。 |
+| `credentials` | `"omit"` \| `"same-origin"` \| `"include"` | 否 | `"omit"` | 缺省不带凭据；插件显式请求才允许。 |
+| `redirect` | `"follow"` \| `"manual"` \| `"error"` | 否 | `"follow"` | `manual` 时 3xx 不跟随，返回 `ok:false` 与原 URL。 |
+
+响应对象：
+
+| 字段 | 类型 | 语义 |
+| --- | --- | --- |
+| `ok` | boolean | `status` 在 200..299 内。 |
+| `status` | number | HTTP 状态码。 |
+| `url` | string | **最终 URL**（跟随重定向后的地址）；`redirect:'manual'` 时为请求 URL。插件依赖它做同源校验。 |
+| `data` | any | 按 `responseType` 解析后的值。 |
+
+实现约束：
+
+- 宿主 **禁止** 在 `ok:false` 时抛异常；**必须** 正常返回，由插件决定映射（真实插件把 401/404/429 映射为 `AUTH_REQUIRED`/`NOT_FOUND`/`RATE_LIMITED`）。
+- 宿主 **禁止** 自动重试非幂等请求（`POST`），即使 `retry > 0`。
+- 宿主 **必须** 在响应体解码失败时给出 `UPSTREAM_CHANGED`，而不是 `NETWORK`。
+- 上述字段集合是真实插件的实测使用面：`responseType`、`timeoutMs`、`retry`、`maxBytes`、`credentials`、`redirect`、`body.json`、`query` 均出现在基线源码中，桥接层 **禁止** 只实现 `{url,method,query,body,headers,signal}` 六个字段。
+
+### 5.4 `hg.storage`
+
+| 方法 | 签名 | 语义 |
+| --- | --- | --- |
+| `get` | `(key) => Promise<any \| undefined>` | 返回 **已反序列化** 的值（真实插件直接当数组/对象用）；缺失或过期返回 `undefined`。 |
+| `set` | `(key, value, opts?) => Promise<void>` | `opts.ttlSec` 为秒；缺省表示不过期。`value` **必须** 可 JSON 序列化。 |
+| `remove` | `(key) => Promise<void>` | 删除。 |
+
+- 命名空间 **必须** 为 `peer:<peerId>:<key>`，不同 Peer 之间 **禁止** 互相读写。
+- 单键上限 256 KB，单 Peer 总上限 2 MB；超出 **必须** reject，**禁止** 静默丢弃。
+- `ttlSec` 由宿主执行；过期条目在 `get` 时 **必须** 返回 `undefined`，并 **可以** 惰性清理。
+- 存储 **禁止** 跨设备同步，**禁止** 存放凭据明文。
+
+### 5.5 `hg.codec`
+
+| 方法 | 签名 | 语义 |
+| --- | --- | --- |
+| `utf8Encode` | `(s: string) => Uint8Array` | UTF-8 编码。 |
+| `base64Encode` | `(v: Uint8Array \| ArrayBuffer \| string) => string` | 字节 → 标准 Base64（带 `=` 填充）；字符串入参按 UTF-8 编码后转 Base64。**禁止** 输出 URL-safe 变体。 |
+
+真实插件用它构造封面变换的 `key`/`iv`：`base64Encode(utf8Encode('f5d965df75336270'))`。宿主实现 **必须** 与之逐字节等价，否则封面全部解不开。
+
+### 5.6 `hg.endpoint`
+
+`hg.endpoint.current` 为 `{id, url, label} | null`。
+
+- Runtime **必须** 在每次调用前设置该值：优先用户选定线路，其次 `endpoints.list` 的第一条；列表为空时 **必须** 允许为 `null`（真实插件用 `hg.endpoint.current ? ... : MAIN` 兜底，模拟宿主默认即 `null`）。
+- **禁止** 在调用进行中改动 `current`；线路切换 **必须** 在下一次调用生效。
+- `url` **必须** 是绝对 HTTPS 地址，且已在注册时通过同源/域名校验。
+
+### 5.7 `hg.PluginError`
+
+- 必须是 **可 `new` 的类**，实例含 `code: string` 与 `message: string`，并 `extends Error`。
+- Runtime **禁止** 依赖 `instanceof` 判定（跨 realm 会失效），**必须** 读取 `err.code`。
+- 未提供构造器或抛普通 `Error` 时，Runtime **必须** 归一化为 `UPSTREAM_ERROR` 并保留 `message`。
+
+### 5.8 调用签名与预算
+
+所有能力函数为 `fn(params, ctx)`，`ctx = { requestId, deadline: number | null, signal }`。
+
+- `deadline` 是 **绝对时间戳**；`null` 表示无预算限制（仅在测试/预取场景由 Runtime 显式传入）。
+- Runtime **禁止** 用 `Promise.race` 包裹插件调用作为主要超时手段；**必须** 下发 `deadline`，并在 `deadline + 500ms` 处 abort `signal` 兜底。
+- 插件内部会按 `deadline` 缩短每次 `timeoutMs`（真实实现：`min(maximum, deadline - now)`），桥接层 **必须** 让 `ctx.deadline` 与宿主计时器使用同一时钟源（`Date.now()`）。
+- 能力函数 **可以** 同步返回非 Promise 值（真实实现 `catalog.getCategories()` 无参且同步返回数组）。Runtime **必须** `await` 兼容两者，**禁止** 假定返回 Promise 才能 `.then`。
+- 能力函数 **可以** 不使用 `ctx`；Runtime **禁止** 因未使用 `ctx` 而判定插件不合规。
+
+### 5.9 7 能力映射表
+
+| 能力 | 方法 | 入参 | 返回 | Runtime 归一化 |
+| --- | --- | --- | --- | --- |
+| `endpoints` | `list` | `{refresh?: boolean}` | `Endpoint[]`（**裸数组**） | 直接映射，**不套 `Page`**；空数组视为无线路。 |
+| `home` | `getSections` | `{}` | `{items: Section[], next: null}` | 透传；`next` 必须为 `null`。 |
+| `home` | `listSection` | `{sectionId: string, cursor?: string}` | `Page<Item>` | 透传；未知 `sectionId` → `NOT_FOUND`。 |
+| `feed` | `list` | `{cursor?: string}` | `Page<Item>` | 透传；可缺 `entryEpisodeId`。 |
+| `catalog` | `getCategories` | `{}`（可被忽略） | `{id,label,sorts?:{id,label}[]}[]` | 裸数组，**不套 `Page`**。 |
+| `catalog` | `list` | `{categoryId?: string, sort?: string, cursor?: string}` | `Page<Item>` | 透传；`total` 可选。 |
+| `search` | `search` | `{query: string, cursor?: string}` | `Page<Item>` | 透传；空查询插件可返回空页。 |
+| `media` | `getDetail` | `{id: string}` | `Detail` | 校验 `playlists` 非空。 |
+| `media` | `resolvePlayback` | `{mediaId: string, episodeId: string, codecs?: string[]}` | `{streams: Stream[], durationSec?: number}` | 必须 `streams.length ≥ 1`，否则 `UPSTREAM_CHANGED`。 |
+| `comments` | `list` | `{target:{kind:'media', mediaId: string, episodeId?: string}, cursor?: string}` | `Page<Comment>` | 透传。 |
+
+补充约束：
+
+- `endpoints.list`、`catalog.getCategories` 返回 **裸数组**，不是 `Page`；Runtime **禁止** 对其做 `items/next` 解包，否则会得到空列表。
+- 游标 **必须** 原样透传：Runtime **禁止** 解析、校验、重置或把 `null` 改成 `undefined`。
+- 真实实现中非法游标会被插件静默回退到第 1 页；Runtime **禁止** 抢先校验游标，否则会改变该行为并造成重复页。
+- `refresh:true` 只由用户显式「刷新线路」触发；Runtime **禁止** 在常规调用中传 `refresh`。
+
+### 5.10 `Item` 字段映射
+
+| View 字段 | HPP 字段 | 类型 | 必需 | 备注 |
+| --- | --- | --- | --- | --- |
+| `id` | `id` | string | 是 | 保持字符串，**禁止** 转数字后再回写。 |
+| `title` | `title` | string | 是 | 插件已提供兜底。 |
+| `type` | `type` | string | 是 | 开放标签（`short` 等），**禁止** 用枚举校验。 |
+| `cover` | `cover` | `{url, transform?}` | 否 | 无封面时省略，UI 用占位图。 |
+| `description` | `description` | string | 否 | — |
+| `tags` | `tags` | string[] | 否 | 插件截断到 20 个。 |
+| `score` | `score` | number(0..10) | 否 | — |
+| `episodeCount` | `episodeCount` | integer | 否 | 已更新集数。 |
+| `totalEpisodes` | `totalEpisodes` | integer | 否 | 总集数。 |
+| `status` | `status` | `ongoing`\|`finished` | 否 | — |
+| `stats` | `stats` | `{plays,likes,favorites,comments}` | 否 | 各键可选。 |
+| `author` | `author` | `{id,name,avatar?,followers?}` | 否 | `avatar` 同样是资源对象。 |
+| `entryEpisodeId` | `entryEpisodeId` | string | 否 | `feed` 强制提供 `'1'`；缺失时 Runtime 取首集。 |
+
+`Detail` 在 `Item` 之上追加：
+
+| 字段 | 类型 | 必需 | 备注 |
+| --- | --- | --- | --- |
+| `playlists` | `Playlist[]` | 是 | 至少 1 个；当前实现只有 `{id:'main', kind:'main'}`。 |
+| `interaction` | `{liked?: boolean, favorited?: boolean}` | 否 | 用户互动状态；**必须** 透传，供 UI 显示已赞/已藏。 |
+| `publishedAt` | number（epoch ms） | 否 | 上游 `created_at` 解析失败时省略。 |
+| `year` | number | 否 | 由 `publishedAt` 推导。 |
+
+`Playlist` / `Episode`：
+
+| 类型 | 字段 | 必需 | 备注 |
+| --- | --- | --- | --- |
+| `Playlist` | `id`, `kind`, `label`, `episodes` | `id`/`episodes` 必需 | `kind` 本版恒为 `main`。 |
+| `Episode` | `id`, `index`, `label` | 是 | `id` 是字符串（如 `"1"`），**禁止** 当作数组下标。 |
+| `Episode` | `title?`, `durationSec?` | 否 | `durationSec` 单位秒。 |
+| `Episode` | `episodeNumber?` | 否 | PPP 扩展：保留插件给出的原始集号（可能与 `index` 不同，例如缺集时）。 |
+| `Comment` | `id`, `author.name`, `text` | 是 | 空正文/空回复由插件过滤。 |
+| `Comment` | `likes?`, `liked?`, `replyCount?`, `pinned?`, `region?`, `replies?` | 否 | `replies` 最多 3 条。 |
+
+Runtime **必须** 保留未知字段（向前兼容），但 UI **禁止** 依赖未知字段。
+
+### 5.11 `Stream` 字段映射与 codecs
+
+| View 字段 | HPP 字段 | 必需 | 备注 |
+| --- | --- | --- | --- |
+| `url` | `url` | 是 | 绝对 HTTPS。 |
+| `kind` | `kind` | 是 | 恒为 `'media'`。 |
+| `format` | `format` | 是 | 开放标签；本版真实值为 `'hls'`。 |
+| `codec` | `codec` | 是 | `'h264'` \| `'hevc'`；未来可扩展。 |
+| `label` | `label` | 是 | 如 `'标准'` / `'HEVC'`。 |
+
+`codecs` 偏好：
+
+- Runtime **必须** 把用户/播放器偏好数组原样作为 `params.codecs` 传入，**禁止** 过滤、去重、排序或补默认值。
+- 插件按数组顺序对候选排序，未列出的编码排在最后；空数组/缺失表示保持上游顺序（真实实现为 `h264` 在前、`hevc` 在后）。
+- Runtime **禁止** 在拿到 `streams` 后再次按 `codecs` 重排；**禁止** 丢弃未被偏好的候选。
+- 播放器选流 **应当** 取 `streams[0]`，失败时按顺序回退到后续候选（同一次 `resolve` 内，不重新请求）。
+
+### 5.12 错误码映射与重试语义
+
+基线源码实际会抛出：`INVALID_ARGUMENT`、`UNSUPPORTED`、`NOT_FOUND`、`UPSTREAM_CHANGED`、`CANCELLED`、`TIMEOUT`、`AUTH_REQUIRED`、`AUTH_EXPIRED`、`RATE_LIMITED`、`UPSTREAM_ERROR`、`NETWORK`、`CONTENT_LOCKED`（后六个由 HTTP 状态或上游业务码映射而来，`sim.test.mjs` 逐条断言其必须原样传播）。
+
+| `err.code` | Runtime 分类 | 可重试（同 Peer） | 可换 Peer（仅列表类） | 计入熔断 |
+| --- | --- | --- | --- | --- |
+| `CANCELLED` | 控制信号 | 否 | **否**（终止整次调用） | 否 |
+| `TIMEOUT` | 控制信号 | 否 | 是（仅 home/feed/catalog/search，且总预算仍有余） | 是 |
+| `INVALID_ARGUMENT` | 调用方错误 | 否 | 否 | 否 |
+| `NOT_FOUND` | 业务结果 | 否 | 是 | 否 |
+| `UNSUPPORTED` | 能力缺失 | 否 | 是 | 否 |
+| `AUTH_REQUIRED` / `AUTH_EXPIRED` | 鉴权 | 否 | 否（可切线路） | 否 |
+| `CONTENT_LOCKED` | 业务结果 | 否 | 否 | 否 |
+| `RATE_LIMITED` | 限流 | 否（冷却后） | 是 | 是 |
+| `NETWORK` | 传输 | 是（≤1） | 是 | 是 |
+| `UPSTREAM_ERROR` | 上游 | 是（≤1） | 是 | 是 |
+| `UPSTREAM_CHANGED` | 上游结构变化 | 否 | 是 | 是 |
+| 未知码 | 按 `UPSTREAM_ERROR` 处理，**保留原码** | 是（≤1） | 是 | 是 |
+
+硬规则：
+
+1. `CANCELLED` **必须** 立即终止整次调用并原样上抛；Runtime 和 UI **禁止** 把它显示为错误，**禁止** 换 Peer。
+2. `TIMEOUT` 在 `media.getDetail` / `media.resolvePlayback` / `comments.list` 中 **必须** 原样上抛，**禁止** 换 Peer。
+3. 列表类能力在多 Peer 调度时，若某 Peer `TIMEOUT` 而总预算仍有余，**可以** 尝试下一 Peer；但若全部失败，**必须** 上抛 `TIMEOUT`（不得降级为 `UPSTREAM_ERROR`）。
+4. 插件自身已在 `apiGet` 上使用 `retry:1`；Runtime **禁止** 对同一请求再叠加超过 1 次重试，避免请求放大。
+5. `INVALID_ARGUMENT` 与 `NOT_FOUND` **禁止** 计入熔断，否则用户输错一次就会拖垮整个源。
+
+### 5.13 `defaultHeaders` 合并
+
+合并优先级（后者覆盖前者，键名大小写不敏感）：
+
+```
+Runtime 基础头（Accept、Accept-Language）
+  < meta.defaultHeaders
+  < 能力函数内的 req.headers
+  < 播放器显式注入头（仅 L0 的 urls[].headers）
+```
+
+- `meta.defaultHeaders` **必须** 应用到 **每一次** `hg.http.fetch`，包括 `responseType:'text'` 的页面抓取与探测请求。
+- Runtime **禁止** 覆盖插件显式设置的 `Referer` / `User-Agent` / `Cookie`。
+- Runtime **必须** 禁止插件设置受限头：`Host`、`Content-Length`、`Connection`、`Cookie`（仅允许插件读，不允许跨域写）。
+- L0 的 `urls[].headers` **仅** 作用于该条播放地址的请求，**禁止** 泄漏到目录请求。
+
+### 5.14 线路（endpoint）
+
+- 若插件实现 `endpoints.list`，Runtime **必须** 在加载后调用一次（带 `refresh:false`，允许命中插件缓存），并把结果作为该 Peer 的线路表。
+- `endpoints.list` 返回空数组时，Runtime **必须** 使用 `hg.endpoint.current=null`，由插件内置兜底；**禁止** 因此判定 Peer 不可用（验收用例 9）。
+- 用户切换线路 **必须** 持久化到 `peer:<peerId>:route`，并在下次调用生效；切换后 **必须** 清空该 Peer 的视图缓存。
+- 线路健康与 Peer 熔断分开计数：线路失败 **可以** 自动回落到第一条可用线路，但不得因此停用整个 Peer。
+
+---
+
+## 6 Runtime 规范
+
+### 6.1 加载流程
+
+1. **取文档**：按 URL 拉取，`redirect:'follow'`，上限 1 MB（manifest）/ 4 MB（L1 模块），`timeoutMs=10000`。
+2. **形状判定**：manifest / L0 静态档（§1.5）。
+3. **清单校验**：JSON Schema + §2.7 语义校验。
+4. **条目预检**：`protocol` 受支持（合法值 `hpp`/`ppp`/`ppp-static`；其中 `protocol:"ppp"` 本版**识别并保留**，但**无对应模块格式**，故不进入步骤 5，加载时以 **`UNSUPPORTED`** 失败，见 §2.3）、`url` 可解析、`peerId` 合法且不冲突、`riskLevel` 允许（`forbidden` 直接拒绝）。
+5. **L1 加载**：在 §7.4 规定的 L2 隔离环境内以 ES 模块加载；禁止 `import`；超时 5s；`meta` 校验（`protocol` 缺失⇒1+记 warn、存在且 ≠1 → `UNSUPPORTED`；id/version 与清单一致，`meta.version` 不一致 → 该条导入失败）。
+6. **工厂调用**：`factory(hg)`，超时 5s；返回值必须是对象；缓存。
+7. **线路预热**：异步调用 `endpoints.list({refresh:false})`，失败不阻塞（熔断计数 +1 视错误分类）。
+8. **登记**：写入注册表，记录来源 URL、内容哈希（SHA-256）、导入时间、`riskLevel`。
+
+任何一步失败 **必须** 整体回滚，**禁止** 留下半注册状态。
+
+### 6.2 调度矩阵
+
+| 能力 | 跨 Peer 降级 | 换线路 | 缓存 | 备注 |
+| --- | --- | --- | --- | --- |
+| `home.getSections` / `listSection` | 允许 | 允许 | 允许（≤60s） | 按 `priority` 降序尝试。 |
+| `feed.list` | 允许 | 允许 | 允许（≤60s） | — |
+| `catalog.getCategories` | 允许 | 允许 | 允许（≤600s） | 分类通常静态。 |
+| `catalog.list` | 允许 | 允许 | 允许（≤60s） | — |
+| `search.search` | 允许 | 允许 | **禁止**缓存（查询隐私） | 仅内存去重 5s。 |
+| `media.getDetail` | **禁止** | 允许 | 允许（≤300s） | `id` 为 Peer 局部 ID。 |
+| `media.resolvePlayback` | **禁止** | 允许 | **禁止** | 仅同 episode 去重 ≤30s（§6.4）。 |
+| `comments.list` | **禁止** | 允许 | 允许（≤60s） | `mediaId` 为 Peer 局部 ID。 |
+| `endpoints.list` | **禁止** | — | 由插件自管 | 只在该 Peer 内调用。 |
+
+- 跨 Peer 降级 **必须** 按 `enabled` 过滤、按 `priority` 降序、跳过熔断打开与 `forbidden` 的 Peer。
+- 跨 Peer 降级 **必须** 在 UI 上可见（「已切换到 <Peer 名>」），**禁止** 静默换源。
+- `media` 类能力的失败 **禁止** 触发任何其他 Peer 的请求。
+
+### 6.3 熔断
+
+| 参数 | 默认 | 说明 |
+| --- | --- | --- |
+| 失败阈值 | 5 | 连续「可归因」失败次数（§5.12 中「计入熔断」为是的错误）。 |
+| 打开冷却 | 60s | 打开后拒绝新请求的时长（R1：以原始需求文档为准；原 30s 作废）。 |
+| 半开探测 | 1 次试探 | 冷却结束后放行 1 个请求（1 个并发探测）。 |
+| 半开成功 | 关闭并清零 | — |
+| 半开失败 | 重新打开，冷却 ×2 | 上限 600s（原 300s 作废）。 |
+| 计数窗口 | 连续计数 | 任一次成功即清零。 |
+
+- 熔断打开期间，该 Peer 在调度矩阵中被跳过；若某能力所有 Peer 均打开，**必须** 返回 `UPSTREAM_ERROR` 并提示「稍后重试」，**禁止** 返回空列表。
+- 熔断状态 **必须** 按 `(peerId, capability)` 分桶；`media` 与列表能力互不影响。
+- `CANCELLED` **禁止** 影响熔断状态；`TIMEOUT` **必须** 计入。
+
+### 6.4 缓存
+
+**允许缓存的只有归一化视图**，且 **必须** 满足：
+
+```
+declaredTTL  = min(清单条目 viewTtlSec?, meta.viewTtlSec?)   ; 任一声明为 0 ⇒ 不缓存
+effectiveTTL = min(runtimeDefault[cap], declaredTTL?)
+```
+
+- 自声明 TTL 有两个来源：清单条目 `viewTtlSec`（§2.3）与模块 `meta.viewTtlSec`（§5.2），均为**可选兼容扩展**（v0.2.1 正式采纳；HPP 宿主忽略未知字段），取两者较小者。未声明时 **必须** 使用 Runtime 默认值：home/feed/catalog.list **60s**、categories **600s**、detail **300s**、comments 60s。Runtime 实际 TTL **不得长于** 声明值与默认值中的较小者；声明值 `0` **表示不缓存**（跳过读写）。
+- Runtime **禁止** 在插件已用 `hg.storage` 缓存同类数据时设置更长的 TTL。若无法判定，取更短者。
+- **`media.resolvePlayback` 结果禁止落 Runtime 缓存**（地址有时效、可能带签名）。
+- 允许的例外：同 `(peerId, itemId, episodeId, codecs.join(','))` 的 **进行中请求合并** 与 **≤30s 的结果去重**。超过 30s **必须** 重新解析。
+- 缓存键：`view:<peerId>:<capability>:<sha256(canonicalJson(params))>`；`params` 不含 `signal`，`cursor` 参与哈希且 **必须** 原样保存。
+- 以下事件 **必须** 清空对应范围：
+  - 线路切换 → 该 Peer 全部视图缓存；
+  - 清单刷新/版本更新 → 该 Peer 全部缓存；
+  - 用户手动刷新 → 该能力缓存；
+  - 熔断打开 → 不主动清空（保留旧数据供降级展示），但 **禁止** 在熔断期间写入新缓存。
+- 离线降级：请求失败且存在未过期缓存时，**可以** 返回缓存并标注「离线数据」；`media` 类 **禁止** 使用过期地址降级。
+
+### 6.5 超时与 deadline
+
+| 能力 | 默认预算 | 清单可覆盖 |
+| --- | --- | --- |
+| `endpoints.list` | 10000ms | 否 |
+| `home.getSections` / `listSection` | 8000ms | 否 |
+| `feed.list` / `catalog.*` / `search.search` | 8000ms | 否 |
+| `media.getDetail` | 8000ms | `timeout.detail` |
+| `media.resolvePlayback` | 5000ms | `timeout.media` |
+| `comments.list` | 8000ms | 否 |
+| 模块加载 / 工厂调用 | 5000ms | 否 |
+
+- Runtime **必须** 传 `ctx.deadline = now + budget`（绝对时间戳）。
+- Runtime **必须** 在 `deadline` 到达时 abort `ctx.signal`；若插件未响应，在 `deadline + 500ms` 处按 `TIMEOUT` 收敛。
+- 外层硬超时 **禁止** 吞掉插件已抛出的 `TIMEOUT` / `CANCELLED`；两者 **必须** 原样上抛（验收用例 10）。
+- 预算 **必须** 覆盖一次调用内的所有串行请求（插件的每次 `fetch` 共享同一 deadline）；Runtime **禁止** 为每次 `fetch` 重置预算。
+
+### 6.6 并发与取消
+
+- 每 Peer 在途请求上限 4（含插件内部并发），全局上限 12；超出 **必须** 排队，队列等待计入 deadline。
+- 同一 `(peerId, capability, params)` 的重复请求 **必须** 合并（single-flight）。
+- 页面离开/用户返回 **必须** abort 所有在途 `signal`；abort 后 **禁止** 写入缓存。
+- 取消 **禁止** 计入失败统计与熔断。
+
+### 6.7 归一化校验
+
+Runtime 在把插件输出交给 UI 前 **必须**：
+
+1. 丢弃缺少 `id` 或 `id` 非字符串的条目；
+2. 对同一 `Page.items` 内的重复 `id` 只保留第一条；
+3. 截断单页 `items` 到 100 条（与插件行为一致，防止异常源拖垮渲染）；
+4. 对 `Detail.playlists` 为空、`streams` 为空的响应按 `UPSTREAM_CHANGED` 处理；
+5. 把 `next` 原样保留（字符串或 `null`），**禁止** 把 `''`、`undefined` 归一化为别的东西——空字符串视为非法游标并终止分页。注意 `next` 的双重语义：L0 中是「下一页文档 URL」（Runtime 负责解析并抓取），L1 中是「插件不透明游标」（Runtime 原样回传，**禁止** 当 URL 抓取）；两者 **禁止** 混用（PPP-R-15）；
+6. 保留未知字段，不报错。
+
+### 6.8 线路切换
+
+- 线路表来源：`endpoints.list` 的返回顺序即优先级；Runtime **禁止** 自行重排（插件已按探测结果排序，真实实现把可用镜像排在固定主站之前）。
+- 用户选定线路后，Runtime **必须** 在每次调用前设置 `hg.endpoint.current`，并保证 `{id,url,label}` 三字段齐全（真实插件只读 `url`，但桥接应给全）。
+- 线路请求失败 **可以** 自动回落到下一条，同一次调用内最多回退 2 次；回退 **必须** 记录诊断。
+
+---
+
+## 7 安全与分级
+
+### 7.1 riskLevel 推导
+
+| 输入 | 结果 |
+| --- | --- |
+| 内置源（随播放器发布、经代码评审，`builtin=true`） | `safe` |
+| `meta.mature === true`（L1）或 `peer.mature === true`（L0） | `gray` |
+| 清单声明 `riskLevel` 且比计算值更严格 | 取更严格者 |
+| 清单声明 `riskLevel` 且比计算值更宽松 | **忽略**，按计算值；并记录「清单试图降级」告警 |
+| 人工拉黑名单命中（按 `peerId` 或来源主机） | `forbidden` |
+
+- `gray` **必须** 默认关闭，仅在用户开启成人开关后可启用；关闭开关时 **必须** 立即停用所有 `gray` Peer，并从首页/搜索中移除其条目。
+- `forbidden` **必须** 永不调度：不加载、不请求、不缓存、不出现在搜索结果；即使用户手动启用也 **必须** 拒绝。
+- `safe` 与 `gray` 的判定 **禁止** 依赖清单自述；`meta.mature` 是唯一可信来源。
+
+### 7.2 用户源默认关闭与启用确认
+
+1. 任何 `builtin=false` 的 Peer（用户源，**含 L0 与 L1**）**必须** 默认 `enabled=false`（§2.4、PPP-M-17）；`builtin=true` 的内置源缺省 `true`。
+2. 首次启用 **必须** 经过显式确认，确认框 **必须** 展示：来源主机、完整 URL、内容 SHA-256 前 16 位、`riskLevel`、声明能力列表。
+3. L1 的确认文案 **必须** 明确写出：「该来源的脚本将在受限环境中运行，可发起网络请求；请确认你信任来源。」
+4. `gray` Peer 需要 **额外** 的成人开关确认。**首次启用确认与成人二次确认是两个独立状态，禁止合并为一个布尔**（PPP-X-04）。
+5. 版本更新导致内容哈希变化时，**必须** 重新确认（PPP-X-05）。
+
+### 7.3 来源可见
+
+- 播放器 **必须** 在详情页展示当前条目的来源名称与 `peerId`。
+- 设置页 **必须** 能列出每个 Peer 的来源 URL、版本、哈希、启用状态、最近错误码。
+- 分享/导出条目时 **必须** 带完整 `ppp://` URN，使接收方能识别来源。
+
+### 7.4 隔离口径（三级，诚实声明）
+
+隔离只有以下三级口径；可实现的隔离是 **能力收窄 + 独立 realm**，**不是** VM 级沙箱。**禁止** 在文档或 UI 中宣称「沙箱」「完全隔离」「VM 级隔离」（PPP-X-08）：
+
+| 层级 | 适用 | 隔离手段 | 能挡住 | 挡不住 |
+| --- | --- | --- | --- | --- |
+| **L2-worker** | 浏览器 / Electron **默认档** | 独立 realm（Worker 或 sandboxed iframe），仅注入 `hg`，`hg` **必须** 冻结（`Object.freeze`），禁止 `import` | 读宿主 DOM / localStorage（存储）/ token / 文件系统 | ① 源本身知道你请求了什么（请求 URL、参数、时序）；② 独立 realm **仍可发起网络请求**（受 §7.5 出口策略约束）；③ CPU 死循环（靠 deadline + 硬超时兜底） |
+| **L2-native** | 原生壳自建（Android WebView / iOS JSContext 等） | 独立 WebView / JSC，**不暴露宿主 API**（JS Interface / JSExport 白名单） | 同上：读宿主 DOM/存储/token、宿主 API 越权调用 | 原生壳自身隔离由壳负责——**PPP 不对 native 隔离负责**；WebView/JSC 漏洞、原生桥实现缺陷 |
+| **L0-static** | L0 静态档 | **唯一无代码档**，天然安全（无代码执行） | 一切代码执行类风险 | 内容/数据可信度仍由源决定；档内 URL 仍受 §7.5 出口策略约束 |
+
+- 三级口径是本规范的唯一隔离表述：L1 在浏览器侧 **必须** 落地为 L2-worker，原生侧落地为 L2-native 并在 UI 标注所处层级；任何实现 **不得** 使用「VM 级沙箱」等表述（PPP-X-08、PPP-X-11）。
+- 桥接层 **必须** 只注入 `hg` 与必要的全局（`console`、`setTimeout`），**禁止** 注入 `window`、`document`、`fetch`、`XMLHttpRequest`、`require`、`process`；**必须** 冻结注入对象并移除原型链上的危险方法（原「应当冻结」收紧为必须，PPP-X-06）。
+- 隔离声明 **必须** 同时给出「能挡住」与「挡不住」两栏，不得只写前者（PPP-X-11）。
+- **L0 是唯一的安全档**：无代码执行。L1 的安全等级 **必须** 在 UI 中低于 L0。
+
+### 7.5 网络出口策略
+
+适用于 Runtime 与插件的**全部**出站请求：清单/静态档/L1 模块拉取、`hg.http.fetch`、封面与播放地址加载、以及代理（如 `/ppp-proxy`）的上游请求。
+
+**协议与 scheme**
+
+- 默认仅允许 `https:`。
+- 明文 `http:` **仅** 在显式 `allowHttp`（**开发模式开关**，默认关闭）下允许；`allowHttp` 的语义是「放行任意明文 `http`」，**不做主机白名单**、**不隐含**放行回环/内网主机。开启时 UI **必须** 标注「非加密来源」。
+- **禁止** 任何 `https → http` 降级（含重定向），**在任何情况下**如此——**即使 `allowHttp` 已打开**。
+- **必须** 拒绝非 `http(s)` scheme：`file:`、`data:`、`javascript:`、`ppp:`、`blob:`、`ftp:` 等（本地文件导入仅走 §2.6 文件选择器，不属网络出口）。
+
+**目标主机**
+
+- **必须** 拒绝 URL 中的 userinfo（`https://user:pass@host`）。
+- **默认必须** 拒绝：回环（`localhost`、`127.0.0.0/8`、`::1`）、私有/ULA（`10/8`、`172.16/12`、`192.168/16`、`fc00::/7`）、链路本地（`169.254/16`、`fe80::/10`）、单标签主机（无点主机名，如 `http://intranet/`）、`.local`、`.internal`、`.home.arpa`；唯一放行条件见下条 `allowPrivateHosts`。
+- **必须** 拒绝非规范字面量 IP：整数字面量（如 `http://2130706433/`）与十六进制字面量（如 `http://0x7f000001/`）及其他非点分四段形式。
+- 上列回环/内网/链路本地/单标签主机由**独立开关** `allowPrivateHosts`（默认关闭）控制，与 `allowHttp` **正交**：`allowHttp` 打开 **不** 放行这些主机，`allowPrivateHosts` 打开 **不** 放行明文 `http`——开发场景访问 `http://localhost`、`http://127.0.0.1`、`http://[::1]` 需**同时**打开两者（仅限开发模式）。第三方源 **禁止** 同时打开 `allowHttp` 与 `allowPrivateHosts`；任一开关打开时 UI **必须** 标注「非加密来源」。
+
+**校验时机与错误码（确定性）**
+
+- 校验对象是插件/清单给出的**原始目标 URL** 与每次重定向的 `Location`；校验 **必须** 发生在任何代理改写（如包装成 `/ppp-proxy?target=…`）**之前**，**禁止** 先改写再校验。
+- 重定向 **必须** 对**最终 URL** 按同一规则重新校验（含协议降级检查）。
+- 违反 **必须** 抛确定性错误码，**禁止** 冒泡 `TypeError` 等非确定性错误：**初始目标违规 ⇒ `INVALID_ARGUMENT`（不重试、不计熔断失败）**；**重定向后目标违规 ⇒ `UPSTREAM_CHANGED`（不重试、计入熔断失败）**。
+
+**速率限制**
+
+- 单 Peer 每分钟请求数上限 120；超出 **必须** 本地拒绝并返回 `RATE_LIMITED`（不计入上游熔断）。
+
+### 7.6 禁止行为
+
+- **禁止** 在 L1 中执行远程代码（`eval`、`new Function`、动态 `import()`、注入 `<script>`）。
+- **禁止** 把用户 Cookie、Token、设备标识注入插件请求，除非插件显式声明需要且用户授权。
+- **禁止** 让插件读写其他 Peer 的存储命名空间。
+- **禁止** 把 `mature` 内容的封面/标题在未开启成人开关时渲染到任何列表。
+
+---
+
+## 8 非功能指标
+
+### 8.1 两个独立口径
+
+| 指标 | 起点 | 终点 | 说明 |
+| --- | --- | --- | --- |
+| **resolve** | 用户点击「播放」 | `resolvePlayback` 返回 `streams` | 纯 API + 桥接开销，不含 CDN 与解码 |
+| **first-frame** | 用户点击「播放」 | 播放器渲染第一帧 | 含 DNS/TLS/CDN 握手、首片下载、解码初始化 |
+
+两者 **禁止** 合并统计；**禁止** 用 first-frame 数据反推 resolve 性能。
+
+### 8.2 门槛与观测
+
+| 指标 | 目标 | 性质 |
+| --- | --- | --- |
+| resolve P95 | < 800ms | **验收门槛**（不达标不得发布） |
+| resolve P50 | < 400ms | 观测 |
+| first-frame P95 | < 2.5s | **仅观测**，不作门槛（与源站/CDN 质量强相关） |
+| 列表首页 P95 | < 1.2s | 观测 |
+| 视图缓存命中率 | > 60% | 观测 |
+| 播放失败率（resolve 失败/总播放） | < 2% | 观测 |
+
+### 8.3 采样与统计
+
+- 每个 Peer 至少 200 次有效播放采样；剔除用户取消、离线、`gray` 未开启导致的失败。
+- 分位数按最近 7 天滑动窗口计算；按 Peer、平台、网络类型分组。
+- 统计 **禁止** 包含首次加载模块的冷启动（单独记 `cold-resolve`）。
+- 指标上报 **禁止** 包含 URL、标题、用户标识；只上报耗时、错误码、peerId 哈希。
+
+---
+
+## 9 一致性与验收
+
+### 9.1 验收用例与条款映射
+
+沿用评审 §六 的 11 条，不新增、不自造样本：
+
+| # | 用例 | 通过判据 | 对应条款 |
+| --- | --- | --- | --- |
+| 1 | 粘贴 jsDelivr manifest | 预览出 `hghub.huangguo` / `1.0.1` / adult 标记 | PPP-M-01, PPP-M-05, PPP-X-03 |
+| 2 | 粘贴 GitHub Raw manifest | 与 #1 等价 | PPP-M-01, PPP-M-06 |
+| 3 | 未开成人开关时导入 | 被拒绝，提示明确 | PPP-X-04, PPP-X-05 |
+| 4 | 首页 sections | 出现「最新上线」「热门榜单」，`layout:'row'` | PPP-H-09, PPP-H-10 |
+| 5 | 分类 + 翻页 | 游标 `next` 连续三页无重复无跳条 | PPP-M-09, PPP-R-11, PPP-R-12 |
+| 6 | 搜索 → 详情 | `playlists[0].episodes` 渲染 | PPP-H-11, PPP-H-12 |
+| 7 | `codecs:['hevc','h264']` | 返回顺序随之反转 | PPP-H-13（v0.2.1 勘误：原误写 PPP-H-14） |
+| 8 | 封面渲染 | AES-CBC 解密后可见（不解密则为失败） | PPP-S-05, PPP-R-13 |
+| 9 | `endpoints.list` 断网 | 仍返回固定主站，非空 | PPP-H-07, PPP-R-09 |
+| 10 | 5s 硬超时 | 插件内部按 deadline 降级；外层不吞 `TIMEOUT` | PPP-H-06, PPP-R-14 |
+| 11 | 熔断 | 连续 5 次失败后跳过，冷却后半开试探 | PPP-R-10 |
+
+### 9.2 MUST 清单
+
+> 编号空间与 `qa/conformance.md` 共用、连续不重排：PPP-M-10–M-15、PPP-A-07–A-08、PPP-S-09–S-15、PPP-H-17–H-19、PPP-R-16–R-22、PPP-X-09 等 26 条 MUST 定义于 §2–§7 正文、由符合性矩阵收录，本节不重复列出；v0.2.1 新增条款（PPP-M-16/M-17、PPP-S-16/S-17、PPP-X-10/X-11）直接列入本节。
+
+**Manifest（PPP-M）**
+
+- **PPP-M-01**：PPP manifest 必须接受原样 HPP 清单（仅 `name/description/plugins[{id,name,version,description,url}]`）。
+- **PPP-M-02**：`plugins` 必须非空；单条非法必须跳过而不影响其他条目。
+- **PPP-M-03**：`protocol` 缺省必须视为 `hpp`。
+- **PPP-M-04**：`peerId` 缺省必须由 `id` 按 §3.3 归一化，运行期禁止重新归一化。
+- **PPP-M-05**：`riskLevel` 只允许比计算值更严格，禁止更宽松。
+- **PPP-M-06**：相对 `url` 必须按清单最终 URL 解析，结果必须为 HTTPS（本地开发例外见 §2.5）。
+- **PPP-M-07**：清单 `version` 与模块 `meta.version` 不一致必须使该条导入失败（禁止以 `meta.version` 静默覆盖）。
+- **PPP-M-08**：同 `peerId` 不同 `url` 必须拒绝，除非用户显式替换。
+- **PPP-M-09**：未知字段必须保留且不得导致校验失败。
+- **PPP-M-16**：清单条目 `protocol` 只接受 `hpp`/`ppp`/`ppp-static`，未知值必须拒绝该条目，禁止强归 `hpp`。
+- **PPP-M-17**：`enabled` 缺省必须按 `builtin` 判定：`builtin:true` ⇒ `true`、`builtin:false`（用户源）⇒ `false`，且首次启用必须经过显式确认（与成人二次确认独立，禁止合并为一个布尔）。
+
+**Address（PPP-A）**
+
+- **PPP-A-01**：分享地址必须为 `ppp://<peerId>/<itemId>[#<episodeId>]`。
+- **PPP-A-02**：`peerId` 必须匹配 `^[a-z0-9][a-z0-9._-]{0,63}$`。
+- **PPP-A-03**：`itemId`/`episodeId` 必须百分号解码一次，禁止二次解码。
+- **PPP-A-04**：`media` 类能力必须绑定发起时的 `peerId`，禁止跨 Peer。
+- **PPP-A-05**：无 fragment 时必须回退到 `entryEpisodeId` 或首集。
+- **PPP-A-06**：`itemId` 必须原样传给插件，禁止数字归一化。
+
+**L0 静态档（PPP-S）**
+
+- **PPP-S-01**：`ppp`、`peer`、`items` 必须存在，且必须通过 `ppp-static.schema.json`。
+- **PPP-S-02**：`next` 必须按当前文档最终 URL 解析并原样使用，且必须是对外可用的下一份文档 URL，禁止暴露偏移量/页码等内部状态；`null` 表示结束。
+- **PPP-S-03**：`cover` 必须同时支持字符串与资源对象两种形态。
+- **PPP-S-04**：`cover.transform.key/iv` 必须是 UTF-8 字节的 Base64（非 hex）。
+- **PPP-S-05**：AES-CBC 密文必须解密后渲染，禁止直接当图片显示。
+- **PPP-S-06**：`urls[]` 必须至少 1 条、至多 8 条，`headers` 仅作用于该地址。
+- **PPP-S-07**：本地搜索必须做大小写不敏感子串匹配，且 UI 必须标注「本地搜索」。
+- **PPP-S-08**：单份文档禁止超过 1 MB、条目禁止超过 500。
+- **PPP-S-16**：L0 单次会话硬上限：最多 50 页、累计 5000 条，触顶必须停止并提示「目录过深」。
+- **PPP-S-17**：本地搜索必须只覆盖已加载部分，UI 必须声明「仅覆盖已加载部分」，禁止暗示全量目录。
+
+**L1 桥接（PPP-H）**
+
+- **PPP-H-01**：L1 必须是零 `import` 的单文件 ES 模块，导出 `meta` 与默认工厂。
+- **PPP-H-02**：`hg.http.fetch` 必须支持 `responseType/timeoutMs/retry/maxBytes/credentials/redirect/body.json/query` 全部选项。
+- **PPP-H-03**：`ok:false` 必须正常返回，禁止抛异常；`data` 必须按 `responseType` 解析。
+- **PPP-H-04**：`timeoutMs` 必须按 deadline 剩余截断；`ctx.signal` 必须绑定到底层请求。
+- **PPP-H-05**：`hg.storage` 必须返回已反序列化值，必须按 `peerId` 命名空间隔离，必须执行 `ttlSec`。
+- **PPP-H-06**：外层硬超时禁止吞掉 `TIMEOUT`/`CANCELLED`。
+- **PPP-H-07**：`hg.endpoint.current` 必须允许为 `null`，且必须三字段齐全（非 null 时）。
+- **PPP-H-08**：`catalog.getCategories` 与 `endpoints.list` 返回裸数组，禁止按 `Page` 解包。
+- **PPP-H-09**：`home.getSections` 必须归一化为 `Section[]`，`layout` 必须透传。
+- **PPP-H-10**：`listSection` 的 `sectionId` 未知时必须返回 `NOT_FOUND`。
+- **PPP-H-11**：`getDetail` 返回的 `playlists` 必须非空，否则 `UPSTREAM_CHANGED`。
+- **PPP-H-12**：`resolvePlayback` 必须校验 `streams` 非空，`streams` 顺序必须由插件决定。
+- **PPP-H-13**：`codecs` 必须原样透传，禁止过滤、去重、重排或补默认值。
+- **PPP-H-14**：`defaultHeaders` 必须合并进每个请求，且插件显式头优先。
+- **PPP-H-15**：能力函数必须兼容同步返回，且不得因未使用 `ctx` 判为不合规。
+- **PPP-H-16**：未知错误码必须保留原码并按 `UPSTREAM_ERROR` 分类，禁止丢弃。
+
+**Runtime（PPP-R）**
+
+- **PPP-R-01**：加载流程任一步失败必须整体回滚。
+- **PPP-R-02**：列表类能力允许跨 Peer 降级，且必须 UI 可见。
+- **PPP-R-03**：`media`/`comments` 禁止跨 Peer。
+- **PPP-R-04**：熔断阈值 5、打开冷却 60s、半开 1 次试探、失败冷却翻倍（上限 600s）。（原 30s/300s 作废——R1）
+- **PPP-R-05**：`CANCELLED` 禁止计入熔断，`TIMEOUT` 必须计入。
+- **PPP-R-06**：Runtime 只缓存归一化视图，TTL 必须 ≤ 清单/插件声明值与 Runtime 默认值的较小者；声明值 `0` 表示不缓存。
+- **PPP-R-07**：`resolvePlayback` 结果禁止缓存，只允许 ≤30s 同 episode 去重。
+- **PPP-R-08**：游标必须原样透传，禁止解析、校验、加工。
+- **PPP-R-09**：线路表顺序必须沿用插件返回顺序，禁止重排。
+- **PPP-R-10**：熔断打开时若全部 Peer 不可用，必须返回 `UPSTREAM_ERROR`，禁止空列表。
+- **PPP-R-11**：单页 `items` 必须去重并截断到 100。
+- **PPP-R-12**：空字符串游标必须视为非法并终止分页。
+- **PPP-R-13**：归一化必须丢弃缺 `id` 或 `id` 非字符串的条目。
+- **PPP-R-14**：`deadline` 必须为绝对时间戳，硬超时必须在 `deadline + 500ms` 收敛。
+- **PPP-R-15**：`next` 的双重语义禁止混用：L0 的 `next` 是文档 URL，L1 的 `next` 是不透明游标。
+
+**Security（PPP-X）**
+
+- **PPP-X-01**：`mature:true` ⇒ `gray`；`forbidden` 永不调度。
+- **PPP-X-02**：任何 `builtin=false` 的 Peer 必须默认 `enabled=false`，首次启用必须经过显式确认，确认必须展示来源主机、URL、哈希、等级。
+- **PPP-X-03**：`gray` Peer 在成人开关关闭时必须停用并从列表移除。
+- **PPP-X-04**：成人开关与用户源启用确认禁止合并。
+- **PPP-X-05**：内容哈希变化必须重新确认。
+- **PPP-X-06**：桥接必须只注入 `hg`（且 `hg` 必须冻结），禁止注入 DOM/网络/文件系统全局。
+- **PPP-X-07**：网络出口必须默认仅 `https`（`http` 仅在显式 `allowHttp`，该开关**不做主机白名单**），必须拒绝非 HTTP(S) scheme、URL userinfo、回环/内网/链路本地/单标签主机（含整数与十六进制字面量 IP；唯一放行条件为独立开关 `allowPrivateHosts`，与 `allowHttp` 正交，§7.5）、https→http 降级（**任何情况下**，含 `allowHttp` 已打开时）。
+- **PPP-X-08**：文档与 UI 禁止宣称 VM 级沙箱或完全隔离。
+- **PPP-X-10**：出口校验必须在代理改写之前执行，且每次重定向后对最终 URL 重校验；违反必须抛确定性错误码（初始 URL 违规 → `INVALID_ARGUMENT`，重定向后违规 → `UPSTREAM_CHANGED`），禁止以 `TypeError` 等非确定性错误冒充。
+- **PPP-X-11**：隔离按三级口径声明（L2-worker / L2-native / L0-static）；隔离声明必须同时列出「能挡」（读宿主 DOM/存储/token）与「挡不住」（源知道你请求了什么；独立 realm 仍可发起网络请求）。
+
+**非功能（PPP-N）**
+
+- **PPP-N-01**：resolve P95 < 800ms 为验收门槛。
+- **PPP-N-02**：first-frame P95 < 2.5s 仅观测，禁止作为门槛。
+- **PPP-N-03**：两个口径禁止合并统计。
+- **PPP-N-04**：指标上报禁止包含 URL、标题、用户标识。
+
+### 9.3 验收判定
+
+- 11 条用例 **必须** 全绿；任一失败即不通过。
+- **全量兼容口径**下，§9.2 的 MUST 条目 **必须** 有对应实现或测试证据；**v0.2.0-preview 口径以 §9.4 的 MUST 集合为准**——未入该集合的条款缺失不视为 preview 未通过，但必须按下一条如实声明（v0.2.1 / R8）。
+- 一致性声明：实现方 **必须** 在 README 中列出已支持的 PPP 版本、档位、以及未实现的 MUST 编号（若有）。
+
+### 9.4 交付口径分级（v0.2.0-preview / v0.3）
+
+本规范的条款分三个交付口径；实现方对外声明必须与实际口径一致。
+
+| 口径 | 定义 | 违约判定 |
+| --- | --- | --- |
+| **v0.2.0-preview MUST 集合** | ① §9.1 的 11 条验收用例及其映射条款；② `qa/qa-report.md` §二 的 4 个阻断项（B1–B4）对应条款；③ §9.3 的 README 一致性声明 | 任一未达成 → 不得发布 v0.2.0-preview |
+| **v0.3 backlog** | 上述集合之外的全部符合性缺口，逐条收录于 `docs/PPP.backlog.md`（逐条引用 `qa/conformance.md` 条目编号：31 偏离 + 35 缺失 = 66 条） | 实现缺失 **不算违约** |
+| **全量兼容** | §9.2 全部 MUST + §2–§7 另行出现的 MUST（符合性矩阵 92 条） | 未达成前 **禁止** 对外宣称「PPP 全量兼容」「v0.2 兼容」 |
+
+**v0.2.0-preview MUST 集合（条款级枚举）**：
+
+1. **11 条验收用例映射**（21 条）：`PPP-M-01`、`PPP-M-05`、`PPP-M-06`、`PPP-M-09`、`PPP-X-03`、`PPP-X-04`、`PPP-X-05`、`PPP-H-06`、`PPP-H-07`、`PPP-H-09`、`PPP-H-10`、`PPP-H-11`、`PPP-H-12`、`PPP-H-13`、`PPP-S-05`、`PPP-R-09`、`PPP-R-10`、`PPP-R-11`、`PPP-R-12`、`PPP-R-13`、`PPP-R-14`。
+2. **阻断项 B1（L1 无独立 realm/能力收窄）**：§7.4、`PPP-X-06`、`PPP-X-08`、`PPP-X-11`。
+3. **阻断项 B2（网络出口零校验）**：§7.5、`PPP-X-07`、`PPP-X-10`、`PPP-M-15`。
+4. **阻断项 B3（L0 分页契约被改写）**：§4.5、§4.6、`PPP-S-02`、`PPP-S-16`、`PPP-S-17`、`PPP-R-15`。
+5. **阻断项 B4（协议/版本闸门缺失）**：§2.2、§2.3、§5.2、`PPP-M-07`、`PPP-M-10`、`PPP-M-16`、`PPP-H-17`。
+6. **README**：§9.3 的一致性声明（列出已支持的 PPP 版本、档位与未实现 MUST 编号）。
+
+**硬性声明**：未入 v0.2.0-preview MUST 集合的条款，实现缺失 **不算违约**（不构成 preview 不通过）；但实现方 **必须** 按 §9.3 声明未实现的 MUST 编号，且在任何对外材料中 **禁止** 宣称全量兼容。逐条跟踪见 `docs/PPP.backlog.md`。
+
+---
+
+## 附 A 与 HPP 1.0 的完整对照
+
+### A.1 14 项冲突处置
+
+| # | 草案写法 | 真实 HPP | 处置 | 本版落点 |
+| --- | --- | --- | --- | --- |
+| 1 | `interface PPPPeer { catalog?(ctx) }` | `export default hg => ({...})` | **接受 HPP**，废弃草案 | §5.1 |
+| 2 | `media(itemId)` 一步返回 | `getDetail` → `resolvePlayback` 两段式 | **接受 HPP** | §5.9、§5.11 |
+| 3 | `dispatch()` 对 media 也跨 Peer 重试 | `mediaId` 为 Peer 局部 ID | **修正**：media 绑定 peerId | §3.5、§6.2 |
+| 4 | `poster: string` | `cover:{url, transform}` | **接受 HPP**；L0 兼容字符串 | §4.4、§5.10 |
+| 5 | 自造 `Context{config,cache,fetch,log}` | `hg{...}` + `ctx{requestId,deadline,signal}` | **接受 HPP** | §5.3–§5.8 |
+| 6 | 外层 `withTimeout()` | 插件按 `ctx.deadline` 降级 | **修正**：deadline 下发 + 兜底 abort | §6.5 |
+| 7 | `page/hasNext/total` | 不透明 `cursor` + `next` | **接受 HPP**；`total` 可选透传 | §5.9、§6.7 |
+| 8 | `capabilities{catalog,search,media}` | 7 个能力命名空间 | **接受 HPP** | §1.4、§5.9 |
+| 9 | 无线路概念 | `endpoints.list` + `hg.endpoint.current` | **接受 HPP** | §5.6、§5.14 |
+| 10 | `type` 硬枚举 | 开放短标签 `'short'` | **接受 HPP**；Schema 用 pattern 而非 enum | §4.3、§5.10 |
+| 11 | `stream.type` | `kind/format/codec/label` | **接受 HPP**；`format` 保持开放标签 | §5.11 |
+| 12 | `riskLevel` 无来源 | `mature:boolean` | **修正**：确定性推导，禁止降级 | §7.1 |
+| 13 | 清单未定义 | `manifest.json` 三段结构 | **修正**：超集 manifest | §2 |
+| 14 | `throw new Error` | `PluginError(code)` | **接受 HPP**；补全实测码表 | §5.12 |
+
+### A.2 能力逐一对照
+
+| HPP 能力 | PPP View | 差异 |
+| --- | --- | --- |
+| `endpoints.list` | 线路表（内部） | 裸数组；断网必须非空 |
+| `home.getSections` | `Section[]` | `next` 恒 `null`；`more` 为布尔 |
+| `home.listSection` | `Page<Item>` | 仅 `sectionId` 有效值可翻页 |
+| `feed.list` | `Page<Item>` | 强制 `entryEpisodeId` |
+| `catalog.getCategories` | `Category[]` | 裸数组，含 `sorts` |
+| `catalog.list` | `Page<Item>` | `total` 可选 |
+| `search.search` | `Page<Item>` | 空查询可返回空页 |
+| `media.getDetail` | `Detail` | 多 `interaction/publishedAt/year` |
+| `media.resolvePlayback` | `{streams, durationSec?}` | 顺序由 `codecs` 决定 |
+| `comments.list` | `Page<Comment>` | 只读，无分页 `total` |
+
+### A.3 错误码对照
+
+| HPP 码 | 来源 | PPP 分类 |
+| --- | --- | --- |
+| `INVALID_ARGUMENT` | 插件参数校验 | 调用方错误 |
+| `UNSUPPORTED` | 能力/接口不支持 | 能力缺失 |
+| `NOT_FOUND` | 404 / 业务「不存在」 | 业务结果 |
+| `UPSTREAM_CHANGED` | 结构变化 / 无可识别地址 | 上游结构变化 |
+| `CANCELLED` | 取消信号 | 控制信号 |
+| `TIMEOUT` | 预算耗尽 | 控制信号 |
+| `AUTH_REQUIRED` | HTTP 401 | 鉴权 |
+| `AUTH_EXPIRED` | 会话失效 | 鉴权 |
+| `RATE_LIMITED` | HTTP 429 | 限流 |
+| `UPSTREAM_ERROR` | 业务失败信封 / 5xx | 上游 |
+| `NETWORK` | 传输层失败 | 传输 |
+| `CONTENT_LOCKED` | 内容锁定 | 业务结果 |
+
+## 附 B 变更记录
+
+| 版本 | 日期 | 变更 |
+| --- | --- | --- |
+| 0.1.0-draft | 2026-12-02 | 初稿：自定义 `PPPPeer` 对象、`media(itemId)`、`page/hasNext`、`poster`、`withTimeout`。 |
+| 0.2 | 2026-12-03 | 依 HPP 1.0 源码重写：两档并存；manifest 超集；`ppp://` 命名空间地址；7 能力映射；错误码与重试矩阵；deadline 预算；缓存与熔断参数；指标拆分；安全边界诚实声明。废弃 0.1 的 11 条条款（§0.3）。 |
+| 0.2.1 | 2026-12-03 | 按 Zang 裁决 R1–R8 定点修订（不重编号、不删既有 MUST）：熔断参数、`enabled` 缺省、`viewTtlSec` 采纳、L0 `next`、网络出口策略、协议/版本闸门、隔离三级、交付口径分级；作废 30s/300s 熔断参数与 §2.4「enabled 缺省 true」；明细见 B.1。 |
+
+### B.1 v0.2.1 定点修订明细（R1–R8 与作废条款）
+
+| 裁决 | 落点（章节 / 条款） | 处置 |
+| --- | --- | --- |
+| **R1 熔断参数** | §6.3、PPP-R-04 | **修订 + 作废**：作废「打开冷却 30s」「失败冷却翻倍上限 300s」及 PPP-R-04 中对应数值。作废原因：偏离原始需求文档。引用来源：原始需求文档（任务书），经 Zang 裁决 R1。现行值：连续失败 5 次 → 冷却 60s；半开允许 1 次试探；失败冷却翻倍，封顶 600s。 |
+| **R2 `enabled` 缺省** | §0.1（builtin 术语）、§2.3、§2.4、§7.2、新增 PPP-M-17、修订 PPP-X-02 | **修订 + 作废 + 新增**：作废 §2.4 第 2 条「`enabled` 缺省 = `true`」的无条件表述。现按 `builtin` 判定：`builtin:true` ⇒ true；用户源（`builtin:false`）⇒ false，且首次启用必须经过显式确认；与成人二次确认是两个独立状态，禁止合并为一个布尔。 |
+| **R3 `viewTtlSec`** | §2.3、§5.2、§6.4、修订 PPP-R-06 | **修订（正式采纳）**：`meta.viewTtlSec` 与清单 `viewTtlSec` 作为可选扩展正式采纳；未声明时默认 home/feed/catalog 60s、categories 600s、detail 300s；Runtime 实际 TTL 不得长于声明值；`0` 表示不缓存；标注兼容扩展（HPP 宿主忽略未知字段）。 |
+| **R4 L0 `next`** | §4.2、§4.5、§4.6、修订 PPP-S-02、新增 PPP-S-16、PPP-S-17 | **修订 + 新增**：`next` 必须是对外可用的下一份文档 URL（按当前文档最终 URL 解析相对路径），`null` 表示结束，禁止暴露内部偏移量；硬上限 50 页 / 5000 条；本地搜索必须声明「仅覆盖已加载部分」。 |
+| **R5 网络出口策略** | §7.5（整节扩充）、§2.5、§4.3、§5.3、修订 PPP-X-07、新增 PPP-X-10 | **修订 + 新增**：仅 https；http 仅在显式 allowHttp 且禁止 https→http 降级；拒绝非 http(s) scheme、userinfo、回环/内网/链路本地/单标签主机（含整数字面量 IP 与十六进制字面量 IP）；重定向后对最终 URL 重校验；校验必须发生在代理改写之前；违反抛确定性错误码。**（`allowHttp` 口径更正见本表「R5 更正」行。）** |
+| **R6 协议/版本闸门** | §0.2、§2.2、§2.3、§2.5、§2.7、§5.2、§6.1、修订 PPP-M-07、PPP-M-10、PPP-H-17、新增 PPP-M-16 | **修订 + 新增**：插件 `meta.protocol` 必须为 1（缺失视为 1 但记 warn，存在且 ≠1 拒绝）；清单 `protocol` 只接受 hpp/ppp/ppp-static，未知值拒绝该条（禁止强归 hpp）；`pppVersion` 主版本必须为 0；清单 `entry.version` 与 `meta.version` 不一致则导入失败。 |
+| **R7 隔离三级** | §1.3、§7.4（整节重写）、修订 PPP-X-06、新增 PPP-X-11 | **修订 + 新增**：三级口径 L2-worker（浏览器默认，独立 realm + 仅注入冻结的 hg）/ L2-native（原生壳自建，PPP 不对 native 隔离负责）/ L0-static（唯一无代码档，天然安全）；明确能挡（读宿主 DOM/存储/token）与挡不住（源知道你请求了什么；独立 realm 仍可发起网络请求）；hg 由「应当冻结」收紧为必须冻结；删除一切「VM 级沙箱」暗示（PPP-X-08 保留为禁止性条款）。 |
+| **R8 交付口径分级** | 修订 §9.3、新增 §9.4、新增 `docs/PPP.backlog.md`、勘误 §9.1 用例 7 | **修订 + 新增**：v0.2.0-preview MUST 集合 = 11 条验收用例 + 4 个阻断项 + README；其余 31 偏离 / 35 缺失逐条列入 backlog（逐条引用 conformance.md 条目编号，不合并）；未入集合的条款实现缺失不算违约，但不得对外宣称全量兼容。 |
+| **R5 更正（`allowHttp` 口径）** | §7.5（协议与 scheme、目标主机）、§2.5、附 B.1 本行 | **修订**：作废 v0.2.1 初版「`allowHttp` 白名单仅限 `http://localhost` / `127.0.0.1` / `[::1]`」的表述。**作废原因：与实现及原裁决不一致**（`packages/core/src/net.ts` 的 `FetchPolicy` 仅以 `allowHttp` 放行任意明文 `http`，主机放行由独立的 `allowPrivateHosts` 承担）。现行口径：`allowHttp` 是开发模式开关（默认关闭），语义为「放行任意明文 `http`」，**不做主机白名单**；`https → http` 降级在任何情况下禁止（含 `allowHttp` 已打开时）；回环/内网/链路本地/单标签主机由 `allowPrivateHosts` 控制，与 `allowHttp` **正交**，第三方源禁止同时打开两者，打开时 UI 必须标注「非加密来源」。 |
+| **Q3 `protocol:"ppp"` 下游语义（定稿）** | §2.3、§6.1 步骤 4 | **澄清（无实现变更）**：清单 `protocol:"ppp"` 本版**识别并保留**、不拒绝、不强归 `hpp`；但本版**无对应模块格式**，故加载时该条以 **`UNSUPPORTED`** 失败，其余条目不受影响。 |
+| **Q4 出口违规错误码（定稿）** | §7.5（校验时机与错误码） | **修订 + 列入**：**初始目标违规 ⇒ `INVALID_ARGUMENT`，不计熔断失败**；**重定向后目标违规 ⇒ `UPSTREAM_CHANGED`，计入熔断失败**；两者均不重试、均抛确定性错误码。 |
+
+> Schema 同步说明：R6 使清单 `protocol` 合法值扩为 `hpp`/`ppp`/`ppp-static`，而 `docs/schemas/ppp-manifest.schema.json` 的枚举曾为 `hpp`/`ppp-static`。**该遗留问题已按 Q1 裁决收口**：Schema 枚举已同步为 `hpp`/`ppp`/`ppp-static`，与 §2.3/§0.2 一致；原 6 份样本均未显式携带 `protocol`（缺省 `hpp`），枚举扩充**不使任何正/负样本失效**，故 `docs/schemas/validate.mjs` 仍为 8 passed、未增删样本。R4/R5 经评估不需要改 Schema：`next` 的「URL vs 偏移量」语义无法用 pattern 区分，出口策略属运行时行为、`^https?://` 与条件式 `allowHttp` 相容。
+
+## 附 C 源码核实补充约束（评审文档未覆盖）
+
+以下各条均由基线源码或 `sim.test.mjs` 直接读出，评审文档未提及，但会直接影响桥接正确性：
+
+1. **`hg.http.fetch` 的选项面比评审表大得多**：真实插件使用 `responseType`（`'json'`/`'text'`）、`timeoutMs`、`retry`、`maxBytes`、`credentials`、`redirect`、`body:{json}`、`query`。按评审表只实现 `{url,method,query,body,headers,signal}` 会让 `responseType:'text'` 的页面抓取失败、`maxBytes` 与 `redirect:'manual'` 失效，直接改变插件行为（§5.3、PPP-H-02）。
+2. **错误码表不完整**：`sim.test.mjs` 断言 `AUTH_REQUIRED`、`AUTH_EXPIRED`、`CONTENT_LOCKED`、`NOT_FOUND`、`NETWORK`、`RATE_LIMITED`、`UPSTREAM_ERROR` 必须原样传播；评审只列 6 个。Runtime 若不识别，会把「需登录」当可重试错误反复打（§5.12）。
+3. **能力函数可以是同步的**：`catalog.getCategories()` 无参、直接返回数组、不用 `ctx`；桥接若假定 Promise 会得到 `undefined.then`（PPP-H-15）。
+4. **两个能力返回裸数组**：`endpoints.list` 与 `catalog.getCategories` 不是 `Page` 形状；统一按 `{items,next}` 解包会得到空列表（PPP-H-08）。
+5. **`detail` 有评审未列的字段**：`interaction{liked,favorited}`、`publishedAt`（epoch ms）、`year`；`episode` 有 `episodeNumber`（原始集号，缺集时与 `index` 不同）。丢弃会丢失已赞/已藏状态（§5.10）。
+6. **`home` 的 `more` 是布尔不是游标**，且只有 `sectionId:'latest'` 支持 `listSection`；其余分区调用 `listSection` 返回 `NOT_FOUND`（§5.9）。
+7. **插件对 401/404/429 自行映射**；宿主若在 `ok:false` 时抛错，插件永远拿不到 `status`，映射逻辑失效（§5.3、PPP-H-03）。
+8. **`hg.endpoint.current` 允许为 `null`**：模拟宿主默认就是 `null`，插件用 `current ? ... : MAIN` 兜底。桥接强制注入对象会掩盖「无线路」状态（§5.6）。
+9. **插件对非法游标静默回退第 1 页**（`cursorPage` 的 `catch` 返回 1）。Runtime 若「校验游标合法性」会改变这一行为，造成重复页（PPP-R-08）。
+10. **插件自身已用 `retry:1`**（`apiGet`），Runtime 再叠加重试会造成请求放大与限流（§5.12 第 4 条）。
+11. **`timeoutMs` 会被 deadline 截断**：`sim.test.mjs` 用虚拟时钟断言第二次串行请求的 `timeoutMs` 从 15000 降到 8000，说明宿主必须按剩余预算收紧，而不是照抄插件传值（§5.3、PPP-H-04）。
+12. **`body` 是嵌套形状 `{json: ...}`**，不是直接放对象；桥接按普通 body 序列化会发出错误载荷（§5.3）。
+13. **AES 变换的 key/iv 是 Base64(UTF-8)**，不是 hex；宿主实现按 hex 解会得到错误密钥（§4.4、§5.5）。
+14. **`hg.storage.get` 返回已反序列化值**，不是 JSON 字符串；桥接再 `JSON.parse` 会抛错（§5.4）。
+15. **`comments` 的 `target.episodeId` 可省略**，插件缺省为第 1 集；Runtime 不要强行补 `episodeId`（§5.9）。
