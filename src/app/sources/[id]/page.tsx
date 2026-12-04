@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { buildPppImportUri } from "@ppp/core";
+import { toPppUri } from "@/lib/ppp-uri";
 import { queryOne } from "@/lib/db";
 import { fmtTime, shortAddress } from "@/lib/format";
 import CopyButton from "@/components/CopyButton";
@@ -40,8 +40,8 @@ export default async function SourceDetail({
   );
   if (!s) notFound();
 
-  // 服务端渲染时就生成 ppp://import 深链（url 按 UTF-8 百分号编码）
-  const pppDeepLink = buildPppImportUri({ url: s.url });
+  // 服务端渲染时就生成 ppp:// 深链：只把 https 换成 ppp://，其余原样。
+  const pppDeepLink = toPppUri(s.url);
 
   return (
     <div>
@@ -76,8 +76,8 @@ export default async function SourceDetail({
       </div>
 
       <p className="page-sub" style={{ marginTop: 16 }}>
-        深链 <code>ppp://import?url=…</code> 交给播放器 APP：打开后先展示源信息与风险等级，
-        经你确认才导入，不会直接当播放地址用。上面的 https 订阅地址保留原样，便于追溯与手动接入。
+        深链 <code>ppp://cdn.jsdelivr.net/gh/…</code> 与上面的 https 订阅地址是同一个源，只是换了
+        scheme。交给播放器 APP 后先展示源信息与风险等级，经你确认才导入，不会直接当播放地址用。
       </p>
     </div>
   );

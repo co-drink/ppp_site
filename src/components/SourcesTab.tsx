@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { buildPppImportUri } from "@ppp/core";
+import { toPppUri } from "@/lib/ppp-uri";
 import { query } from "@/lib/db";
 import { getSessionAddress } from "@/lib/session";
 import { fmtTime, shortAddress } from "@/lib/format";
@@ -50,8 +50,8 @@ export default async function SourcesTab() {
     <div>
       <div className="card-list" data-testid="sources-list">
         {rows.map((s) => {
-          // 服务端渲染时就生成 ppp://import 深链（url 按 UTF-8 百分号编码）
-          const pppDeepLink = buildPppImportUri({ url: s.url });
+          // 服务端渲染时就生成 ppp:// 深链：只把 https 换成 ppp://，其余原样。
+          const pppDeepLink = toPppUri(s.url);
           return (
             <article className="card" key={s.id} data-source-id={s.id}>
               <div className="card-head">
