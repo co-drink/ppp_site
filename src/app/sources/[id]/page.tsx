@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
+import { buildPppImportUri } from "@ppp/core";
 import { queryOne } from "@/lib/db";
 import { fmtTime, shortAddress } from "@/lib/format";
 import CopyButton from "@/components/CopyButton";
@@ -39,6 +40,9 @@ export default async function SourceDetail({
   );
   if (!s) notFound();
 
+  // 服务端渲染时就生成 ppp://import 深链（url 按 UTF-8 百分号编码）
+  const pppDeepLink = buildPppImportUri({ url: s.url });
+
   return (
     <div>
       <p>
@@ -57,15 +61,23 @@ export default async function SourceDetail({
       </div>
 
       <div className="card">
-        <div className="url-row">
-          <code>{s.url}</code>
-          <CopyButton value={s.url} />
+        <div className="url-row" data-testid="ppp-deeplink-row">
+          <code data-testid="ppp-deeplink">{pppDeepLink}</code>
+          <CopyButton value={pppDeepLink} label="复制深链" />
+          <a className="btn" href={pppDeepLink}>
+            在播放器中打开
+          </a>
+        </div>
+        <div className="url-row url-row-sub">
+          <code className="url-sub">{s.url}</code>
+          <CopyButton value={s.url} label="复制订阅地址" />
         </div>
         <div className="card-desc">{s.description || "（无描述）"}</div>
       </div>
 
       <p className="page-sub" style={{ marginTop: 16 }}>
-        订阅地址可直接复制到支持 PPP 的播放器。
+        深链 <code>ppp://import?url=…</code> 交给播放器 APP：打开后先展示源信息与风险等级，
+        经你确认才导入，不会直接当播放地址用。上面的 https 订阅地址保留原样，便于追溯与手动接入。
       </p>
     </div>
   );

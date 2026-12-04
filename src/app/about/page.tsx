@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { buildPppImportUri } from "@ppp/core";
 
 export const metadata = { title: "关于" };
 
@@ -39,6 +40,38 @@ export default function AboutPage() {
         完整清单见 <Link href="/?tab=sources">已服务的接口</Link>，协议条款见{" "}
         <Link href="/spec">/spec</Link>，想接入请走 <Link href="/submit">提交新源</Link>。
       </p>
+
+      <h2 style={{ fontSize: 18, marginTop: 24 }}>在播放器中打开：ppp://import 深链</h2>
+      <p>
+        列表与详情页给出的主链接是 <code>ppp://import</code> 深链，复制后交给播放器 APP
+        （或点「在播放器中打开」）。上面两个源对应的深链长这样：
+      </p>
+      <p>
+        <code data-testid="ppp-deeplink">
+          {buildPppImportUri({
+            url: "https://cdn.jsdelivr.net/gh/co-drink/ppp_bilibili@main/manifest.json",
+          })}
+        </code>
+        <br />
+        <code>
+          {buildPppImportUri({
+            url: "https://cdn.jsdelivr.net/gh/co-drink/ppp_fanmingming@main/dist/tv.json",
+          })}
+        </code>
+      </p>
+      <ul>
+        <li>
+          <code>url</code> 必填，是百分号编码后的<strong>绝对 https 地址</strong>（如{" "}
+          <code>%3A%2F%2F</code> 即 <code>://</code>），其余参数一律忽略。
+        </li>
+        <li>
+          APP 打开后走「发现与导入流程」：先拉清单、展示源信息与风险等级，
+          <strong>经你确认后才导入</strong>；不会直接当播放地址开始播放。
+        </li>
+        <li>
+          原 https 订阅地址仍以小字保留在每张卡片上，便于追溯与手动接入。
+        </li>
+      </ul>
     </div>
   );
 }

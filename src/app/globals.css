@@ -323,6 +323,14 @@ main {
   overflow-x: auto;
   white-space: pre-wrap;
 }
+/* 次行：原 https 订阅地址（小字，保留可追溯性） */
+.url-row-sub {
+  margin-top: 6px;
+}
+.url-row-sub code {
+  font-size: 11.5px;
+  color: var(--muted);
+}
 .card-meta {
   color: var(--muted);
   font-size: 12.5px;

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { buildPppImportUri } from "@ppp/core";
 import { query } from "@/lib/db";
 import { getSessionAddress } from "@/lib/session";
 import { fmtTime, shortAddress } from "@/lib/format";
@@ -48,33 +49,44 @@ export default async function SourcesTab() {
   return (
     <div>
       <div className="card-list" data-testid="sources-list">
-        {rows.map((s) => (
-          <article className="card" key={s.id} data-source-id={s.id}>
-            <div className="card-head">
-              <h3>
-                <Link href={`/sources/${s.id}`}>{s.name}</Link>
-              </h3>
-              <span className="badge badge-proto">{PROTOCOL_LABEL[s.protocol] ?? s.protocol}</span>
-              <span className="badge">{s.content_type}</span>
-              <span className={`risk risk-${s.risk_level === "safe" ? "safe" : "gray"}`}>
-                {s.risk_level}
-              </span>
-              <span className="star-badge" title="社区质押的 Star（trust_weight）">
-                ★ {fmtTrustWeight(s.trust_weight)}
-              </span>
-            </div>
-            <div className="url-row">
-              <code>{s.url}</code>
-              <CopyButton value={s.url} />
-            </div>
-            <div className="card-meta">
-              <span>提交者 {shortAddress(s.submitted_by_address) ?? "—"}</span>
-              <span>{fmtTime(s.created_at)}</span>
-              <Link href={`/sources/${s.id}`}>查看详情 →</Link>
-              <StakeButton sourceId={s.id} sourceName={s.name} address={address} />
-            </div>
-          </article>
-        ))}
+        {rows.map((s) => {
+          // 服务端渲染时就生成 ppp://import 深链（url 按 UTF-8 百分号编码）
+          const pppDeepLink = buildPppImportUri({ url: s.url });
+          return (
+            <article className="card" key={s.id} data-source-id={s.id}>
+              <div className="card-head">
+                <h3>
+                  <Link href={`/sources/${s.id}`}>{s.name}</Link>
+                </h3>
+                <span className="badge badge-proto">{PROTOCOL_LABEL[s.protocol] ?? s.protocol}</span>
+                <span className="badge">{s.content_type}</span>
+                <span className={`risk risk-${s.risk_level === "safe" ? "safe" : "gray"}`}>
+                  {s.risk_level}
+                </span>
+                <span className="star-badge" title="社区质押的 Star（trust_weight）">
+                  ★ {fmtTrustWeight(s.trust_weight)}
+                </span>
+              </div>
+              <div className="url-row" data-testid="ppp-deeplink-row">
+                <code data-testid="ppp-deeplink">{pppDeepLink}</code>
+                <CopyButton value={pppDeepLink} label="复制深链" />
+                <a className="btn" href={pppDeepLink}>
+                  在播放器中打开
+                </a>
+              </div>
+              <div className="url-row url-row-sub">
+                <code className="url-sub">{s.url}</code>
+                <CopyButton value={s.url} label="复制订阅地址" />
+              </div>
+              <div className="card-meta">
+                <span>提交者 {shortAddress(s.submitted_by_address) ?? "—"}</span>
+                <span>{fmtTime(s.created_at)}</span>
+                <Link href={`/sources/${s.id}`}>查看详情 →</Link>
+                <StakeButton sourceId={s.id} sourceName={s.name} address={address} />
+              </div>
+            </article>
+          );
+        })}
       </div>
       <p style={{ marginTop: 18 }}>
         <Link className="btn btn-primary" href="/submit">

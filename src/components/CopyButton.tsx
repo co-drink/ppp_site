@@ -29,7 +29,7 @@ export default function CopyButton({ value, label = "复制" }: { value: string;
   }
 
   return (
-    <button className="btn" type="button" onClick={copy} aria-label="复制订阅地址">
+    <button className="btn" type="button" onClick={copy} aria-label={label}>
       {copied ? "已复制" : label}
     </button>
   );
