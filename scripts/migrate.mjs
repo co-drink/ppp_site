@@ -135,6 +135,16 @@ for (const stmt of splitStatements(stripLineComments(sql))) {
   await client.query(stmt);
 }
 
+// ── 源文档内容哈希（§3.9）：sources.sha256 —— 幂等加列，再跑一次不报错。──
+// 回填：node scripts/backfill-sha256.mjs（对 sha256 IS NULL 的 active 源补算）。
+await client.query("ALTER TABLE sources ADD COLUMN IF NOT EXISTS sha256 text;");
+const shaCol = await client.query(
+  "select column_name from information_schema.columns " +
+    "where table_schema = 'public' and table_name = 'sources' and column_name = 'sha256'"
+);
+if (!shaCol.rows.length) throw new Error("sources.sha256 缺失");
+console.log("sources.sha256 列：存在（ALTER IF NOT EXISTS 幂等执行）");
+
 for (const t of TABLES) {
   console.log(`表 ${t}: ${existing.has(t) ? "已存在（幂等跳过建表，索引/列改名已确保存在）" : "已创建"}`);
 }
