@@ -3,20 +3,16 @@
  *
  * 用法：npm run gen-icons   （Node，生成物提交入库，可重现，不依赖构建期）
  *
- * ── 渲染方案 ────────────────────────────────────────────────────────────
- * 用 @resvg/resvg-js 直接渲染源 SVG：resvg 原生解析 SVG 内 <style>，
+ * ── 渲染方案：忠实渲染，零变换 ────────────────────────────────────────────
+ * 源 SVG **原文原样**交给 @resvg/resvg-js 光栅化：resvg 原生解析 SVG 内 <style>，
  * .cls-1（白）/.cls-2（黑描边 miterlimit）/.cls-3（青 #6cf）由渲染器自己上色。
- * **不再做任何「class → 内联 fill/stroke」的手写属性映射**——那种映射不可靠，
- * 是旧产物丢图形的根因。resvg 不可用时回退 sharp 直接渲染同一份 SVG 文本。
- *
- * ── 唯一一处对渲染副本的变换：绘制顺序 ──────────────────────────────────
- * 源文件把青色底板 <rect class="cls-3"> 画在六边形 + 黑描边构造层**之上**，
- * 忠实渲染的结果就是「青蓝底 + 三个白 P」——六边形与黑描边被底板整个盖住
- * （这就是 Zang 报的缺陷：不是 class 映射丢的，是 z-order 盖的）。
- * 因此渲染副本只做两件事，颜色仍然 100% 来自 <style>，没有任何手写颜色：
- *   1) 把青色底板 rect 移到白六边形之后、构造线之前 → 底板置底；
- *   2) 把两组白色构造三角（带黑描边）移到底板之下 → 隐藏，避免盖住白 P。
+ * **不做任何 class → 内联属性的映射，也不做任何绘制顺序（z-order）变换**——
+ * 源文件的绘制顺序本身就是最终视觉：青色底板 <rect class="cls-3"> 画在六边形与
+ * 黑描边构造层**之上**，白 P 画在底板之上 → 忠实渲染 = 青底圆角方块 + 三个白 P，
+ * 黑六边形与三角构造线被底板整个盖住。任何「把底板挪到构造层之下」的重排都会
+ * 把黑六边形/构造线重新露出来（Kevin 明确不要），因此这里坚决不重排。
  * 源文件 public/ppp-icon.svg 全程只读（红线），一个字节都不改。
+ * resvg 不可用时回退 sharp 直接渲染**同一份原文**。
  *
  * ── 输出 ────────────────────────────────────────────────────────────────
  *   favicon-32.png        32×32     透明底
@@ -26,8 +22,13 @@
  *   og-image.png          1200×630  #0b1220 底 + logo 居中 360px；不写字，
  *                                    因此不依赖任何系统字体
  *
- * ── 自检（客观：sharp 采样原始像素）────────────────────────────────────
- *   ① 近黑像素（证明黑描边在）② 近白像素 ③ 近 #66ccff 青色 ④ 目标尺寸正确
+ * ── 自检（客观：sharp 逐像素采样原始 PNG）────────────────────────────────
+ *   三张方形图标（favicon-32 / icon-192 / icon-512）必须：
+ *     ① 近 #66ccff 青色像素占比 > 30%   （青底在）
+ *     ② 近白像素占比       > 10%        （三个白 P 在）
+ *     ③ 近黑像素占比       < 0.5%       （守住「没有黑六边形 / 构造线」）
+ *   ④ 目标尺寸正确；apple-touch-icon / og-image 不透明。
+ *   apple-touch 与 og-image 不参与近黑断言（og 有 #0b1220 深色底，必然近黑）。
  *   任一不满足 → 打印 FAIL 并 exit 1。
  */
 import fs from "node:fs";
@@ -44,38 +45,9 @@ const CYAN = { r: 0x66, g: 0xcc, b: 0xff };
 const WHITE_BG = { r: 255, g: 255, b: 255, alpha: 1 };
 const OG_BG = { r: 0x0b, g: 0x12, b: 0x20, alpha: 1 }; // #0b1220
 
-/* ── 渲染副本：只调绘制顺序，不动颜色、不动 class ─────────────────────── */
+/* ── 光栅化：直渲源 SVG 原文，无任何变换 ───────────────────────────────── */
 
-const RECT_RE = /<rect class="cls-3"[^>]*\/>/;
-const HEX_POLY =
-  '<polygon class="cls-1" points="284.6 975.3 28.9 532.4 284.6 89.5 796.1 89.5 1051.8 532.4 796.1 975.3 284.6 975.3"/>';
-const TRI_BIG_RE = /<polygon class="cls-1" points="420\.5[^>]*\/><path d="M421,325\.7[^>]*\/>/;
-const TRI_SMALL_RE = /<polygon class="cls-1" points="488\.7[^>]*\/><path d="M489\.2[^>]*\/>/;
-
-function renderCopy(raw) {
-  const rect = raw.match(RECT_RE)?.[0];
-  const triBig = raw.match(TRI_BIG_RE)?.[0];
-  const triSmall = raw.match(TRI_SMALL_RE)?.[0];
-  if (!rect || !raw.includes(HEX_POLY) || !triBig || !triSmall) {
-    throw new Error(
-      "gen-icons: 源 SVG 结构与预期不符（缺青色底板/白六边形/构造三角），拒绝在未知结构上生成图标",
-    );
-  }
-  const out = raw
-    .replace(RECT_RE, "")
-    .replace(triBig, "")
-    .replace(triSmall, "")
-    .replace(HEX_POLY, `${HEX_POLY}${triBig}${triSmall}${rect}`);
-  console.log(
-    "[render] 源文件把青色底板画在构造层之上 → 忠实渲染会盖住六边形/黑描边；" +
-      "渲染副本仅把底板移到构造线之下（颜色仍全部来自 <style>，源文件只读未改）",
-  );
-  return out;
-}
-
-/* ── 光栅化 ───────────────────────────────────────────────────────────── */
-
-/** resvg 直渲（支持 <style>）；失败回退 sharp 直接渲染同一份 SVG 文本。 */
+/** resvg 直渲原文（支持 <style>）；失败回退 sharp 直渲同一份原文。 */
 async function raster(svgText, size) {
   try {
     const resvg = new Resvg(svgText, {
@@ -84,7 +56,7 @@ async function raster(svgText, size) {
     });
     return resvg.render().asPng();
   } catch (err) {
-    console.warn(`[render] resvg 失败，回退 sharp 直渲原 SVG：${err.message}`);
+    console.warn(`[render] resvg 失败，回退 sharp 直渲源 SVG 原文：${err.message}`);
     return sharp(Buffer.from(svgText), { density: 300 })
       .resize(size, size, { fit: "contain" })
       .png()
@@ -134,14 +106,18 @@ async function sample(buf) {
     white,
     cyan,
     transparent,
+    total: n,
   };
 }
+
+const pct = (part, total) => (100 * part) / total;
 
 /* ── 主流程 ───────────────────────────────────────────────────────────── */
 
 async function main() {
-  const raw = fs.readFileSync(srcSvg, "utf8");
-  const svg = renderCopy(raw);
+  // 源 SVG 原文直渲：不做 class 映射，不做绘制顺序变换（源文件只读，一字节未改）。
+  const svg = fs.readFileSync(srcSvg, "utf8");
+  console.log("[render] 忠实渲染：public/ppp-icon.svg 原文直交 resvg，无绘制顺序变换");
 
   // 三张方形图标：透明底
   const plain = { "favicon-32.png": 32, "icon-192.png": 192, "icon-512.png": 512 };
@@ -166,11 +142,11 @@ async function main() {
   fs.writeFileSync(path.join(publicDir, "og-image.png"), og);
 
   const targets = [
-    { name: "favicon-32.png", w: 32, h: 32, opaque: false },
-    { name: "icon-192.png", w: 192, h: 192, opaque: false },
-    { name: "icon-512.png", w: 512, h: 512, opaque: false, needBlack: true },
+    { name: "favicon-32.png", w: 32, h: 32, opaque: false, fidelity: true },
+    { name: "icon-192.png", w: 192, h: 192, opaque: false, fidelity: true },
+    { name: "icon-512.png", w: 512, h: 512, opaque: false, fidelity: true },
     { name: "apple-touch-icon.png", w: 180, h: 180, opaque: true },
-    { name: "og-image.png", w: W, h: H, opaque: true, needBlack: true },
+    { name: "og-image.png", w: W, h: H, opaque: true },
   ];
 
   console.log("--- sharp 像素采样（raw 逐像素）---");
@@ -184,29 +160,31 @@ async function main() {
     );
   }
 
-  console.log("--- 四色断言 ---");
+  console.log("--- 断言（忠实渲染：有青有白，且近黑 < 0.5% 拦住构造线回归）---");
   const fails = [];
   const ok = (cond, label) => {
     console.log(`${cond ? "PASS" : "FAIL"}  ${label}`);
     if (!cond) fails.push(label);
   };
 
-  const r512 = rows.find((r) => r.name === "icon-512.png");
-  const rog = rows.find((r) => r.name === "og-image.png");
-  // ① 近黑 = 黑描边。1px 级描边在 ≤180px 画布上小于 1 个物理像素，抗锯齿后必然
-  //    测不到近黑，故以 512 主图标（Zang 复核的那张）+ og-image 断言。
+  const fid = rows.filter((r) => r.fidelity);
+  const cyanPct = fid.map((r) => `${r.name}=${pct(r.cyan, r.total).toFixed(2)}%`);
+  const whitePct = fid.map((r) => `${r.name}=${pct(r.white, r.total).toFixed(2)}%`);
+  const blackPct = fid.map((r) => `${r.name}=${pct(r.black, r.total).toFixed(4)}%`);
+
   ok(
-    r512.black > 0 && rog.black > 0,
-    `① 近黑像素（证明黑描边在） icon-512=${r512.black} og-image=${rog.black} (>0)`,
+    fid.length === 3 && fid.every((r) => pct(r.cyan, r.total) > 30),
+    `① 近 #66ccff 青色占比 > 30%（3/3 方形图标）${cyanPct.join(" ")}`,
   );
   ok(
-    rows.every((r) => r.white > 0),
-    `② 近白像素 5/5 文件 >0 (${rows.map((r) => `${r.name}=${r.white}`).join(" ")})`,
+    fid.every((r) => pct(r.white, r.total) > 10),
+    `② 近白像素占比 > 10%（三个白 P 在）${whitePct.join(" ")}`,
   );
   ok(
-    rows.every((r) => r.cyan > 0),
-    `③ 近 #66ccff 青色 5/5 文件 >0 (${rows.map((r) => `${r.name}=${r.cyan}`).join(" ")})`,
+    fid.every((r) => pct(r.black, r.total) < 0.5),
+    `③ 近黑像素占比 < 0.5%（无黑六边形/构造线）${blackPct.join(" ")}`,
   );
+
   const sizeOk = rows.every((r) => r.width === r.w && r.height === r.h);
   const opaqueOk = rows.filter((r) => r.opaque).every((r) => r.transparent === 0);
   ok(
