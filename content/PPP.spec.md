@@ -2,14 +2,14 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 规范版本 | `0.3`（修订号 `0.3.0`，见附 B） |
+| 规范版本 | `0.3`（修订号 `0.3.1`，见附 B） |
 | 状态 | 冻结候选（M0），待 Kevin 签署 |
 | 日期 | 2026-12-04 |
 | 作者 | Jing（规范） |
 | 方向依据 | `docs/ppp-hpp-compat-review.md`（Zang，2026-12-03），其 §五 骨架与 Kevin 的 7 条裁决不得推翻 |
 | 事实基线 | HPP 1.0 参考实现 `huanguo-source.js`（31,043 B，757 行）、`sim.test.mjs`（410 行，含宿主 mock）、`manifest.json`、`README.md`，均来自 `brady2037/hghub-plugin@main` |
 | 配套机读文件 | `docs/schemas/ppp-manifest.schema.json`、`docs/schemas/ppp-static.schema.json`、`docs/schemas/validate.mjs` |
-| 修订记录 | **v0.3**（2026-12-04）：`ppp://` 由标识符升级为可解析播放地址——§3.1 可解析地址语法、§3.2 参数表、§3.3 分档解析语义、§3.6 对外 Resolver API、§3.7 十三个稳定错误码；PPP-A-01 改为「必须为可解析地址」、新增 PPP-A-09（禁止未枚举错误码），见附 B。**v0.2.1**（2026-12-03）：按 Zang 裁决 R1–R8 定点修订，逐条与作废条款见附 B / 附 B.1；配套 backlog 见 `docs/PPP.backlog.md` |
+| 修订记录 | **v0.3.1**（2026-12-04）：新增 §3.8 保留路由 `ppp://import?url=`（导入动作、安全条款、与 §3.1 `ppp-uri` 产生式的识别顺序），`import` 为保留 peerId，§3.7 补注复用既有错误码（不新增），§9.2 新增 PPP-A-10，见附 B。**v0.3**（2026-12-04）：`ppp://` 由标识符升级为可解析播放地址——§3.1 可解析地址语法、§3.2 参数表、§3.3 分档解析语义、§3.6 对外 Resolver API、§3.7 十三个稳定错误码；PPP-A-01 改为「必须为可解析地址」、新增 PPP-A-09（禁止未枚举错误码），见附 B。**v0.2.1**（2026-12-03）：按 Zang 裁决 R1–R8 定点修订，逐条与作废条款见附 B / 附 B.1；配套 backlog 见 `docs/PPP.backlog.md` |
 
 本规范中所有关于 HPP 行为的断言均以基线源码为准；源码与本文冲突时以源码为事实、以本文为规范意图，并按 §0.4 提修订。
 
@@ -38,7 +38,7 @@
 
 ### 0.2 版本号与兼容策略
 
-- 本文版本写作 `0.3`，当前修订号 `0.3.0`（见附 B）；清单与静态档中的 `ppp` / `pppVersion` 字段口径跟随本文版本（当前写作 `0.3`）——修订号仅属文档层面，不进入字段与 Schema 口径。**`0.2` 及更早的文档必须继续按本版解析**（主版本仍为 `0`，次版本放宽）。
+- 本文版本写作 `0.3`，当前修订号 `0.3.1`（见附 B）；清单与静态档中的 `ppp` / `pppVersion` 字段口径跟随本文版本（当前写作 `0.3`）——修订号仅属文档层面，不进入字段与 Schema 口径。**`0.2` 及更早的文档必须继续按本版解析**（主版本仍为 `0`，次版本放宽）。
 - 签署前（M0 冻结候选阶段）允许以第三位（`0.3.x`）做定点修订，记录见附 B；签署后仅按下列次/主版本策略演进。
 - **次版本（0.x）**：只允许新增可选字段、新增能力之外的元数据、放宽校验；禁止删除字段、禁止收紧既有字段语义、禁止改变错误码分类。Runtime 遇到更高的次版本 **应当** 按本版本解析并保留未知字段。
 - **主版本（x.0）**：允许破坏性变更；`ppp` 主版本不同的静态档 **必须** 被拒绝加载并给出明确提示。
@@ -191,7 +191,7 @@ PPP manifest **必须** 是 HPP manifest 的超集：
 1. `protocol` 缺省 = `hpp`；`ppp-static` 必须显式声明；合法值仅 `hpp`/`ppp`/`ppp-static`，未知值必须拒绝该条目、禁止强归 `hpp`（PPP-M-16）。
 2. `enabled` 缺省按 `builtin` 判定：`builtin:true`（内置源）⇒ `true`；`builtin:false`（用户源，清单/URL/本地导入）⇒ `false`，且首次启用必须经过显式确认（§7.2）。首次启用确认与成人二次确认是两个独立状态，**禁止** 合并为一个布尔（PPP-M-17、PPP-X-04）。用户手动设置优先于一切缺省。（原「缺省 = `true`」的无条件表述作废，见附 B.1 / R2）
 3. `riskLevel` 缺省由 §7.1 计算；清单值只能更严格。
-4. `peerId` 缺省 = `id` 小写化并把不在 `[a-z0-9._-]` 的字符替换为 `-`；结果非法则 **必须** 拒绝该条目。
+4. `peerId` 缺省 = `id` 小写化并把不在 `[a-z0-9._-]` 的字符替换为 `-`；结果非法则 **必须** 拒绝该条目。`import` 是**保留 peerId**（§3.8）：归一化结果为 `import` 的条目 **必须** 拒绝注册，**禁止** 任何清单条目、静态档 `peer.id` 或用户手动注册占用该名字。
 5. `timeout` 缺失时用 Runtime 默认值，不继承清单级配置（本版无清单级 timeout）。
 
 ### 2.5 相对 URL 解析
@@ -224,7 +224,7 @@ PPP manifest **必须** 是 HPP manifest 的超集：
 
 ## 3 地址规范
 
-`ppp://` 是 PPP 的**可解析播放地址**：它既是可以直接分享、肉眼可读的标识符（§3.1 的 URN 形式），也是 Resolver（§3.6）的输入——给定一个 `ppp://` 地址，实现必须按本章语法解析出标识与参数（§3.1、§3.2），再按分档语义（§3.3）把它转换为播放器可直接消费的标准媒体源 `streams[]`，对外失败必须给出 §3.7 的稳定错误码。
+`ppp://` 是 PPP 的**可解析播放地址**：它既是可以直接分享、肉眼可读的标识符（§3.1 的 URN 形式），也是 Resolver（§3.6）的输入——给定一个 `ppp://` 地址，实现必须按本章语法解析出标识与参数（§3.1、§3.2），再按分档语义（§3.3）把它转换为播放器可直接消费的标准媒体源 `streams[]`，对外失败必须给出 §3.7 的稳定错误码。唯一例外是 §3.8 的**保留路由** `ppp://import?url=…`：它表达**导入动作**而非播放地址，须在语法识别阶段先行拦截，不进入 §3.1–§3.3 的解析链路。
 
 > **实现状态声明（诚实口径）**：§3.6 的进程内 API 与 HTTP API、§3.7 的错误码表是本文定义的**契约**。截至 v0.3，参考实现**尚未**提供 `resolve()` 与 `POST /api/resolve`，`media.resolvePlayback` 桥接目前也只传 `{mediaId, episodeId, codecs}`（不含 `qn`/`token`/`lang`）。实现缺失不构成 v0.2.0-preview 违约（§9.4），跟踪见 `docs/PPP.backlog.md`。
 
@@ -240,6 +240,8 @@ param        = pname [ "=" pvalue ]
 pname        = 1*( ALPHA / DIGIT / "-" / "." / "_" )
 pvalue       = *( pchar / "/" / "?" )   ; RFC 3986 query-value
 ```
+
+> **保留路由前置识别（§3.8）**：`ppp://import?url=…` **不匹配** 上述 `ppp-uri` 产生式（没有 `"/" item-id`）。实现 **必须** 在**语法识别阶段先拦截保留路由**、再匹配 `ppp-uri`；顺序颠倒会把合法的导入深链判成 `INVALID_URI`。`import` 是保留 peerId，永不注册（§2.4 规则 4、§3.5、§3.8）。
 
 **百分号编码规则**
 
@@ -378,6 +380,8 @@ Resolver **必须** 只返回 `streams[]` 地址；**禁止** 在进程内、服
 - 跨 Peer 重试 **仅允许** 出现在无状态查询能力：`home`、`feed`、`catalog`、`search`。
 - `media.getDetail`、`media.resolvePlayback`、`comments.list` **必须** 绑定发起时的 `peerId`；Peer 不可用时直接失败，**禁止** 换源。
 - 分享地址 **必须** 使用 §3.1 的可解析地址（最少为 URN 形式）；**禁止** 只分享裸 `itemId`。
+- 分享**源**（manifest / L0 静态档）**必须** 使用 §3.8 的保留深链 `ppp://import?url=…`；**禁止** 只给裸 https 订阅地址（PPP-A-10）。
+- `import` 是**保留 peerId**：**禁止** 注册 `peerId = import` 的任何 Peer；`ppp://import/<itemId>` 因此永远查不到注册表（§2.4 规则 4、§3.8）。
 
 ### 3.6 对外解析接口（Resolver API）
 
@@ -477,11 +481,11 @@ Content-Type: application/json
 | --- | --- | --- | --- |
 | `INVALID_URI` | 地址语法非法 | 非 `ppp:` scheme / 缺 peer / 空段 / 末尾斜杠 / 重复 `#` / 空 fragment / `#` 与 `ep` 同现 / 非法 pct / 空参数名（§3.1） | **不可重试**；修正地址后重新发起；不计熔断 |
 | `UNKNOWN_PEER` | `peerId` 未注册 | 归一化后不在注册表 | **不可自动重试**；由用户刷新源列表后重新触发；不计熔断 |
-| `PEER_DISABLED` | Peer 被停用 | `enabled=false`、`riskLevel=forbidden` 或成人开关未开 | **不可重试**；需用户显式启用；不计熔断 |
+| `PEER_DISABLED` | Peer 被停用 | `enabled=false`、`riskLevel=forbidden` 或成人开关未开；§3.8 `ppp://import` 深链目标 `riskLevel=forbidden` | **不可重试**；需用户显式启用；不计熔断 |
 | `PEER_NOT_LOADED` | Peer 未就绪 | 已注册但文档/模块未加载、加载失败或熔断打开 | **可重试**：指数退避 1s → 2s → 5s，最多 3 次；仍失败则停止并提示稍后重试 |
 | `ITEM_NOT_FOUND` | 条目不存在 | L0 文档 / L1 `getDetail` 中无该 `itemId`（大小写敏感） | **不可自动重试**；提示刷新目录（地址可能已下架） |
 | `EPISODE_NOT_FOUND` | 分集不存在 | `episodeId` 不在 `playlists[].episodes[]`，且按 §3.2 规则 4 回退失败 | **不可自动重试**；提示刷新详情后重新解析 |
-| `BAD_PARAM` | 已知参数取值非法 | `qn` 不在枚举、`lang` 非 BCP-47、`h.*` 非白名单、参数值解码失败 | **不可重试**；修正参数后重新发起；不计熔断 |
+| `BAD_PARAM` | 已知参数取值非法 | `qn` 不在枚举、`lang` 非 BCP-47、`h.*` 非白名单、参数值解码失败；§3.8 `ppp://import` 的 `url` 非法（缺 / 空 / 相对路径 / scheme 不符 / 非法 pct） | **不可重试**；修正参数后重新发起；不计熔断 |
 | `NO_STREAMS` | 无可用流 | 结构合法但经出口策略 / `allowHttp` / 格式过滤后为空 | **可重试 1 次**（退避 1s）；再失败不重试。因出口策略 / `allowHttp` 过滤而空 **不计熔断**，因上游为空则计入 |
 | `UPSTREAM_ERROR` | 上游失败 | 插件抛错、HTTP 5xx、熔断打开 | **可重试 ≤1 次**（退避 1s → 2s）；计入熔断 |
 | `UPSTREAM_CHANGED` | 上游结构变化 | 返回体不可解析、字段结构不符、无法识别的地址格式 | **同一调用内不可重试**；刷新文档后重新解析；计入熔断 |
@@ -489,7 +493,74 @@ Content-Type: application/json
 | `AUTH_REQUIRED` | 需要鉴权 | 上游 401/403、`token` 缺失或失效 | **不可自动重试**；重新获取 token / 登录后由用户重试；不计熔断 |
 | `TIMEOUT` | 预算耗尽 | 超过 `timeoutMs` / `ctx.deadline` | **可重试 ≤1 次**（退避 1s）；仍超时不再重试；计入熔断 |
 
+> **保留路由复用本表（§3.8，不新增错误码）**：`ppp://import?url=…` 的参数非法（缺 `url` / 相对路径 / scheme 不符 / 非法 pct）→ `BAD_PARAM`；目标 `riskLevel=forbidden` → `PEER_DISABLED`；多余结构（`#fragment`）→ `INVALID_URI`。本表仍为十三个稳定码，**不因保留路由增删**（PPP-A-09 适用）。
+
 > **与 v0.2 的对应（向后兼容注）**：v0.2 §3.2 中的 `NOT_FOUND`（未注册 / 取不到分集）在 0.3 细分为 `UNKNOWN_PEER` / `ITEM_NOT_FOUND` / `EPISODE_NOT_FOUND`，`INVALID_ARGUMENT`（空 fragment 等）细分为 `INVALID_URI` / `BAD_PARAM`；父类（业务结果 / 调用方错误）、熔断口径与「不可重试」语义均不变。仅识别 v0.2 码表的客户端可按父类映射处理；解析器侧必须返回本表的码。`UPSTREAM_ERROR` / `UPSTREAM_CHANGED` / `RATE_LIMITED` / `AUTH_REQUIRED` / `TIMEOUT` 与 §5.12 同名同义。
+
+### 3.8 保留路由（`ppp://import`）
+
+**定位**：站点对外分享的是**源**（manifest 或 L0 静态档），而 §3.1 的 `ppp-uri` 产生式**必须**带 `item-id`，无法表达「导入整个源」。故本版新增一条**保留路由** `ppp://import?url=…`：它表达**导入动作**，不是播放地址。
+
+**保留 peerId**
+
+- `import` 是**保留 peerId**：任何清单条目、静态档 `peer.id`、本地导入与用户手动注册 **禁止** 得到 `peerId = import`（按 §2.4 规则 4 归一化后等于 `import` 同样禁止）；注册时 **必须** 拒绝该条目（§2.4 规则 4、§6.1 步骤 4「`peerId` 合法且不冲突」、§3.5）。
+- 因此带 item-id 的普通地址 `ppp://import/<itemId>` **永远**查不到注册表 → `UNKNOWN_PEER`。
+
+**语法**
+
+```abnf
+ppp-import   = "ppp://import" [ "?" query ]   ; query 见 §3.1；本形式无 item-id、无 fragment 位
+import-param = "url" "=" pvalue               ; pvalue 见 §3.1；值必须整体百分号编码
+```
+
+**参数表**
+
+| 参数 | 必需 | 取值与约束 | 缺省 |
+| --- | --- | --- | --- |
+| `url` | 是 | 百分号编码后的**绝对** `https:` URL，指向 PPP manifest（§2）或 L0 静态 JSON（§4）；`http:` 仅在调用方显式传 `allowInsecure: true` 时允许 | 无；缺失 → `BAD_PARAM` |
+| 其他参数 | — | 一律忽略并原名列入 `ignoredParams`（与 §3.2 未知参数同口径） | — |
+
+`allowInsecure` 是**调用方开关**（对应 §7.5 `allowHttp` 的口径：默认关闭、不做主机白名单），不是 URI 参数；未开启时 `http:` 即视为 scheme 不符。
+
+**构建与解析规则**
+
+1. **构建**：写入前必须对整个绝对 URL 做**一次**百分号编码（`https:` 的 `:`、路径 `/`、`@`、`?`、`&`、`=`、`#` 一并编码，如 `https%3A%2F%2F…%2Fmanifest.json`）；`&` 与 `=` 若不编码会被 query 分隔符截断，`#` 若不编码会被当成 fragment 位。
+2. **解码**：解析时对 `url` 值**只解码一次**（与 PPP-A-03 同口径），**禁止二次解码**；解码结果必须能被标准 URL 解析器解析为绝对地址。
+3. **校验**（任一不满足 → `BAD_PARAM`，不可重试、不计熔断）：缺 `url`；`url` 为空；相对路径或非绝对地址（`manifest.json`、`/manifest.json`）；scheme 非 `https:`（含未开 `allowInsecure` 的 `http:`，以及 `file:` / `data:` / `javascript:` / `ppp:` 等）；非法 pct 序列（`%zz`、截断 `%4`）或解码失败。
+4. **出口**：按 `url` 拉取文档时仍 **必须** 遵守 §7.5 出口策略的主机校验（拒绝 userinfo、回环/内网/链路本地/单标签主机）与 **禁止 `https → http` 降级**；`allowInsecure` 只放宽协议开关，不放行上述主机；拉取后按 §1.5 以**最终 URL** 为相对路径基准并判定文档形状。
+5. **大小写**：参数名 `url` **大小写敏感**——`URL` 属未知参数，按 §3.2 忽略并列入 `ignoredParams`，随即因缺 `url` → `BAD_PARAM`。authority 的大小写判定与 §3.1 一致：`peer-id` 小写化后等于 `import` 即命中保留路由。
+
+**与 §3.1 的关系（识别顺序，消除二义）**
+
+- `ppp://import?url=…` **不匹配** §3.1 的 `ppp-uri` 产生式——`ppp-uri = "ppp://" peer-id "/" item-id …` 要求 `"/" item-id`，本形式**没有 `item-id`**。若先按 §3.1 匹配，会落入 §3.1 的非法形式表 → `INVALID_URI`，导入动作永远走不到。
+- 因此实现 **必须** 在**语法识别阶段先拦截保留路由**，再匹配 `ppp-uri`，顺序固定：
+  1. `peer-id` 按 §3.3 步骤 0 小写化后等于 `import`，且 path 为空（无 `/`、无 item-id）→ **命中保留路由**，走本节；**禁止** 再进入 §3.1 / §3.2 / §3.3 的地址解析；
+  2. 不满足第 1 步 → 按 §3.1 `ppp-uri` 正常匹配与报错。
+- **禁止** 把 `ppp://import?url=…` 当作 `peerId=import` 的普通地址去查注册表：那会得到 `INVALID_URI` 或 `UNKNOWN_PEER`，二者均属误判（该名字是保留字、永不注册）。
+- **形式边界**（确定性，禁止静默容错）：`ppp://import`（无 query）→ 缺 `url` → `BAD_PARAM`；`ppp://import?…#frag` 或 `ppp://import#frag`（出现 fragment 位）→ 保留路由没有 fragment 位 → `INVALID_URI`；`ppp://import/<itemId>[#…]`（带 item-id）→ **不属**保留路由，按 §3.1 解析并因 `import` 未注册 → `UNKNOWN_PEER`。以上均复用 §3.7 既有码，不新增错误码。
+
+**导入语义**
+
+1. `ppp://import` 是**导入动作**：客户端 **必须** 走 §1.5「发现与导入流程」——拉取 `url` 指向的清单/静态档 → 按文档形状判定与校验（§1.5 步骤 2–3、§2.7、§4）→ 展示预览 → 用户显式确认后才写入 Peer 注册表并激活。
+2. **禁止** 把 `url` 当作条目/分集的播放地址、媒体地址或 Resolver（§3.6）的输入；`ppp://import` **不产生** `streams[]`。Resolver 收到保留路由 **必须** 拒绝并按 §3.7 返回 `BAD_PARAM`（复用既有码）。
+3. **禁止** 自动激活：进入预览 **不等于** 启用；写入注册表后仍按 §2.4 规则 2 保持 `enabled=false`，等待首次启用确认（PPP-M-17、§7.2），L1 另需 §7.2 二次确认。
+
+**安全条款（硬约束）**
+
+1. **深链不得自动导入、不得自动启用源**：打开 `ppp://import?url=…` **必须** 只进入 §1.5 预览，**禁止** 直接写入注册表、**禁止** 自动 `enabled=true`、**禁止** 自动加载 L1 模块或发起任何能力调用；一切激活以用户显式确认为前提。
+2. **必须先展示源清单**：预览 **必须** 展示每个源的**名称**、**协议/档位**（`hpp` / `ppp` / `ppp-static`）与**风险等级**（`riskLevel`），并附来源 URL 与内容哈希（§1.5 步骤 4、§7.2 第 2 条）；缺任一项 **不得** 提供「确认导入」。
+3. **`forbidden` 风险级深链直接拒绝**：目标清单/静态档任一条目 `riskLevel = forbidden`（§7.1 人工黑名单）→ **必须** 拒绝该条目并返回 `PEER_DISABLED`，不进入可确认状态；`gray` 仍须成人开关、L1 仍须二次确认（§7.1、§7.2）。
+4. 拉取 `url` 的出站请求遵守 §7.5 与 §1.5 的最终 URL 基准；错误 `detail` 禁止回显内部 URL 与堆栈（§3.6.3 第 7 条同口径）。
+
+**示例**
+
+```
+ppp://import?url=https%3A%2F%2Fcdn.jsdelivr.net%2Fgh%2Fbrady2037%2Fhghub-plugin%40main%2Fmanifest.json
+ppp://import?url=https%3A%2F%2Fexample.com%2Fppp%2Fstatic.json
+ppp://import?url=https%3A%2F%2Fexample.com%2Fmanifest.json&from=share   ; from 为未知参数 → ignoredParams
+```
+
+> **错误码口径**：本路由 **复用** §3.7 既有码——参数非法 → `BAD_PARAM`，`forbidden` 风险级 → `PEER_DISABLED`，多余结构（fragment）→ `INVALID_URI`；**不新增错误码**（PPP-A-09 适用）。
 
 ---
 
@@ -1095,7 +1166,7 @@ Runtime 在把插件输出交给 UI 前 **必须**：
 
 ### 9.2 MUST 清单
 
-> 编号空间与 `qa/conformance.md` 共用、连续不重排：PPP-M-10–M-15、PPP-A-07–A-08、PPP-S-09–S-15、PPP-H-17–H-19、PPP-R-16–R-22、PPP-X-09 等 26 条 MUST 定义于 §2–§7 正文、由符合性矩阵收录，本节不重复列出；v0.2.1 新增条款（PPP-M-16/M-17、PPP-S-16/S-17、PPP-X-10/X-11）与 v0.3 新增条款（PPP-A-09）直接列入本节。
+> 编号空间与 `qa/conformance.md` 共用、连续不重排：PPP-M-10–M-15、PPP-A-07–A-08、PPP-S-09–S-15、PPP-H-17–H-19、PPP-R-16–R-22、PPP-X-09 等 26 条 MUST 定义于 §2–§7 正文、由符合性矩阵收录，本节不重复列出；v0.2.1 新增条款（PPP-M-16/M-17、PPP-S-16/S-17、PPP-X-10/X-11）、v0.3 新增条款（PPP-A-09）与 v0.3.1 新增条款（PPP-A-10）直接列入本节。
 
 **Manifest（PPP-M）**
 
@@ -1120,6 +1191,7 @@ Runtime 在把插件输出交给 UI 前 **必须**：
 - **PPP-A-05**：无 fragment 时必须回退到 `entryEpisodeId` 或首集。
 - **PPP-A-06**：`itemId` 必须原样传给插件，禁止数字归一化。
 - **PPP-A-09**：任何实现对合法 URI 的解析失败，必须返回 §3.7 枚举内的错误码；禁止返回未枚举的错误码，禁止以 `INTERNAL` / `UNKNOWN` 冒充。
+- **PPP-A-10**：分享**源**（manifest / L0 静态档）必须使用 §3.8 的保留深链 `ppp://import?url=<百分号编码后的绝对 https URL>`，禁止只给裸 https 订阅地址；该深链必须走 §1.5 预览（展示名称、协议/档位、风险等级）并经用户确认后才导入激活，禁止自动导入、自动启用。
 
 **L0 静态档（PPP-S）**
 
@@ -1207,7 +1279,7 @@ Runtime 在把插件输出交给 UI 前 **必须**：
 | --- | --- | --- |
 | **v0.2.0-preview MUST 集合** | ① §9.1 的 11 条验收用例及其映射条款；② `qa/qa-report.md` §二 的 4 个阻断项（B1–B4）对应条款；③ §9.3 的 README 一致性声明 | 任一未达成 → 不得发布 v0.2.0-preview |
 | **v0.3 backlog** | 上述集合之外的全部符合性缺口，逐条收录于 `docs/PPP.backlog.md`（逐条引用 `qa/conformance.md` 条目编号：31 偏离 + 35 缺失 = 66 条） | 实现缺失 **不算违约** |
-| **全量兼容** | §9.2 全部 MUST + §2–§7 另行出现的 MUST（符合性矩阵 92 条；v0.3 新增 PPP-A-09 待补入矩阵） | 未达成前 **禁止** 对外宣称「PPP 全量兼容」「v0.2 兼容」 |
+| **全量兼容** | §9.2 全部 MUST + §2–§7 另行出现的 MUST（符合性矩阵 92 条；v0.3 新增 PPP-A-09、v0.3.1 新增 PPP-A-10 待补入矩阵） | 未达成前 **禁止** 对外宣称「PPP 全量兼容」「v0.2 兼容」 |
 
 **v0.2.0-preview MUST 集合（条款级枚举）**：
 
@@ -1283,6 +1355,7 @@ Runtime 在把插件输出交给 UI 前 **必须**：
 | 0.2 | 2026-12-03 | 依 HPP 1.0 源码重写：两档并存；manifest 超集；`ppp://` 命名空间地址；7 能力映射；错误码与重试矩阵；deadline 预算；缓存与熔断参数；指标拆分；安全边界诚实声明。废弃 0.1 的 11 条条款（§0.3）。 |
 | 0.2.1 | 2026-12-03 | 按 Zang 裁决 R1–R8 定点修订（不重编号、不删既有 MUST）：熔断参数、`enabled` 缺省、`viewTtlSec` 采纳、L0 `next`、网络出口策略、协议/版本闸门、隔离三级、交付口径分级；作废 30s/300s 熔断参数与 §2.4「enabled 缺省 true」；明细见 B.1。 |
 | 0.3 | 2026-12-04 | `ppp://` 由标识符升级为可解析播放地址：重写 §3.1 为可解析地址语法（ABNF 增 `query`、百分号编码与大小写规则、末尾斜杠/空段/重复 `#` 等非法形式一律 `INVALID_URI`）；§3.2 参数表（`qn`/`token`/`lang`/`ep`/`h.*`，未知参数忽略但列入 `ignoredParams`）；§3.3 分档解析语义（L0/L1 → 归一化 `streams[]`，只返回地址、不代拉媒体流）；新增 §3.6 对外 Resolver API（进程内 `resolve()` + `POST /api/resolve` + 防滥用硬条款）与 §3.7 十三个稳定错误码；PPP-A-01 改为「必须为可解析地址、最少为 URN 形式」，新增 PPP-A-09（禁止未枚举错误码）。**升次版本不升主版本的理由：向后兼容**——无参 URN 解析行为不变、新参数全可选、错误码只增不改分类（细分归入 §5.12 既有父类）。 |
+| 0.3.1 | 2026-12-04 | 新增 §3.8 保留路由 `ppp://import?url=`：`import` 为**保留 peerId**（§2.4 规则 4、§3.5，注册时必须拒绝同名条目）；语法 `ppp://import[?query]`，必填参数 `url` 为百分号编码后的绝对 `https:` 地址（指向 PPP manifest 或 L0 静态 JSON；`http:` 仅在调用方显式 `allowInsecure` 时允许）；值整体编码、只解码一次、禁止二次解码；缺 `url` / 相对路径 / scheme 不符 / 非法 pct → `BAD_PARAM`，其余参数忽略并列入 `ignoredParams`；语义为**导入动作**（必须走 §1.5 发现与导入流程，不得当播放地址、不得自动激活）；安全条款：深链不得自动导入/自动启用，必须先展示名称·协议·风险等级并经用户确认，`forbidden` 深链直接拒绝 → `PEER_DISABLED`；明确其**不匹配 §3.1 `ppp-uri` 产生式**、必须在语法识别阶段先拦截，否则会被误判 `INVALID_URI`。§3.7 补注该路由复用 `BAD_PARAM` / `PEER_DISABLED`（多余结构仍 `INVALID_URI`），**不新增错误码**（表仍十三个码）；§9.2 新增 **PPP-A-10**（分享源必须用 `ppp://import?url=` 深链，禁止只给裸 https 订阅地址）。 |
 
 ### B.1 v0.2.1 定点修订明细（R1–R8 与作废条款）
 
