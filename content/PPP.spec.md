@@ -1,15 +1,15 @@
-# PPP 规范 v0.2：播放器侧归一化视图与两级内容源
+# PPP 规范 v0.3：可解析 ppp:// 地址、播放器侧归一化视图与两级内容源
 
 | 项目 | 内容 |
 | --- | --- |
-| 规范版本 | `0.2`（修订号 `0.2.1`，见附 B） |
+| 规范版本 | `0.3`（修订号 `0.3.0`，见附 B） |
 | 状态 | 冻结候选（M0），待 Kevin 签署 |
-| 日期 | 2026-12-03 |
+| 日期 | 2026-12-04 |
 | 作者 | Jing（规范） |
 | 方向依据 | `docs/ppp-hpp-compat-review.md`（Zang，2026-12-03），其 §五 骨架与 Kevin 的 7 条裁决不得推翻 |
 | 事实基线 | HPP 1.0 参考实现 `huanguo-source.js`（31,043 B，757 行）、`sim.test.mjs`（410 行，含宿主 mock）、`manifest.json`、`README.md`，均来自 `brady2037/hghub-plugin@main` |
 | 配套机读文件 | `docs/schemas/ppp-manifest.schema.json`、`docs/schemas/ppp-static.schema.json`、`docs/schemas/validate.mjs` |
-| 修订记录 | **v0.2.1**（2026-12-03）：按 Zang 裁决 R1–R8 定点修订，逐条与作废条款见附 B / 附 B.1；配套 backlog 见 `docs/PPP.backlog.md` |
+| 修订记录 | **v0.3**（2026-12-04）：`ppp://` 由标识符升级为可解析播放地址——§3.1 可解析地址语法、§3.2 参数表、§3.3 分档解析语义、§3.6 对外 Resolver API、§3.7 十三个稳定错误码；PPP-A-01 改为「必须为可解析地址」、新增 PPP-A-09（禁止未枚举错误码），见附 B。**v0.2.1**（2026-12-03）：按 Zang 裁决 R1–R8 定点修订，逐条与作废条款见附 B / 附 B.1；配套 backlog 见 `docs/PPP.backlog.md` |
 
 本规范中所有关于 HPP 行为的断言均以基线源码为准；源码与本文冲突时以源码为事实、以本文为规范意图，并按 §0.4 提修订。
 
@@ -30,6 +30,7 @@
 | **能力（capability）** | HPP 的 7 个命名空间：`endpoints / home / feed / catalog / search / media / comments`。名称不得改写。 |
 | **游标（cursor）** | 插件/静态档产生的不透明分页令牌。Runtime **禁止**解析、拼接、递增或校验其内容。 |
 | **resolve** | 从「条目 + 分集」到「可播放地址列表」的过程，即 `media.resolvePlayback` 或其 L0 等价物。 |
+| **Resolver** | 把 `ppp://` 可解析地址转换为归一化 `streams[]` 的接口（§3.6）与错误码（§3.7）。本文定义契约，参考实现尚未提供。 |
 | **first-frame** | 播放器拿到地址后，解码器渲染出第一帧的时间点。 |
 | **deadline** | 绝对时间戳（`Date.now()` 口径），由 Runtime 下发，插件据此计算剩余预算。 |
 | **控制信号** | `CANCELLED` 与 `TIMEOUT` 两个错误码：表示调用被外力终止或预算耗尽，不是业务失败。 |
@@ -37,10 +38,11 @@
 
 ### 0.2 版本号与兼容策略
 
-- 本文版本写作 `0.2`，当前修订号 `0.2.1`（见附 B）；清单与静态档中的 `ppp` / `pppVersion` 字段使用同一字符串，仍写作 `0.2`——修订号仅属文档层面，不进入字段与 Schema 口径。
-- 签署前（M0 冻结候选阶段）允许以第三位（`0.2.x`）做定点修订，记录见附 B；签署后仅按下列次/主版本策略演进。
+- 本文版本写作 `0.3`，当前修订号 `0.3.0`（见附 B）；清单与静态档中的 `ppp` / `pppVersion` 字段口径跟随本文版本（当前写作 `0.3`）——修订号仅属文档层面，不进入字段与 Schema 口径。**`0.2` 及更早的文档必须继续按本版解析**（主版本仍为 `0`，次版本放宽）。
+- 签署前（M0 冻结候选阶段）允许以第三位（`0.3.x`）做定点修订，记录见附 B；签署后仅按下列次/主版本策略演进。
 - **次版本（0.x）**：只允许新增可选字段、新增能力之外的元数据、放宽校验；禁止删除字段、禁止收紧既有字段语义、禁止改变错误码分类。Runtime 遇到更高的次版本 **应当** 按本版本解析并保留未知字段。
 - **主版本（x.0）**：允许破坏性变更；`ppp` 主版本不同的静态档 **必须** 被拒绝加载并给出明确提示。
+- **0.3 不升主版本的理由（向后兼容）**：① 不带参数的 v0.2 形式 `ppp://<peerId>/<itemId>[#<episodeId>]` 是 §3.1 语法的子集，解析路径与成败结果不变；② 新增内容全为可选参数（§3.2）、新增章节（§3.6、§3.7）与可选接口契约，不删除字段、不收紧既有字段语义；③ 错误码只增不改分类——新码是 §5.12 既有分类的细分（`UNKNOWN_PEER` / `ITEM_NOT_FOUND` / `EPISODE_NOT_FOUND` ⊂ `NOT_FOUND`，`INVALID_URI` / `BAD_PARAM` ⊂ `INVALID_ARGUMENT`），重试语义不变。故按次版本策略升 `0.3`，`ppp` / `pppVersion` 主版本仍为 `0`。
 - HPP 侧版本以 `meta.protocol` 表示，当前仅 `1` 受支持：字段缺失 **视为 1** 并记 `warn`；字段存在且 ≠1 **必须** 拒绝加载（`UNSUPPORTED`）。
 - 清单条目 `protocol` 只接受 `hpp` / `ppp` / `ppp-static`；未知值 **必须** 拒绝该条目，**禁止** 强归 `hpp`（PPP-M-16）。
 
@@ -222,38 +224,143 @@ PPP manifest **必须** 是 HPP manifest 的超集：
 
 ## 3 地址规范
 
-### 3.1 URN 语法
+`ppp://` 是 PPP 的**可解析播放地址**：它既是可以直接分享、肉眼可读的标识符（§3.1 的 URN 形式），也是 Resolver（§3.6）的输入——给定一个 `ppp://` 地址，实现必须按本章语法解析出标识与参数（§3.1、§3.2），再按分档语义（§3.3）把它转换为播放器可直接消费的标准媒体源 `streams[]`，对外失败必须给出 §3.7 的稳定错误码。
 
-```
-ppp-uri      = "ppp://" peer-id "/" item-id [ "#" episode-id ]
+> **实现状态声明（诚实口径）**：§3.6 的进程内 API 与 HTTP API、§3.7 的错误码表是本文定义的**契约**。截至 v0.3，参考实现**尚未**提供 `resolve()` 与 `POST /api/resolve`，`media.resolvePlayback` 桥接目前也只传 `{mediaId, episodeId, codecs}`（不含 `qn`/`token`/`lang`）。实现缺失不构成 v0.2.0-preview 违约（§9.4），跟踪见 `docs/PPP.backlog.md`。
+
+### 3.1 可解析地址语法
+
+```abnf
+ppp-uri      = "ppp://" peer-id "/" item-id [ "#" episode-id ] [ "?" query ]
 peer-id      = 1*( ALPHA / DIGIT / "." / "_" / "-" )
 item-id      = 1*( pchar )        ; pchar 见 RFC 3986，禁止未编码的 "/" "?" "#"
-episode-id   = 1*( pchar )
+episode-id   = 1*( pchar )        ; fragment 内禁止未编码 "#" 与 "?"
+query        = param *( "&" param )
+param        = pname [ "=" pvalue ]
+pname        = 1*( ALPHA / DIGIT / "-" / "." / "_" )
+pvalue       = *( pchar / "/" / "?" )   ; RFC 3986 query-value
 ```
+
+**百分号编码规则**
+
+- **path 段**（`item-id` / `episode-id`）：`pchar` 内的字符（`A-Za-z0-9-._~!$&'()*+,;=:@`）**必须原样保留、禁止编码**；不属于 `pchar` 的字符（空格、`/`、`?`、`#`、非 ASCII 等）必须按 **UTF-8 字节**百分号编码。
+- **query**：按 RFC 3986 `query = *( pchar / "/" / "?" )`；空格必须写作 `%20`，**禁止** 用 `+`；`&` 与 `=` 是分隔符，出现在值内时必须编码。
+- **解码次数**：`item-id`、`episode-id`、`pvalue` 均**只解码一次**，禁止二次解码（PPP-A-03）；非法 pct 序列（`%zz`、截断的 `%4`）→ `INVALID_URI`。
+
+**大小写**
+
+| 部位 | 规则 |
+| --- | --- |
+| `peer-id` | 匹配注册表前 **必须** 小写化（§3.3 步骤 0 归一化）。 |
+| `item-id` / `episode-id` | **大小写敏感**，禁止 `toLowerCase`、禁止大小写折叠——BV 号（`BV1xx411c7mD`）、sha、含大小写的分集 id 必须原样保真。 |
+| 参数名 `pname` | **大小写敏感**（`qn` ≠ `QN`）；大小写变体属未知参数，按 §3.2 忽略并列入 `ignoredParams`。 |
+
+**非法形式（全部 → `INVALID_URI`，禁止静默容错、禁止自动修复）**
+
+| 形式 | 例 |
+| --- | --- |
+| 非 `ppp:` scheme、缺 `peer-id` | `https://a/b`、`ppp:/p/1`、`ppp://` |
+| 空 `peer-id`（authority 缺省） | `ppp:///1` |
+| 末尾斜杠（`item-id` 为空） | `ppp://my-shorts/` |
+| 空段 / path 多于一段 | `ppp://my-shorts//1`、`ppp://my-shorts/1/extra` |
+| 重复 `#` | `ppp://my-shorts/1#2#3` |
+| 空 fragment（末尾只有 `#`） | `ppp://my-shorts/1#` |
+| `#fragment` 与 `?ep=` 同时出现 | `ppp://my-shorts/1#2?ep=3` |
+| 非法 pct 序列 / 未编码空格与控制字符 | `ppp://my-shorts/%zz`、`ppp://my-shorts/a b` |
+| 空参数名（裸 `?`、`?=`、`&&`） | `ppp://my-shorts/1?`、`ppp://my-shorts/1?a=1&&b=2` |
+
+**向后兼容**：不带 query 的 v0.2 形式 `ppp://<peerId>/<itemId>[#<episodeId>]` 是本语法的**子集**，解析路径与成败结果与 v0.2 完全一致；唯一差异是非法输入的错误码由 `INVALID_ARGUMENT` / `NOT_FOUND` 细分为 §3.7 的专用码（父类分类与重试语义不变，见 §3.7 末注）。
 
 示例：
 
 ```
-ppp://hghub.huangguo/42          ; 条目
-ppp://hghub.huangguo/42#1        ; 第 1 集
-ppp://my-shorts/w1#3             ; L0 静态档分集
+ppp://hghub.huangguo/42                       ; 条目（v0.2 兼容形式）
+ppp://hghub.huangguo/42#1                     ; 第 1 集（fragment）
+ppp://my-shorts/w1#3                          ; L0 静态档分集
+ppp://hghub.huangguo/BV1xx411c7mD?qn=720      ; 带参数：清晰度提示（itemId 大小写敏感）
+ppp://my-shorts/w1?ep=3&lang=zh-CN            ; ep 的 query 形式（与 # 二选一）
+ppp://hghub.huangguo/42?token=%2Azz%2A        ; token 必须百分号编码，且不写日志
+ppp://my-shorts/w1?h.referer=https%3A%2F%2Fexample.com  ; 白名单上游请求头
 ```
 
-### 3.2 解析规则
+### 3.2 参数表与解析规则
 
-1. `peerId` 取自 authority，**必须** 小写化后匹配注册表；未注册 → `NOT_FOUND`。
-2. `itemId` 取第一个 `/` 之后的 path，百分号解码一次；**禁止** 二次解码。
-3. `episodeId` 取 fragment，百分号解码一次；空 fragment（末尾只有 `#`）视为非法 → `INVALID_ARGUMENT`。
-4. 无 `episodeId` 时：优先用 `item.entryEpisodeId`，其次用 `detail.playlists[0].episodes[0].id`；都没有 → `NOT_FOUND`。
+**参数表（全部可选；缺省行为与 v0.2 一致）**
+
+| 参数 | 含义 | 取值与约束 | 缺省 |
+| --- | --- | --- | --- |
+| `qn` | 清晰度提示 | 仅 `360` / `480` / `720` / `1080` / `auto`；其他值 → `BAD_PARAM`（不得静默忽略） | `auto` |
+| `token` | 透传给 peer 的鉴权串 | 百分号编码；**禁止写入任何日志、诊断、指标与错误 `detail`**；**禁止参与缓存键、去重键与 single-flight 合并键**；任何回显必须以 `<redacted>` 替换 | 无 |
+| `lang` | 音轨语言 | BCP-47（如 `zh-CN`、`en`）；格式非法 → `BAD_PARAM` | 上游缺省 |
+| `ep` | 分集 id 的 query 形式 | 与 `#fragment` **二选一**：同时出现 → `INVALID_URI`；值按 path 段同规则解码一次、大小写敏感 | 无（缺失时按规则 4 回退） |
+| `h.<name>` | 额外上游请求头 | 值必须百分号编码；**仅白名单**：`h.referer`、`h.origin`、`h.user-agent`；`h.cookie`、`h.authorization`、`h.host` 等**不开放**（与 §5.13 受限头一致）；非白名单头名 → `BAD_PARAM` | 无 |
+
+**未知参数**（不属上表、且不以 `h.` 开头）：**必须忽略且不得报错**（便于厂商扩展），但必须原名列入返回体 `ignoredParams`（§3.6，可观测）；实现 **禁止** 依赖未知参数，**禁止** 因未知参数改变解析结果。
+
+**解析规则**（v0.2 编号沿用，1–6 不重排）：
+
+1. `peerId` 取 authority，**必须** 小写化（§3.3 步骤 0）后匹配注册表；未注册 → `UNKNOWN_PEER`（v0.2 曾记 `NOT_FOUND`；0.3 起为专用码，同为不可重试）。
+2. `itemId` 取第一个 `/` 之后的 path 段，百分号解码一次；**禁止** 二次解码；**大小写敏感**（§3.1）。
+3. `episodeId` 取 fragment（有 `#` 时）；无 fragment 时取 `ep` 参数；两者皆无 → 按规则 4 回退。空 fragment（末尾只有 `#`）→ `INVALID_URI`（v0.2 曾记 `INVALID_ARGUMENT`；同为不可重试的调用方错误）。
+4. 无 `episodeId` 时：优先用 `item.entryEpisodeId`，其次用 `detail.playlists[0].episodes[0].id`；条目本身不存在 → `ITEM_NOT_FOUND`，条目存在但取不到分集 → `EPISODE_NOT_FOUND`（v0.2 统一记 `NOT_FOUND`）。
 5. `itemId` / `episodeId` **必须** 原样传给插件（`media.getDetail({id})` / `resolvePlayback({mediaId,episodeId})`），**禁止** 做数字归一化、补零、去前导零等加工。
-6. 未知 query 参数 **必须** 忽略；实现 **禁止** 依赖它们。
+6. 未知 query 参数 **必须** 忽略（见上表）；实现 **禁止** 依赖它们。
 
-### 3.3 peerId 字符集与归一化
+### 3.3 解析语义（分档）
+
+**步骤 0：peerId 字符集与注册表匹配（沿用 v0.2）**
 
 - 合法字符：`a-z 0-9 . _ -`，首字符必须为 `a-z0-9`，长度 1..64。
 - 归一化：`id.toLowerCase()`，非合法字符替换为 `-`，连续 `-` 折叠，去掉首尾 `-`；结果为空或超长则拒绝该条目。
 - 例：`hghub.huangguo` → `hghub.huangguo`；`My Source/1` → `my-source-1`。
 - 归一化 **只发生一次**，在注册时完成并持久化；运行期 **禁止** 重新归一化，否则会改变已发布地址。
+- 解析期三态（确定性，禁止静默降级）：不在注册表 → `UNKNOWN_PEER`；在注册表但文档/模块未就绪或熔断打开 → `PEER_NOT_LOADED`；`enabled=false` / `riskLevel=forbidden` / 成人开关未开 → `PEER_DISABLED`。
+
+**步骤 1：输出形状 `streams[]`（本文定义契约）**
+
+Resolver 的输出统一归一化为下表形状；解析**只返回地址**（见步骤 4）：
+
+| 字段 | 类型 | 必需 | 语义 |
+| --- | --- | --- | --- |
+| `url` | string | 是 | 可直接交给播放器的绝对地址；`http` 仅在 `allowHttp` 打开时可用（§7.5），否则该条丢弃。 |
+| `format` | `hls` \| `mp4` \| `dash` \| `rtmp` \| `flv` | 是 | 开放短标签；本版必须识别上列五种，未知值原样保留并排在候选末尾。 |
+| `protocol` | `https` \| `http` | 条件 | `url` 为 HTTP(S) 承载时必须给出（由 scheme 推导）；`rtmp:` 等非 HTTP 承载 **可以** 省略，由 `format` 表达。 |
+| `headers` | object<string,string> | 否 | 播放该地址必须附带的请求头（L0 `urls[].headers`、白名单 `h.*` 参数或插件给出）。 |
+| `quality` | string | 否 | `qn` 提示命中的实际清晰度（如 `"720"`）；`auto` 或未命中时省略。 |
+| `label` | string | 否 | 线路/编码标签（同 §1.2 `Stream.label`）。 |
+| `isDefault` | boolean | 否 | 推荐首选；缺省仅 `streams[0]` 为 `true`，其余 `false`。 |
+
+> 该 `streams[]` 是 **Resolver 对外契约**，与 §1.2 视图层 `Stream`（`url/kind/format/codec/label`）是两个对象：前者供外部调用方（薄客户端、分享卡片）消费，后者供播放器 UI 消费；字段禁止互相覆盖或合并。
+
+**步骤 2：L0 静态档**
+
+1. 按步骤 0 定位 Peer 的已加载文档；在**已拉取的文档**中按 `peerId + itemId` 查找条目（`itemId` 大小写敏感精确匹配）。**禁止** 为解析单独发起目录抓取（解析是读操作，目录刷新只由显式刷新触发）；未命中 → `ITEM_NOT_FOUND`。
+2. `episodeId` 按 §3.2 规则 3/4 在 `playlists[].episodes[].id` 中**大小写敏感**匹配（`#fragment` 优先于 `ep`，两者互斥）；未命中 → `EPISODE_NOT_FOUND`。
+3. 取该分集 `urls[]`，按 §4.7 `media.resolvePlayback` 的排序语义（`codecs` 偏好 + `qn` 提示）排序后归一化为步骤 1 的形状；`http` 条目在 `allowHttp` 未打开时 **必须** 丢弃，违反 §7.5 出口策略的条目 **必须** 丢弃；全部丢弃 → `NO_STREAMS`。
+4. L0 解析 **禁止** 发起任何网络请求（§4.7）。
+
+**步骤 3：L1 插件档**
+
+1. 步骤 0 的三态校验同样适用。
+2. 分集定位：`media.getDetail({id: itemId})`（可命中 §6.4 的 detail 视图缓存，≤300s）→ 在 `playlists[].episodes[]` 中精确匹配；条目不存在 → `ITEM_NOT_FOUND`；分集不存在 → `EPISODE_NOT_FOUND`。
+3. 解析：调 `media.resolvePlayback({mediaId: itemId, episodeId, codecs?})`。**v0.3 扩展入参**：Resolver 把 `qn`（清晰度提示，可折算为 `codecs` 偏好提示，但**不得**替换调用方显式 `codecs`）、`token`、`lang` 附加传入（本文定义契约）。HPP 1.0 基线插件只认 `{mediaId, episodeId, codecs}`，Runtime **必须** 允许插件忽略扩展字段、**禁止** 因忽略而报错；**尚未实现**：参考实现的桥接目前只传 `{mediaId, episodeId, codecs}`（`packages/hpp-bridge/src/peer.ts`），扩展透传列入 `docs/PPP.backlog.md`。
+4. 结果校验：返回体结构不符或 `streams` 为空数组 → `UPSTREAM_CHANGED`（§5.9、§6.7）；结构合法但经出口策略 / `allowHttp` 过滤后为空 → `NO_STREAMS`；插件抛错按 §5.12 分类映射到 §3.7（`AUTH_REQUIRED`、`RATE_LIMITED`、`TIMEOUT`、`UPSTREAM_ERROR`…）。
+
+**步骤 4：只返回地址，不代拉媒体流（硬约束）**
+
+Resolver **必须** 只返回 `streams[]` 地址；**禁止** 在进程内、服务端或任何代理中为解析结果代拉、缓存或中转媒体字节。理由：
+
+1. **指标口径**（§8.1）：DNS/TLS/CDN 握手属 first-frame 口径、由播放器侧完成；服务端中转会吞掉这段并使口径失真。
+2. **时效与凭据**：媒体地址常带时效签名与防盗链，中转既会使其失效，又迫使 PPP 存储、转发凭据（§7.6 禁止）。
+3. **滥用面**：字节中继等于把 `ppp://` 解析做成开放代理，放大 SSRF 与带宽滥用（§3.6.3）。
+4. **端到端**：源站与 CDN 应看到真实播放客户端，便于源侧风控与统计。
+
+播放器拿到 `streams[]` 后自行发起播放请求，该请求必须遵守 §7.5 出口策略与 `headers` 附带要求；播放请求如何承载（直连或播放器既有代理）由播放器决定，**不得** 由 Resolver 承担。
+
+**步骤 5：缓存与去重**
+
+- 解析结果 **禁止** 落 Runtime 视图缓存（§6.4）；允许 ≤30s 的同 `(peerId, itemId, episodeId, qn, lang)` 去重与进行中请求合并，**去重/合并键必须排除 `token` 与 `h.*` 的值**。
+- 标识与地址不得被改写：`itemId` / `episodeId` 原样保真；`uri` 回显时 `token` 必须 `<redacted>`。
 
 ### 3.4 冲突与重装
 
@@ -270,7 +377,119 @@ ppp://my-shorts/w1#3             ; L0 静态档分集
 - `itemId` 与 `episodeId` 是 **Peer 局部 ID**。解析播放地址时，Runtime **禁止** 把 `mediaId` 发给另一个 Peer。
 - 跨 Peer 重试 **仅允许** 出现在无状态查询能力：`home`、`feed`、`catalog`、`search`。
 - `media.getDetail`、`media.resolvePlayback`、`comments.list` **必须** 绑定发起时的 `peerId`；Peer 不可用时直接失败，**禁止** 换源。
-- 分享地址 **必须** 使用 §3.1 的完整 URN；**禁止** 只分享裸 `itemId`。
+- 分享地址 **必须** 使用 §3.1 的可解析地址（最少为 URN 形式）；**禁止** 只分享裸 `itemId`。
+
+### 3.6 对外解析接口（Resolver API）
+
+> **本章是本文定义的契约**：进程内 `resolve()` 与 HTTP `POST /api/resolve` 截至 v0.3 **尚未在参考实现中提供**（§3 顶部声明、§9.4、`docs/PPP.backlog.md`）；实现方一旦提供，必须满足本章全部条款。解析只做「地址 → 地址」的转换（§3.3 步骤 4），不代拉媒体流。
+
+**进程内 API 签名**
+
+```ts
+resolve(input: string | { uri: string; overrides?: ResolveParams },
+        options?: ResolveOptions) => Promise<ResolveResult>
+
+type ResolveParams = {
+  qn?: string; token?: string; lang?: string; ep?: string;
+  h?: Record<string, string>;      // 白名单上游头（§3.2）
+}
+
+interface ResolveOptions {
+  allowHttp?: boolean;    // 缺省 false（§3.6.3 第 3 条）
+  timeoutMs?: number;     // 缺省 5000
+  signal?: AbortSignal;
+  bypassDedup?: boolean;  // 缺省 false；为 true 时跳过 ≤30s 去重，token 仍禁止入键
+}
+```
+
+- `input` 为字符串时等价于 `{ uri: input }`；`overrides` **优先级高于** URI query（显式调用意图覆盖地址内参数），合并结果按 §3.2 校验。
+- `input` 非 `ppp://`（含 `http(s)://`、`file:`、`data:` 等）→ `INVALID_URI`（防开放代理，见 §3.6.3 第 1 条）。
+
+**返回体 `ResolveResult` 字段表**
+
+| 字段 | 类型 | 必需 | 语义 |
+| --- | --- | --- | --- |
+| `ok` | boolean | 是 | `true` 成功；`false` 时必须带 `error`。 |
+| `uri` | string | 失败时否 | 归一化后的地址（path/query 规范化、未知参数保留原序）；`token` 值 **必须** 替换为 `<redacted>`。 |
+| `peerId` / `itemId` | string | 失败时否 | 解析出的标识（`itemId` 保持原大小写）。 |
+| `episodeId` | string | 否 | 实际命中的分集；按 §3.2 规则 4 回退时同样给出。 |
+| `level` | `"L0"` \| `"L1"` | 成功时是 | 命中档位（§3.3）。 |
+| `streams` | `ResolvedStream[]` | 是 | 成功为归一化地址数组（§3.3 步骤 1 形状）；失败必须为 `[]`。 |
+| `ignoredParams` | string[] | 是 | 被忽略的未知参数名（可观测），无则 `[]`。 |
+| `appliedParams` | object | 是 | 已应用参数（`qn` / `lang` / `ep` / `h.*`），**不含 `token` 明文**。 |
+| `resolvedAt` | number | 是 | `Date.now()` 时间戳。 |
+| `expiresInSec` | number | 否 | 上游声明的地址时效；未声明省略。 |
+| `error` | `{code, message, detail?}` | 失败时是 | `code` 必须取自 §3.7 枚举（PPP-A-09）。 |
+
+**进程内调用语义**
+
+- 失败 **必须** 以 `resolve` 返回 `{ok:false, error:{...}}`，**禁止** 抛业务异常；唯一例外：`options.signal` 已中止 → reject `CANCELLED`。
+- 单次调用必须受 `timeoutMs` 与 `signal` 约束；超时 → `TIMEOUT`。
+- 批量解析 **应当** 提供并发上限（建议与 §6.6 一致：全局 12）。
+
+**HTTP API（可选实现，供薄客户端）**
+
+```
+POST /api/resolve
+Content-Type: application/json
+
+{ "uri": "ppp://hghub.huangguo/42#1?qn=720",
+  "overrides": { "token": "<客户端持有的鉴权串>" },
+  "options": { "allowHttp": false } }
+```
+
+- 成功：`200` + `ResolveResult`（`ok: true`）。
+- 失败：非 2xx + 固定错误体 `{error, code, message, detail?}`：
+
+```json
+{ "error": true, "code": "INVALID_URI", "message": "地址语法非法", "detail": "…" }
+```
+
+| 状态码 | `code`（§3.7 枚举） |
+| --- | --- |
+| `400` | `INVALID_URI`、`BAD_PARAM` |
+| `401` | `AUTH_REQUIRED` |
+| `403` | `PEER_DISABLED` |
+| `404` | `UNKNOWN_PEER`、`ITEM_NOT_FOUND`、`EPISODE_NOT_FOUND` |
+| `409` | `PEER_NOT_LOADED` |
+| `429` | `RATE_LIMITED`（**必须** 附 `Retry-After`） |
+| `502` | `UPSTREAM_ERROR`、`UPSTREAM_CHANGED`、`NO_STREAMS` |
+| `504` | `TIMEOUT` |
+
+- `error` 恒为 `true`；`message` 人类可读，`detail` 可选且机器可读；两者 **禁止** 含 `token`、内部 URL、请求头与堆栈。
+- HTTP 实现 **必须** 与进程内 API 返回同一 `ResolveResult` 与同一错误码枚举，**禁止** 另立一套码；`CANCELLED` 不作为 HTTP 状态码出现（客户端断开即取消）。
+
+**§3.6.3 防滥用与安全（硬性条款）**
+
+1. **输入白名单**：只接受 `ppp://` 输入；其他 scheme（含 `http(s)://`）→ `INVALID_URI`。Resolver **禁止** 接受任意 URL 并代为请求——`ppp://` 解析 **禁止** 做成开放代理（SSRF）；返回的是**地址数据**，不是代理管道。
+2. **出口策略**：Resolver 自身发起的一切出站请求（拉文档、调插件）**必须** 遵守 §7.5：回环/私网/链路本地/单标签主机、非规范字面量 IP 一律拒绝，`allowPrivateHosts` 默认关闭，重定向后对最终 URL 重校验。
+3. **`allowHttp` 默认 `false`**：缺省只返回 `https` 地址；`http` 条目在未打开时必须丢弃（丢尽 → `NO_STREAMS`）；**禁止** `https → http` 降级（任何情况，§7.5）。
+4. **`token` 保密**：**禁止** 写入日志、诊断、指标、trace 与错误 `detail`；**禁止** 进入缓存键、去重键、single-flight 键与 `ignoredParams`；回显必须 `<redacted>`。
+5. **限流**：HTTP 实现 **必须** 按客户端（IP 或会话）限流，建议默认 60 次/分钟，超出 → `429` + `RATE_LIMITED` + `Retry-After`；进程内实现 **应当** 提供同等可配置限流。上游侧另受 §7.5 单 Peer 120 次/分钟约束。
+6. **不代拉媒体流**：见 §3.3 步骤 4；响应体只含地址与元数据，不含媒体字节。
+7. **不泄露内部状态**：错误 `detail` 禁止回显内部 URL、注册表内容、堆栈与上游响应体原文。
+
+### 3.7 解析错误码表（稳定、可枚举）
+
+解析器（§3.6）的失败 **必须** 只返回下表枚举内的码（PPP-A-09）：**禁止** 返回未枚举码，**禁止** 以 `INTERNAL` / `UNKNOWN` 冒充。本表是**解析器侧**错误码；与 §5.12 的关系：`UNKNOWN_PEER` / `ITEM_NOT_FOUND` / `EPISODE_NOT_FOUND` 是 `NOT_FOUND`（业务结果）的细分，`INVALID_URI` / `BAD_PARAM` 是 `INVALID_ARGUMENT`（调用方错误）的细分——父类分类与熔断口径不变，重试语义**以本表为准**。
+
+| `code` | 含义 | 触发条件 | 客户端重试语义 |
+| --- | --- | --- | --- |
+| `INVALID_URI` | 地址语法非法 | 非 `ppp:` scheme / 缺 peer / 空段 / 末尾斜杠 / 重复 `#` / 空 fragment / `#` 与 `ep` 同现 / 非法 pct / 空参数名（§3.1） | **不可重试**；修正地址后重新发起；不计熔断 |
+| `UNKNOWN_PEER` | `peerId` 未注册 | 归一化后不在注册表 | **不可自动重试**；由用户刷新源列表后重新触发；不计熔断 |
+| `PEER_DISABLED` | Peer 被停用 | `enabled=false`、`riskLevel=forbidden` 或成人开关未开 | **不可重试**；需用户显式启用；不计熔断 |
+| `PEER_NOT_LOADED` | Peer 未就绪 | 已注册但文档/模块未加载、加载失败或熔断打开 | **可重试**：指数退避 1s → 2s → 5s，最多 3 次；仍失败则停止并提示稍后重试 |
+| `ITEM_NOT_FOUND` | 条目不存在 | L0 文档 / L1 `getDetail` 中无该 `itemId`（大小写敏感） | **不可自动重试**；提示刷新目录（地址可能已下架） |
+| `EPISODE_NOT_FOUND` | 分集不存在 | `episodeId` 不在 `playlists[].episodes[]`，且按 §3.2 规则 4 回退失败 | **不可自动重试**；提示刷新详情后重新解析 |
+| `BAD_PARAM` | 已知参数取值非法 | `qn` 不在枚举、`lang` 非 BCP-47、`h.*` 非白名单、参数值解码失败 | **不可重试**；修正参数后重新发起；不计熔断 |
+| `NO_STREAMS` | 无可用流 | 结构合法但经出口策略 / `allowHttp` / 格式过滤后为空 | **可重试 1 次**（退避 1s）；再失败不重试。因出口策略 / `allowHttp` 过滤而空 **不计熔断**，因上游为空则计入 |
+| `UPSTREAM_ERROR` | 上游失败 | 插件抛错、HTTP 5xx、熔断打开 | **可重试 ≤1 次**（退避 1s → 2s）；计入熔断 |
+| `UPSTREAM_CHANGED` | 上游结构变化 | 返回体不可解析、字段结构不符、无法识别的地址格式 | **同一调用内不可重试**；刷新文档后重新解析；计入熔断 |
+| `RATE_LIMITED` | 限流 | 本地 120 次/分钟上限（§7.5）、Resolver 限流或上游 HTTP 429 | **可重试但必须退避**：按 `Retry-After`（HTTP）或本地冷却等待；**禁止** 立即重试；不计上游熔断 |
+| `AUTH_REQUIRED` | 需要鉴权 | 上游 401/403、`token` 缺失或失效 | **不可自动重试**；重新获取 token / 登录后由用户重试；不计熔断 |
+| `TIMEOUT` | 预算耗尽 | 超过 `timeoutMs` / `ctx.deadline` | **可重试 ≤1 次**（退避 1s）；仍超时不再重试；计入熔断 |
+
+> **与 v0.2 的对应（向后兼容注）**：v0.2 §3.2 中的 `NOT_FOUND`（未注册 / 取不到分集）在 0.3 细分为 `UNKNOWN_PEER` / `ITEM_NOT_FOUND` / `EPISODE_NOT_FOUND`，`INVALID_ARGUMENT`（空 fragment 等）细分为 `INVALID_URI` / `BAD_PARAM`；父类（业务结果 / 调用方错误）、熔断口径与「不可重试」语义均不变。仅识别 v0.2 码表的客户端可按父类映射处理；解析器侧必须返回本表的码。`UPSTREAM_ERROR` / `UPSTREAM_CHANGED` / `RATE_LIMITED` / `AUTH_REQUIRED` / `TIMEOUT` 与 §5.12 同名同义。
 
 ---
 
@@ -284,7 +503,7 @@ L0 是 **单份 JSON 文档**，可直接托管在任意静态服务器（Gist�
 
 ```json
 {
-  "ppp": "0.2",
+  "ppp": "0.3",
   "peer": { "id": "my-shorts", "name": "我的短剧源", "contentType": "vod" },
   "categories": [{ "id": "all", "label": "全部" }],
   "items": [ /* 见 §4.3 */ ],
@@ -769,7 +988,7 @@ Runtime 在把插件输出交给 UI 前 **必须**：
 
 - 播放器 **必须** 在详情页展示当前条目的来源名称与 `peerId`。
 - 设置页 **必须** 能列出每个 Peer 的来源 URL、版本、哈希、启用状态、最近错误码。
-- 分享/导出条目时 **必须** 带完整 `ppp://` URN，使接收方能识别来源。
+- 分享/导出条目时 **必须** 带完整 `ppp://` 可解析地址（最少为 §3.1 的 URN 形式），使接收方能识别来源并经 Resolver（§3.6）解析。
 
 ### 7.4 隔离口径（三级，诚实声明）
 
@@ -876,7 +1095,7 @@ Runtime 在把插件输出交给 UI 前 **必须**：
 
 ### 9.2 MUST 清单
 
-> 编号空间与 `qa/conformance.md` 共用、连续不重排：PPP-M-10–M-15、PPP-A-07–A-08、PPP-S-09–S-15、PPP-H-17–H-19、PPP-R-16–R-22、PPP-X-09 等 26 条 MUST 定义于 §2–§7 正文、由符合性矩阵收录，本节不重复列出；v0.2.1 新增条款（PPP-M-16/M-17、PPP-S-16/S-17、PPP-X-10/X-11）直接列入本节。
+> 编号空间与 `qa/conformance.md` 共用、连续不重排：PPP-M-10–M-15、PPP-A-07–A-08、PPP-S-09–S-15、PPP-H-17–H-19、PPP-R-16–R-22、PPP-X-09 等 26 条 MUST 定义于 §2–§7 正文、由符合性矩阵收录，本节不重复列出；v0.2.1 新增条款（PPP-M-16/M-17、PPP-S-16/S-17、PPP-X-10/X-11）与 v0.3 新增条款（PPP-A-09）直接列入本节。
 
 **Manifest（PPP-M）**
 
@@ -894,12 +1113,13 @@ Runtime 在把插件输出交给 UI 前 **必须**：
 
 **Address（PPP-A）**
 
-- **PPP-A-01**：分享地址必须为 `ppp://<peerId>/<itemId>[#<episodeId>]`。
+- **PPP-A-01**：分享地址必须为**可解析**的 `ppp://` 地址（§3.1），最少为 URN 形式 `ppp://<peerId>/<itemId>[#<episodeId>]`；带参数形式见 §3.2，解析语义见 §3.3。
 - **PPP-A-02**：`peerId` 必须匹配 `^[a-z0-9][a-z0-9._-]{0,63}$`。
 - **PPP-A-03**：`itemId`/`episodeId` 必须百分号解码一次，禁止二次解码。
 - **PPP-A-04**：`media` 类能力必须绑定发起时的 `peerId`，禁止跨 Peer。
 - **PPP-A-05**：无 fragment 时必须回退到 `entryEpisodeId` 或首集。
 - **PPP-A-06**：`itemId` 必须原样传给插件，禁止数字归一化。
+- **PPP-A-09**：任何实现对合法 URI 的解析失败，必须返回 §3.7 枚举内的错误码；禁止返回未枚举的错误码，禁止以 `INTERNAL` / `UNKNOWN` 冒充。
 
 **L0 静态档（PPP-S）**
 
@@ -981,11 +1201,13 @@ Runtime 在把插件输出交给 UI 前 **必须**：
 
 本规范的条款分三个交付口径；实现方对外声明必须与实际口径一致。
 
+> 注：规范已于 2026-12-04 升至 `0.3`；本表「v0.3 backlog」是**交付口径标签**（0.2.0-preview 之后的符合性缺口集合，跟踪于 `docs/PPP.backlog.md`），与规范版本号 `0.3` 同名但含义独立，不因规范升版而改变。
+
 | 口径 | 定义 | 违约判定 |
 | --- | --- | --- |
 | **v0.2.0-preview MUST 集合** | ① §9.1 的 11 条验收用例及其映射条款；② `qa/qa-report.md` §二 的 4 个阻断项（B1–B4）对应条款；③ §9.3 的 README 一致性声明 | 任一未达成 → 不得发布 v0.2.0-preview |
 | **v0.3 backlog** | 上述集合之外的全部符合性缺口，逐条收录于 `docs/PPP.backlog.md`（逐条引用 `qa/conformance.md` 条目编号：31 偏离 + 35 缺失 = 66 条） | 实现缺失 **不算违约** |
-| **全量兼容** | §9.2 全部 MUST + §2–§7 另行出现的 MUST（符合性矩阵 92 条） | 未达成前 **禁止** 对外宣称「PPP 全量兼容」「v0.2 兼容」 |
+| **全量兼容** | §9.2 全部 MUST + §2–§7 另行出现的 MUST（符合性矩阵 92 条；v0.3 新增 PPP-A-09 待补入矩阵） | 未达成前 **禁止** 对外宣称「PPP 全量兼容」「v0.2 兼容」 |
 
 **v0.2.0-preview MUST 集合（条款级枚举）**：
 
@@ -1060,6 +1282,7 @@ Runtime 在把插件输出交给 UI 前 **必须**：
 | 0.1.0-draft | 2026-12-02 | 初稿：自定义 `PPPPeer` 对象、`media(itemId)`、`page/hasNext`、`poster`、`withTimeout`。 |
 | 0.2 | 2026-12-03 | 依 HPP 1.0 源码重写：两档并存；manifest 超集；`ppp://` 命名空间地址；7 能力映射；错误码与重试矩阵；deadline 预算；缓存与熔断参数；指标拆分；安全边界诚实声明。废弃 0.1 的 11 条条款（§0.3）。 |
 | 0.2.1 | 2026-12-03 | 按 Zang 裁决 R1–R8 定点修订（不重编号、不删既有 MUST）：熔断参数、`enabled` 缺省、`viewTtlSec` 采纳、L0 `next`、网络出口策略、协议/版本闸门、隔离三级、交付口径分级；作废 30s/300s 熔断参数与 §2.4「enabled 缺省 true」；明细见 B.1。 |
+| 0.3 | 2026-12-04 | `ppp://` 由标识符升级为可解析播放地址：重写 §3.1 为可解析地址语法（ABNF 增 `query`、百分号编码与大小写规则、末尾斜杠/空段/重复 `#` 等非法形式一律 `INVALID_URI`）；§3.2 参数表（`qn`/`token`/`lang`/`ep`/`h.*`，未知参数忽略但列入 `ignoredParams`）；§3.3 分档解析语义（L0/L1 → 归一化 `streams[]`，只返回地址、不代拉媒体流）；新增 §3.6 对外 Resolver API（进程内 `resolve()` + `POST /api/resolve` + 防滥用硬条款）与 §3.7 十三个稳定错误码；PPP-A-01 改为「必须为可解析地址、最少为 URN 形式」，新增 PPP-A-09（禁止未枚举错误码）。**升次版本不升主版本的理由：向后兼容**——无参 URN 解析行为不变、新参数全可选、错误码只增不改分类（细分归入 §5.12 既有父类）。 |
 
 ### B.1 v0.2.1 定点修订明细（R1–R8 与作废条款）
 
