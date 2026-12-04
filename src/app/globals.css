@@ -86,6 +86,18 @@ kbd {
   font-size: 17px;
   color: var(--fg);
   letter-spacing: 0.02em;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 顶栏 logo：源 SVG 自带青色底（不透明），暗色主题也可见；圆角与图形本身一致 */
+.brand-logo {
+  width: 26px;
+  height: 26px;
+  display: block;
+  border-radius: 6px;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.25));
 }
 
 .site-nav {

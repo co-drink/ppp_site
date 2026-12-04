@@ -1,0 +1,15 @@
+{
+  "name": "PPP",
+  "short_name": "PPP",
+  "description": "PPP（Player-side Presentation Protocol）对外站点：已服务的接口、讨论区与协议规范。",
+  "start_url": "/",
+  "scope": "/",
+  "display": "browser",
+  "background_color": "#ffffff",
+  "theme_color": "#0b0b0c",
+  "icons": [
+    { "src": "/ppp-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

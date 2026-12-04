@@ -7,6 +7,7 @@
     "dev": "next dev -p 3100",
     "build": "next build",
     "start": "next start -p 3100",
+    "gen-icons": "node scripts/gen-icons.mjs",
     "migrate": "node scripts/migrate.mjs",
     "auth-selftest": "node scripts/auth-selftest.mjs",
     "stars-selftest": "node scripts/stars-selftest.mjs",
