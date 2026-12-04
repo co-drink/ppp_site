@@ -93,8 +93,9 @@ kbd {
 
 /* 顶栏 logo：源 SVG 自带青色底（不透明），暗色主题也可见；圆角与图形本身一致 */
 .brand-logo {
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto; /* 顶栏换行时不被压缩 */
   display: block;
   border-radius: 6px;
   filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.25));
@@ -195,6 +196,29 @@ main {
   color: var(--muted);
   font-size: 14px;
   margin-bottom: 18px;
+}
+
+/* ---------- 关于页顶部：logo + 一句话介绍 ---------- */
+.about-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap; /* 移动端窄屏可换行，不挤压 */
+  margin-bottom: 6px;
+}
+.about-logo {
+  flex: 0 0 auto;
+  width: 64px;
+  height: 64px;
+  border-radius: 14px;
+  display: block;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.22));
+}
+.about-tagline {
+  color: var(--muted);
+  font-size: 15px;
+  margin: 0;
+  max-width: 52ch;
 }
 
 /* ---------- Tabs ---------- */

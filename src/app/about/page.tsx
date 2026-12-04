@@ -6,7 +6,15 @@ export const metadata = { title: "关于" };
 export default function AboutPage() {
   return (
     <div>
-      <h1 className="page-title">关于 PPP</h1>
+      <div className="about-head">
+        <img src="/ppp-icon.svg" alt="PPP" width={64} height={64} className="about-logo" />
+        <div>
+          <h1 className="page-title">关于 PPP</h1>
+          <p className="about-tagline">
+            一句话：PPP 把不同内容源收敛成同一套视图与地址，播放器只写一次 UI。
+          </p>
+        </div>
+      </div>
       <p>
         PPP（Player-side Presentation Protocol）是播放器侧的归一化协议：把不同内容源收敛成同一套
         视图与地址（<code>ppp://&lt;peerId&gt;/&lt;itemId&gt;#&lt;episodeId&gt;</code>），播放器只写一次
