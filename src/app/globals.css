@@ -331,6 +331,60 @@ main {
   font-size: 11.5px;
   color: var(--muted);
 }
+
+/* ---------- 「导入本地播放器中」主操作（ppp://i/ 深链） ---------- */
+.ppp-import {
+  position: relative; /* 提示行绝对定位在其下方，出现/消失不挤动布局 */
+  display: inline-flex;
+  flex: 0 0 auto; /* 不被 code 的 flex:1 压缩，移动端也不换行 */
+}
+.ppp-import .btn {
+  white-space: nowrap;
+}
+/* 降级提示：小字、绝对定位（不抖动布局），aria-live 播报 */
+.ppp-import-hint {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 6;
+  max-width: min(72vw, 300px);
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--muted);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 2px 8px;
+  white-space: normal;
+  text-align: right;
+}
+
+/* /submit：ppp://i/ 导入链接实时预览（预留高度，出现/消失不抖动） */
+.url-preview {
+  min-height: 1.5em;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+  word-break: break-all;
+}
+.url-preview-ok {
+  color: var(--fg);
+}
+.url-preview-invalid {
+  color: var(--muted); /* 灰色提示：不报红、不阻断输入 */
+}
+.url-preview-note {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+/* 提交成功：深链 + 导入按钮同行 */
+.submit-done-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  word-break: break-all;
+}
 .card-meta {
   color: var(--muted);
   font-size: 12.5px;

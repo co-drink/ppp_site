@@ -1,5 +1,10 @@
 /**
- * `ppp://` 深链（PPP v0.4 最简形式）——**站点侧本地实现**。
+ * `ppp://` 深链——**站点侧本地实现**。当前站点使用的导入深链是保留字形式：
+ *
+ *     ppp://i/<host>[:port]/<path>[?query]   ← buildImportUri / parseImportUri（页面只用这个）
+ *
+ * 旧的「https 只换 scheme」形式（`toPppUri` / `fromPppUri`）仅保留实现与自检，
+ * 页面不再生成：
  *
  *     ppp://<host>[:port]/<path>[?query]   ≡   https://<host>[:port]/<path>[?query]
  *
@@ -151,4 +156,86 @@ export function fromPppUri(pppUri: string): string {
   const rest = pppUri.slice(scheme[0].length);
   splitRest(rest);
   return `https://${rest}`;
+}
+
+/* ------------------------------------------------------------------ */
+/* `ppp://i/<host>/<path>` 导入深链（保留字是一个字母 `i`）              */
+/* ------------------------------------------------------------------ */
+
+/** 导入深链前缀（保留路由 `i`，不是 `import`，也不带 `?url=` 参数）。 */
+const IMPORT_PREFIX = 'ppp://i/';
+
+/**
+ * 校验 scheme 之后的 `<host>[:port]/<path>[?query]`（结构 + 主机黑名单）。
+ * 与 `splitRest` 的差别：path 里的原始空白 / 控制字符**不拦** ——
+ * `buildImportUri` 会先编码再输出，`parseImportUri` 还原回来时允许它们存在。
+ * authority 里的空白 / 控制字符仍然一律拒绝。
+ */
+function validateImportRest(rest: string): void {
+  if (!rest) throwInvalid('空地址：scheme 之后没有 host');
+  if (rest.includes('#')) throwInvalid('禁止 fragment（「#」必须编码为 %23）');
+  const qAt = rest.indexOf('?');
+  const head = qAt >= 0 ? rest.slice(0, qAt) : rest;
+  const slashAt = head.indexOf('/');
+  if (slashAt < 0) throwInvalid('缺少 path（必须形如 ppp://i/<host>/<path>）');
+  const authority = head.slice(0, slashAt);
+  if (!authority) throwInvalid('主机名为空');
+  if (RAW_SPACE_RE.test(authority)) throwInvalid('authority 含未编码的空白 / 控制字符');
+  checkAuthority(authority);
+}
+
+/**
+ * https 源地址 → `ppp://i/<host>/<path>` 导入深链。
+ *
+ * 形态：`"ppp://i/" + httpsUrl 去掉 https:// 前缀`；
+ * `:` `/` `@` `?` `&` `=` 等**不额外编码**，只对 path 里的非法字符
+ * （空格、非 ASCII、控制字符等）做标准百分号编码 —— 所以比
+ * `ppp://import?url=<百分号编码>` 短得多。
+ *
+ * 校验（不通过一律抛错）：只收 `https://` 绝对地址、必须有 path、
+ * 禁 fragment、authority 禁空白 / userinfo、主机黑名单
+ * （回环 / 内网 / 链路本地 / 保留地址 / 单标签主机名）。
+ */
+export function buildImportUri(httpsUrl: string): string {
+  if (typeof httpsUrl !== 'string') throwInvalid('需要 https 地址字符串');
+  const scheme = /^https:\/\//i.exec(httpsUrl);
+  if (!scheme) throwInvalid('只接受 https:// 绝对地址（拒绝 http / 相对路径）');
+  const rest = httpsUrl.slice(scheme[0].length);
+  validateImportRest(rest); // 先按原文校验（host 黑名单必须看原始 authority）
+  let encoded: string;
+  try {
+    encoded = encodeURI(rest); // 只编码空格 / 非 ASCII 等非法字符；`:/@?=&` 原样
+  } catch {
+    throwInvalid('地址含无法编码的字符（孤立代理项）');
+  }
+  return IMPORT_PREFIX + encoded;
+}
+
+/**
+ * `ppp://i/<host>/<path>` 导入深链 → https 源地址（解码一次，逐字节还原）。
+ *
+ * 校验：path 为空 / 含 fragment / 百分号编码非法 /
+ * 解码后不是合法 https 主机（回环、10.x、192.168.x、[::1]、单标签主机等）→ 抛错。
+ */
+export function parseImportUri(pppUri: string): string {
+  if (typeof pppUri !== 'string') throwInvalid('需要 ppp://i/ 导入深链字符串');
+  if (!pppUri.startsWith(IMPORT_PREFIX)) {
+    throwInvalid('必须形如 ppp://i/<host>/<path>（保留字是一个字母 i）');
+  }
+  const rest = pppUri.slice(IMPORT_PREFIX.length);
+  if (!rest) throwInvalid('path 为空（必须形如 ppp://i/<host>/<path>）');
+  if (rest.includes('#')) throwInvalid('禁止 fragment（「#」必须编码为 %23）');
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(rest); // 解码一次
+  } catch {
+    throwInvalid('百分号编码非法（如孤立的 %）');
+  }
+  validateImportRest(decoded);
+  return `https://${decoded}`;
+}
+
+/** 是否是 `ppp://i/…` 导入深链（只做前缀 + 非空判断，不校验主机）。 */
+export function isImportUri(value: string): boolean {
+  return typeof value === 'string' && value.startsWith(IMPORT_PREFIX) && value.length > IMPORT_PREFIX.length;
 }

@@ -1,9 +1,10 @@
 import Link from "next/link";
-import { toPppUri } from "@/lib/ppp-uri";
+import { buildImportUri } from "@/lib/ppp-uri";
 import { query } from "@/lib/db";
 import { getSessionAddress } from "@/lib/session";
 import { fmtTime, shortAddress } from "@/lib/format";
 import CopyButton from "@/components/CopyButton";
+import ImportPlayerButton from "@/components/ImportPlayerButton";
 import StakeButton from "@/components/StakeButton";
 
 type SourceRow = {
@@ -50,8 +51,8 @@ export default async function SourcesTab() {
     <div>
       <div className="card-list" data-testid="sources-list">
         {rows.map((s) => {
-          // 服务端渲染时就生成 ppp:// 深链：只把 https 换成 ppp://，其余原样。
-          const pppDeepLink = toPppUri(s.url);
+          // 服务端渲染时就生成 ppp://i/ 导入深链：https 去掉 scheme，前面加 ppp://i/。
+          const pppDeepLink = buildImportUri(s.url);
           return (
             <article className="card" key={s.id} data-source-id={s.id}>
               <div className="card-head">
@@ -69,10 +70,7 @@ export default async function SourcesTab() {
               </div>
               <div className="url-row" data-testid="ppp-deeplink-row">
                 <code data-testid="ppp-deeplink">{pppDeepLink}</code>
-                <CopyButton value={pppDeepLink} label="复制深链" />
-                <a className="btn" href={pppDeepLink}>
-                  在播放器中打开
-                </a>
+                <ImportPlayerButton uri={pppDeepLink} />
               </div>
               <div className="url-row url-row-sub">
                 <code className="url-sub">{s.url}</code>
@@ -84,6 +82,7 @@ export default async function SourcesTab() {
                 <Link href={`/sources/${s.id}`}>查看详情 →</Link>
                 <StakeButton sourceId={s.id} sourceName={s.name} address={address} />
               </div>
+              {"\n"}
             </article>
           );
         })}

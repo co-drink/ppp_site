@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { toPppUri } from "@/lib/ppp-uri";
+import { buildImportUri } from "@/lib/ppp-uri";
 
 export const metadata = { title: "关于" };
 
@@ -18,7 +18,7 @@ export default function AboutPage() {
       </div>
       <p>
         PPP（Player-side Presentation Protocol）是播放器侧的归一化协议：把不同内容源收敛成同一套
-        视图与地址（源地址 <code>ppp://&lt;host&gt;/&lt;path&gt;</code> 即 https 换 scheme，条目另有内部 URN），
+        视图与地址（源地址 <code>ppp://i/&lt;host&gt;/&lt;path&gt;</code> 即 https 去掉 scheme 加 <code>i/</code> 前缀，条目另有内部 URN），
         播放器只写一次 UI，源方按 L0（纯 JSON 静态档）或 HPP（L1 插件）任一形态接入。
       </p>
 
@@ -41,22 +41,22 @@ export default function AboutPage() {
         <Link href="/spec">/spec</Link>，想接入请走 <Link href="/submit">提交新源</Link>。
       </p>
 
-      <h2 style={{ fontSize: 18, marginTop: 24 }}>在播放器中打开：ppp:// 深链</h2>
+      <h2 style={{ fontSize: 18, marginTop: 24 }}>在播放器中打开：ppp://i/ 导入深链</h2>
       <p>
-        ppp:// 与 https 是同一个地址，只换了 scheme：
-        <code>ppp://&lt;host&gt;[:port]/&lt;path&gt;[?query]</code> ≡
+        导入深链与 https 是同一个地址：https 去掉 scheme、加上 <code>i/</code> 保留前缀，
+        即 <code>ppp://i/&lt;host&gt;[:port]/&lt;path&gt;[?query]</code> ≡
         <code>https://&lt;host&gt;[:port]/&lt;path&gt;[?query]</code>。列表与详情页给出的主链接
-        就是这样的深链，复制后交给播放器 APP（或点「在播放器中打开」）。上面两个源对应：
+        就是这样的深链，点「导入本地播放器中」即可（若浏览器未注册 ppp:// 处理器，链接会同时复制到剪贴板）。上面两个源对应：
       </p>
       <p>
         <code data-testid="ppp-deeplink">
-          {toPppUri("https://cdn.jsdelivr.net/gh/co-drink/ppp_bilibili@main/manifest.json")}
+          {buildImportUri("https://cdn.jsdelivr.net/gh/co-drink/ppp_bilibili@main/manifest.json")}
         </code>
         <br />
-        <code>{toPppUri("https://cdn.jsdelivr.net/gh/co-drink/ppp_fanmingming@main/dist/tv.json")}</code>
+        <code>{buildImportUri("https://cdn.jsdelivr.net/gh/co-drink/ppp_fanmingming@main/dist/tv.json")}</code>
       </p>
       <ul>
-        <li>只换 scheme，路径、<code>@版本</code> 与 query 原样保留；没有额外参数。</li>
+        <li>https 去掉 scheme、加 <code>i/</code> 前缀，路径、<code>@版本</code> 与 query 原样保留；没有额外参数。</li>
         <li>
           APP 打开后走「发现与导入流程」：先拉清单、展示源信息与风险等级，
           <strong>经你确认后才导入</strong>；不会直接当播放地址开始播放。

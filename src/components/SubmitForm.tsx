@@ -1,7 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { buildImportUri, isImportUri, parseImportUri } from "@/lib/ppp-uri";
+import ImportPlayerButton from "@/components/ImportPlayerButton";
 
 const PROTOCOL_OPTIONS = [
   { value: "l0", label: "PPP L0（静态 JSON）" },
@@ -14,6 +16,55 @@ const CONTENT_OPTIONS = [
   { value: "mixed", label: "mixed（混合）" },
 ];
 
+const URL_LABEL = "源地址（https，如 https://cdn.jsdelivr.net/gh/…/manifest.json）";
+const URL_PLACEHOLDER = "https://cdn.jsdelivr.net/gh/co-drink/ppp_bilibili@main/manifest.json";
+
+/** 预览态：empty（未输入）/ ok（可生成导入链接）/ invalid（地址无效）。 */
+type Preview =
+  | { state: "empty" }
+  | { state: "ok"; ppp: string }
+  | { state: "invalid"; note: string };
+
+/** 输入框 → 预览：ppp://i/ 深链先还原成 https，再校验并生成导入链接。 */
+function previewOf(raw: string): { preview: Preview; https: string; converted: boolean } {
+  const trimmed = raw.trim();
+  if (!trimmed) return { preview: { state: "empty" }, https: "", converted: false };
+
+  // 用户误贴 ppp://i/… 深链 → 自动还原成 https 再校验。
+  if (isImportUri(trimmed)) {
+    try {
+      const https = parseImportUri(trimmed);
+      return { preview: previewOf(https).preview, https, converted: true };
+    } catch (err) {
+      return {
+        preview: { state: "invalid", note: err instanceof Error ? err.message : "地址无效" },
+        https: trimmed,
+        converted: false,
+      };
+    }
+  }
+
+  if (!/^https:\/\//i.test(trimmed)) {
+    return {
+      preview: { state: "invalid", note: "地址无效，需 https 绝对地址" },
+      https: trimmed,
+      converted: false,
+    };
+  }
+  try {
+    return { preview: { state: "ok", ppp: buildImportUri(trimmed) }, https: trimmed, converted: false };
+  } catch (err) {
+    return {
+      preview: {
+        state: "invalid",
+        note: err instanceof Error ? err.message.replace(/^ppp:\/\/ 地址非法：/, "") : "地址无效",
+      },
+      https: trimmed,
+      converted: false,
+    };
+  }
+}
+
 export default function SubmitForm() {
   const router = useRouter();
   const [name, setName] = useState("");
@@ -22,25 +73,32 @@ export default function SubmitForm() {
   const [contentType, setContentType] = useState("live");
   const [description, setDescription] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState(false);
+  const [done, setDone] = useState<{ ppp: string } | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const { preview, https, converted } = useMemo(() => previewOf(url), [url]);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
+      // 校验保持只收 https 绝对地址（拒绝 http / 相对路径）。
+      if (!/^https:\/\//i.test(https)) {
+        setError("订阅地址必须是 https 绝对地址");
+        return;
+      }
       const res = await fetch("/api/sources", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ name, protocol, url, content_type: contentType, description }),
+        body: JSON.stringify({ name, protocol, url: https, content_type: contentType, description }),
       });
       const json = await res.json().catch(() => null);
       if (!res.ok) {
         setError(json?.error ?? `提交失败（HTTP ${res.status}）`);
         return;
       }
-      setDone(true);
+      setDone({ ppp: preview.state === "ok" ? preview.ppp : buildImportUri(https) });
       router.refresh();
     } catch {
       setError("网络错误，请稍后重试");
@@ -52,7 +110,11 @@ export default function SubmitForm() {
   if (done) {
     return (
       <div className="notice" role="status">
-        ✅ 已提交，等待审核。审核通过前不会公开展示。
+        <span>✅ 已提交并直接上线。</span>
+        <span className="submit-done-link">
+          导入链接：{done.ppp}
+          <ImportPlayerButton uri={done.ppp} />
+        </span>
       </div>
     );
   }
@@ -87,16 +149,38 @@ export default function SubmitForm() {
         </div>
       </div>
       <div className="field">
-        <label htmlFor="src-url">订阅 URL（必须 https://）</label>
+        <label htmlFor="src-url">{URL_LABEL}</label>
         <input
           id="src-url"
           type="url"
           value={url}
           onChange={(e) => setUrl(e.target.value)}
           maxLength={500}
-          placeholder="https://…"
+          placeholder={URL_PLACEHOLDER}
           required
         />
+        {/* 实时预览：aria-live + 预留最小高度，出现/消失不抖动布局 */}
+        <div
+          className="url-preview"
+          role="status"
+          aria-live="polite"
+          data-testid="submit-ppp-preview"
+        >
+          {preview.state === "ok" && (
+            <span className="url-preview-ok">
+              导入链接：{preview.ppp}
+            </span>
+          )}
+          {preview.state === "invalid" && (
+            <span className="url-preview-invalid">地址无效，需 https 绝对地址</span>
+          )}
+          {preview.state === "empty" && (
+            <span className="url-preview-empty">粘贴 https 源地址后，这里显示导入链接</span>
+          )}
+          {converted && preview.state === "ok" && (
+            <span className="url-preview-note">（已自动把 ppp://i/ 深链还原为 https）</span>
+          )}
+        </div>
       </div>
       <div className="field">
         <label htmlFor="src-content">内容类型</label>

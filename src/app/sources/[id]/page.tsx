@@ -1,9 +1,10 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { toPppUri } from "@/lib/ppp-uri";
+import { buildImportUri } from "@/lib/ppp-uri";
 import { queryOne } from "@/lib/db";
 import { fmtTime, shortAddress } from "@/lib/format";
 import CopyButton from "@/components/CopyButton";
+import ImportPlayerButton from "@/components/ImportPlayerButton";
 
 export const dynamic = "force-dynamic";
 
@@ -40,8 +41,8 @@ export default async function SourceDetail({
   );
   if (!s) notFound();
 
-  // 服务端渲染时就生成 ppp:// 深链：只把 https 换成 ppp://，其余原样。
-  const pppDeepLink = toPppUri(s.url);
+  // 服务端渲染时就生成 ppp://i/ 导入深链：https 去掉 scheme，前面加 ppp://i/。
+  const pppDeepLink = buildImportUri(s.url);
 
   return (
     <div>
@@ -63,10 +64,7 @@ export default async function SourceDetail({
       <div className="card">
         <div className="url-row" data-testid="ppp-deeplink-row">
           <code data-testid="ppp-deeplink">{pppDeepLink}</code>
-          <CopyButton value={pppDeepLink} label="复制深链" />
-          <a className="btn" href={pppDeepLink}>
-            在播放器中打开
-          </a>
+          <ImportPlayerButton uri={pppDeepLink} />
         </div>
         <div className="url-row url-row-sub">
           <code className="url-sub">{s.url}</code>
@@ -76,8 +74,8 @@ export default async function SourceDetail({
       </div>
 
       <p className="page-sub" style={{ marginTop: 16 }}>
-        深链 <code>ppp://cdn.jsdelivr.net/gh/…</code> 与上面的 https 订阅地址是同一个源，只是换了
-        scheme。交给播放器 APP 后先展示源信息与风险等级，经你确认才导入，不会直接当播放地址用。
+        深链 <code>ppp://i/cdn.jsdelivr.net/gh/…</code> 与上面的 https 订阅地址是同一个源，只是去掉
+        scheme、加上 <code>i/</code> 保留前缀。交给播放器 APP 后先展示源信息与风险等级，经你确认才导入，不会直接当播放地址用。
       </p>
     </div>
   );
