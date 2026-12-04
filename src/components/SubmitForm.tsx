@@ -73,7 +73,11 @@ export default function SubmitForm() {
   const [contentType, setContentType] = useState("live");
   const [description, setDescription] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<{ ppp: string } | null>(null);
+  const [done, setDone] = useState<{
+    ppp: string;
+    hashComputed: boolean;
+    hashReason: string | null;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
 
   const { preview, https, converted } = useMemo(() => previewOf(url), [url]);
@@ -98,7 +102,12 @@ export default function SubmitForm() {
         setError(json?.error ?? `提交失败（HTTP ${res.status}）`);
         return;
       }
-      setDone({ ppp: preview.state === "ok" ? preview.ppp : buildImportUri(https) });
+      setDone({
+        ppp: preview.state === "ok" ? preview.ppp : buildImportUri(https),
+        // 服务端：hashComputed=true 表示算到了内容校验哈希；false 附带 hashReason 短原因。
+        hashComputed: json?.hashComputed === true,
+        hashReason: typeof json?.hashReason === "string" ? json.hashReason : null,
+      });
       router.refresh();
     } catch {
       setError("网络错误，请稍后重试");
@@ -110,7 +119,14 @@ export default function SubmitForm() {
   if (done) {
     return (
       <div className="notice" role="status">
-        <span>✅ 已提交并直接上线。</span>
+        {done.hashComputed ? (
+          <span>✅ 已上线，并已计算内容校验哈希</span>
+        ) : (
+          <span>
+            ⚠️ 已上线，但未能计算内容校验哈希（原因：
+            {done.hashReason ?? "未知"}），导入链接将不带 sha256
+          </span>
+        )}
         <span className="submit-done-link">
           导入链接：{done.ppp}
           <ImportPlayerButton uri={done.ppp} />

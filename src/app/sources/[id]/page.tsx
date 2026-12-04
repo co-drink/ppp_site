@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { buildImportUri } from "@/lib/ppp-uri";
+import { buildSourceImportUri } from "@/lib/source-hash";
 import { queryOne } from "@/lib/db";
 import { fmtTime, shortAddress } from "@/lib/format";
 import CopyButton from "@/components/CopyButton";
@@ -22,6 +23,7 @@ type SourceRow = {
   submitted_by_address: string | null;
   created_at: string;
   approved_at: string | null;
+  sha256: string | null;
 };
 
 const PROTOCOL_LABEL: Record<string, string> = { l0: "PPP L0", hpp: "HPP" };
@@ -41,8 +43,9 @@ export default async function SourceDetail({
   );
   if (!s) notFound();
 
-  // 服务端渲染时就生成 ppp://i/ 导入深链：https 去掉 scheme，前面加 ppp://i/。
-  const pppDeepLink = buildImportUri(s.url);
+  // 服务端渲染时就生成导入深链：有 sha256 → 带哈希的 ppp://add?src=…&sha256=…，
+  // 无 sha256 → 退回 ppp://i/<host>/<path>（与 /api/sources 的 importUri 同口径）。
+  const importUri = buildSourceImportUri(s.url, s.sha256);
 
   return (
     <div>
@@ -63,8 +66,12 @@ export default async function SourceDetail({
 
       <div className="card">
         <div className="url-row" data-testid="ppp-deeplink-row">
-          <code data-testid="ppp-deeplink">{pppDeepLink}</code>
-          <ImportPlayerButton uri={pppDeepLink} />
+          <code data-testid="ppp-deeplink">{importUri}</code>
+          <ImportPlayerButton
+            uri={buildImportUri(s.url)}
+            importUri={importUri}
+            sha256={s.sha256}
+          />
         </div>
         <div className="url-row url-row-sub">
           <code className="url-sub">{s.url}</code>
@@ -74,7 +81,8 @@ export default async function SourceDetail({
       </div>
 
       <p className="page-sub" style={{ marginTop: 16 }}>
-        深链 <code>ppp://i/cdn.jsdelivr.net/gh/…</code> 与上面的 https 订阅地址是同一个源，只是去掉
+        有内容哈希时深链是 <code>ppp://add?src=…&amp;sha256=…</code>（携带 sha256，安装前逐字节校验内容未被篡改）；
+        没有哈希时退回 <code>ppp://i/cdn.jsdelivr.net/gh/…</code>——与上面的 https 订阅地址是同一个源，只是去掉
         scheme、加上 <code>i/</code> 保留前缀。交给播放器 APP 后先展示源信息与风险等级，经你确认才导入，不会直接当播放地址用。
       </p>
     </div>

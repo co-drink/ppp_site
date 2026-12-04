@@ -1,5 +1,7 @@
 // `ppp://i/<host>/<path>` 导入深链自检（保留字是一个字母 `i`，不带 `?url=` 参数）：
 //   https://<host>/<path>[?query]  →  ppp://i/<host>/<path>[?query]  →  逐字节还原
+// 以及 `ppp://add?src=…[&sha256=…][&label=…]` 形式（1–5 个 src、可带 64 位 hex sha256）：
+//   buildAddUri → parseAddUri → buildAddUri 逐字节相等，非法输入一律抛错。
 // 直接复用站点实现 site/src/lib/ppp-uri.ts（Node ≥ 22 原生剥离 TS 类型）。
 //
 //   node --test scripts/ppp-uri-selftest.mjs
@@ -12,6 +14,8 @@ import {
   isImportUri,
   toPppUri,
   fromPppUri,
+  buildAddUri,
+  parseAddUri,
 } from "../src/lib/ppp-uri.ts";
 
 const REAL = {
@@ -108,4 +112,93 @@ test("旧「只换 scheme」形式 toPppUri / fromPppUri 仍可用（页面已�
   assert.equal(ppp, `ppp://${url.slice("https://".length)}`);
   assert.equal(fromPppUri(ppp), url);
   assert.throws(() => toPppUri("https://cdn.example.com/x.json#frag"), /非法/);
+});
+
+/* ─────────────── ppp://add?src=…[&sha256=…][&label=…] 形式 ─────────────── */
+
+const SHA = "39b127f2f334a2223afccf9265ff72cb80657e74273b5a953e9e58ef39074e67";
+const ONE_SRC = "https://cdn.example.com/a.json";
+
+test("add 形式 build→parse→build 逐字节相等（中文 label / 多 src / 带 sha256）", () => {
+  const cases = [
+    { srcs: ["https://cdn.jsdelivr.net/gh/co-drink/ppp_bilibili@main/manifest.json"], sha256: SHA },
+    {
+      srcs: [
+        "https://a.example.com/x.json",
+        "https://b.example.com/路径 y/tv.json?raw=1",
+        "https://c.example.com/m/manifest.json",
+      ],
+      sha256: SHA,
+      label: "中文标签 · 批量源&100%",
+    },
+    { srcs: [ONE_SRC] },
+    { srcs: [ONE_SRC], label: "只有标签、没有哈希" },
+  ];
+  for (const parts of cases) {
+    const uri = buildAddUri(parts);
+    assert.ok(uri.startsWith("ppp://add?src="), `必须是 ppp://add?src= 开头，实际 ${uri}`);
+    const back = parseAddUri(uri);
+    assert.deepEqual(back, parts, "parseAddUri 应还原出同一组参数");
+    assert.equal(buildAddUri(back), uri, "build→parse→build 必须逐字节相等");
+    console.log(`PASS  add 往返（${uri.length} 字节）\n      ${uri}`);
+  }
+  // 参数顺序固定：src…（数组顺序）→ sha256 → label，缺省项整段省略。
+  assert.equal(
+    buildAddUri({ srcs: ["https://a.example.com/x.json", "https://b.example.com/y.json"], sha256: SHA, label: "顺序" }),
+    `ppp://add?src=${encodeURIComponent("https://a.example.com/x.json")}` +
+      `&src=${encodeURIComponent("https://b.example.com/y.json")}` +
+      `&sha256=${SHA}&label=${encodeURIComponent("顺序")}`
+  );
+});
+
+test("add 形式 src 数量 0 条 / 超过 5 条抛错（5 条合法）", () => {
+  const six = Array.from({ length: 6 }, (_, i) => `https://cdn.example.com/${i}.json`);
+  const five = six.slice(0, 5);
+  assert.throws(() => buildAddUri({ srcs: six }), /非法/, "6 条必须抛错");
+  assert.throws(() => buildAddUri({ srcs: [] }), /非法/, "0 条必须抛错");
+  const ok = buildAddUri({ srcs: five });
+  assert.equal((ok.match(/[?&]src=/g) ?? []).length, 5, "5 条应生成 5 个 src 参数");
+
+  const sixUri = "ppp://add?" + six.map((u) => `src=${encodeURIComponent(u)}`).join("&");
+  assert.throws(() => parseAddUri(sixUri), /非法/, "解析 6 条也必须抛错");
+  const zeroUri = `ppp://add?sha256=${SHA}`;
+  assert.throws(() => parseAddUri(zeroUri), /非法/, "解析 0 条也必须抛错");
+  console.log("PASS  add 形式 src 数量：0/6 抛错、5 条合法");
+});
+
+test("add 形式只收 https：http src 一律抛错（build 与 parse）", () => {
+  const http = "http://cdn.example.com/x.json";
+  assert.throws(() => buildAddUri({ srcs: [http] }), /非法/, "build http src");
+  assert.throws(() => parseAddUri(`ppp://add?src=${encodeURIComponent(http)}`), /非法/, "parse http src");
+  assert.throws(() => parseAddUri(`ppp://add?src=${encodeURIComponent("cdn.example.com/x.json")}`), /非法/, "相对路径");
+  console.log("PASS  add 形式 http / 非绝对地址 src 抛错");
+});
+
+test("add 形式 sha256 必须 64 位小写 hex：63 位 / 65 位 / 非 hex 抛错", () => {
+  const bad = [SHA.slice(0, 63), SHA + "0", SHA.slice(0, 63) + "g", SHA.toUpperCase()];
+  for (const h of bad) {
+    assert.throws(() => buildAddUri({ srcs: [ONE_SRC], sha256: h }), /非法/, `build sha256=${h}`);
+    assert.throws(
+      () => parseAddUri(`ppp://add?src=${encodeURIComponent(ONE_SRC)}&sha256=${h}`),
+      /非法/,
+      `parse sha256=${h}`
+    );
+  }
+  // 合法 64 位 hex 正常通过
+  assert.ok(buildAddUri({ srcs: [ONE_SRC], sha256: SHA }).endsWith(`&sha256=${SHA}`));
+  console.log("PASS  add 形式 sha256：63 / 65 位、非 hex、大写一律抛错");
+});
+
+test("服务端真实 importUri 可用 parseAddUri 还原为同一个 https 地址", () => {
+  // 取自本机 GET /api/sources 的真实返回（哔哩哔哩源）。
+  const real =
+    "ppp://add?src=https%3A%2F%2Fcdn.jsdelivr.net%2Fgh%2Fco-drink%2Fppp_bilibili%40main%2Fmanifest.json" +
+    `&sha256=${SHA}`;
+  const { srcs, sha256 } = parseAddUri(real);
+  assert.equal(srcs.length, 1);
+  assert.equal(srcs[0], "https://cdn.jsdelivr.net/gh/co-drink/ppp_bilibili@main/manifest.json");
+  assert.equal(sha256, SHA);
+  console.log(
+    `PASS  真实 importUri 解析\n      ${real}\n   →  src=${srcs[0]}\n   →  sha256=${sha256}`
+  );
 });
