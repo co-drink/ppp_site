@@ -1,6 +1,6 @@
 # PPP 站点（site/）
 
-PPP 协议对外站点：Next.js 15（App Router, TypeScript）+ Auth.js v5（Google）+ Neon Postgres。
+PPP 协议对外站点：Next.js 15（App Router, TypeScript）+ EVM 钱包签名登录（viem，无 next-auth）+ Neon Postgres。
 **独立 npm 项目**，不在根仓 pnpm workspace 内。
 
 ## 页面
@@ -12,7 +12,7 @@ PPP 协议对外站点：Next.js 15（App Router, TypeScript）+ Auth.js v5（Go
 | `/sources/[id]` | 源详情 |
 | `/posts/[id]` | 帖子详情与回复 |
 | `/spec` | `content/PPP.spec.md` 构建期渲染（remark + rehype，带目录锚点与版本/日期） |
-| `/submit` | 提交新源（Google 登录后 → `status='pending'`，不公开） |
+| `/submit` | 提交新源（连接钱包后 → 直接 `status='active'` 上线，24 小时最多 3 个） |
 | `/admin` | 管理员审核（pending 通过/拒绝、讨论帖删除、直录 active 源）；非管理员 404 |
 | `/about` | 一句话介绍 + 两个已上线源的示例地址（纯静态文本，不依赖 DB） |
 
@@ -47,17 +47,24 @@ npm run check-spec # 校验 content/ 副本与 docs/ 真源一致（不一致退
 | 变量 | 说明 |
 | --- | --- |
 | `DATABASE_URL` | Neon Postgres 连接串（本地从 `~/.config/ppp/neon.env` 取，勿提交） |
-| `AUTH_SECRET` | `openssl rand -base64 32` 生成 |
-| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | **当前留空**（凭据待 Kevin 创建） |
-| `ADMIN_EMAILS` | 逗号分隔管理员邮箱，含 `coldrinx@gmail.com` |
+| `AUTH_SECRET` | `openssl rand -base64 32` 生成（会话 / 挑战 JWT 的 HMAC 密钥） |
+| `SITE_DOMAIN` | 挑战消息里的域名行（缺省 `love3p.com`） |
+| `ADMIN_ADDRESSES` | 逗号分隔管理员**钱包地址**；**当前留空 = 不开放任何 admin 能力**（`/admin` 恒 404） |
 
-**缺 Google 凭据时的降级（只读模式，不会 500）**：讨论区可看、发帖/回复按钮禁用并提示
-「登录尚未配置」；`/submit` 同样提示；`/admin` 恒 404；写接口一律 401。
+**降级（未连接钱包时不会 500）**：讨论区 / 源列表 / 规范全部可读；发帖、回复、提交、删除等写接口
+一律 401 并提示「连接钱包」；`/admin` 恒 404。
+
+## 登录（EVM 钱包签名）
+
+`连接钱包 → POST /api/auth/challenge（拿 message + challengeToken）→ personal_sign →
+POST /api/auth/verify（viem 验签 + 消费一次性 nonce + upsert users）→ httpOnly cookie `ppp_session`（7 天）`。
+挑战码 5 分钟有效、**单次使用**；`GET /api/auth/me` 返回 `{address, displayName, isAdmin}`，
+`POST /api/auth/logout` 清 cookie。自检：`node scripts/auth-selftest.mjs`（临时私钥只在内存，不落盘）。
 
 ## 安全约定
 
-- 所有写入接口校验会话邮箱（401 未登录），管理员操作再校验 `ADMIN_EMAILS`（403/404）。
+- 所有写入接口校验会话地址（401 未登录），管理员操作再校验 `ADMIN_ADDRESSES`（403/404）。
 - 校验：源 URL 必须 `https://` 且 ≤500 字；名称 ≤80；标题 ≤120；正文 ≤5000。
-- 限流：同邮箱 10 分钟最多 5 次写入 —— **内存计数，仅单实例有效**（多进程各自计数）。
+- 限流（按地址）：写操作 10 分钟最多 10 次；新源提交 24 小时最多 3 次 —— **内存计数，仅单实例有效**（多进程各自计数）。
 - 讨论区纯文本：React 默认转义 + `white-space: pre-wrap`；仅 `/spec` 使用 `dangerouslySetInnerHTML`。
 - 无任何外部跟踪脚本。

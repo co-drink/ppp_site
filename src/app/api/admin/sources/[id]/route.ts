@@ -1,5 +1,5 @@
 import { query, queryOne } from "@/lib/db";
-import { getSession, isAdmin } from "@/lib/auth";
+import { getSession, isAdmin } from "@/lib/session";
 import { checkRateLimit } from "@/lib/ratelimit";
 import { asString, jsonError, jsonOk } from "@/lib/validate";
 
@@ -10,9 +10,9 @@ type Params = { params: Promise<{ id: string }> };
 /** PATCH /api/admin/sources/[id] — { action: "approve" | "reject" } */
 export async function PATCH(req: Request, { params }: Params) {
   const session = await getSession();
-  const email = session?.user?.email;
-  if (!email || !email.includes("@")) return jsonError("未登录", 401);
-  if (!isAdmin(email)) return jsonError("无权访问", 403);
+  if (!session) return jsonError("未登录", 401);
+  if (!isAdmin(session.address)) return jsonError("无权访问", 403);
+  const address = session.address;
 
   const { id } = await params;
   const n = Number(id);
@@ -33,7 +33,7 @@ export async function PATCH(req: Request, { params }: Params) {
   if (!existing) return jsonError("源不存在", 404);
   if (existing.status !== "pending") return jsonError(`该源已是 ${existing.status} 状态`, 409);
 
-  const rl = checkRateLimit(email);
+  const rl = checkRateLimit(address);
   if (!rl.ok) {
     return jsonError(`操作过于频繁，请 ${rl.retryAfterSec} 秒后再试`, 429, {
       "Retry-After": String(rl.retryAfterSec),

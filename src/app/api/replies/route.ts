@@ -1,15 +1,17 @@
 import { query, queryOne } from "@/lib/db";
-import { getSession, isAdmin } from "@/lib/auth";
+import { requireSession } from "@/lib/session";
 import { checkRateLimit } from "@/lib/ratelimit";
 import { validateReply, jsonError, jsonOk } from "@/lib/validate";
 
 export const dynamic = "force-dynamic";
 
-/** POST /api/replies — 登录用户回复某帖（纯文本）。 */
+/** POST /api/replies — 钱包登录用户回复某帖（纯文本）。 */
 export async function POST(req: Request) {
-  const session = await getSession();
-  const email = session?.user?.email;
-  if (!email || !email.includes("@")) return jsonError("未登录", 401);
+  const session = await requireSession().catch((e: unknown) =>
+    e instanceof Response ? e : jsonError("未登录", 401)
+  );
+  if (session instanceof Response) return session;
+  const address = session.address;
 
   let body: unknown;
   try {
@@ -27,7 +29,7 @@ export async function POST(req: Request) {
   );
   if (!post) return jsonError("帖子不存在或已删除", 404);
 
-  const rl = checkRateLimit(email);
+  const rl = checkRateLimit(address);
   if (!rl.ok) {
     return jsonError(`写入过于频繁，请 ${rl.retryAfterSec} 秒后再试`, 429, {
       "Retry-After": String(rl.retryAfterSec),
@@ -36,8 +38,8 @@ export async function POST(req: Request) {
 
   try {
     const rows = await query<{ id: number }>(
-      "insert into replies (post_id, body, author_email, author_name) values ($1, $2, $3, $4) returning id",
-      [v.postId, v.body, email, session?.user?.name ?? null]
+      "insert into replies (post_id, body, author_address, author_name) values ($1, $2, $3, $4) returning id",
+      [v.postId, v.body, address, null]
     );
     return jsonOk({ ok: true, id: rows[0].id }, 201);
   } catch {

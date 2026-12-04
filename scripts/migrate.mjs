@@ -1,6 +1,9 @@
 // npm run migrate — applies db/schema.sql to the Neon Postgres referenced by
 // DATABASE_URL. The connection string is read from the environment or from
 // ~/.config/ppp/neon.env and is NEVER printed.
+//
+// 语句切分支持单引号、双引号与 $tag$...$tag$（dollar-quoting）——
+// schema.sql 里的 DO $ppp_migrate$ ... $ppp_migrate$ 块内含 ';'，不能裸按 ';' 切。
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -20,6 +23,92 @@ function loadDatabaseUrl() {
   throw new Error("DATABASE_URL not found in " + p);
 }
 
+/** 把 SQL 切成语句：尊重 '…'、"…" 与 $tag$…$tag$ 内的 ';'。 */
+function splitStatements(sql) {
+  const out = [];
+  let cur = "";
+  let dollarTag = null;
+  let inSingle = false;
+  let inDouble = false;
+  let i = 0;
+
+  while (i < sql.length) {
+    const ch = sql[i];
+    if (dollarTag) {
+      if (sql.startsWith(dollarTag, i)) {
+        cur += dollarTag;
+        i += dollarTag.length;
+        dollarTag = null;
+        continue;
+      }
+      cur += ch;
+      i += 1;
+      continue;
+    }
+    if (inSingle) {
+      cur += ch;
+      if (ch === "'") {
+        if (sql[i + 1] === "'") {
+          cur += "'";
+          i += 2;
+          continue;
+        }
+        inSingle = false;
+      }
+      i += 1;
+      continue;
+    }
+    if (inDouble) {
+      cur += ch;
+      if (ch === '"') inDouble = false;
+      i += 1;
+      continue;
+    }
+    if (ch === "'") {
+      inSingle = true;
+      cur += ch;
+      i += 1;
+      continue;
+    }
+    if (ch === '"') {
+      inDouble = true;
+      cur += ch;
+      i += 1;
+      continue;
+    }
+    if (ch === "$") {
+      const m = /^\$[A-Za-z_]*\$/.exec(sql.slice(i));
+      if (m) {
+        dollarTag = m[0];
+        cur += dollarTag;
+        i += dollarTag.length;
+        continue;
+      }
+    }
+    if (ch === ";") {
+      out.push(cur);
+      cur = "";
+      i += 1;
+      continue;
+    }
+    cur += ch;
+    i += 1;
+  }
+  if (cur.trim()) out.push(cur);
+
+  return out.filter((s) => s.trim().length > 0);
+}
+
+/** 整行注释先行剥离（注释里可能出现引号 / dollar-quote 标记，先剥再切才不会打乱状态机）。 */
+function stripLineComments(sql) {
+  return sql
+    .split("\n")
+    .filter((line) => !line.trim().startsWith("--"))
+    .join("\n");
+}
+
+const TABLES = ["sources", "posts", "replies", "users", "wallet_auth_challenge"];
+
 const url = loadDatabaseUrl();
 const schemaPath = path.join(path.dirname(new URL(import.meta.url).pathname), "..", "db", "schema.sql");
 const sql = fs.readFileSync(schemaPath, "utf8");
@@ -29,36 +118,40 @@ await client.connect();
 
 const existing = new Set();
 const res = await client.query(
-  "select to_regclass('public.sources') s, to_regclass('public.posts') p, to_regclass('public.replies') r"
+  "select to_regclass('public.sources') s, to_regclass('public.posts') p, to_regclass('public.replies') r, " +
+    "to_regclass('public.users') u, to_regclass('public.wallet_auth_challenge') w"
 );
 const row = res.rows[0];
 if (row.s) existing.add("sources");
 if (row.p) existing.add("posts");
 if (row.r) existing.add("replies");
+if (row.u) existing.add("users");
+if (row.w) existing.add("wallet_auth_challenge");
 
-const statements = sql
-  .split(";")
-  .map((s) =>
-    s
-      .split("\n")
-      .filter((line) => !line.trim().startsWith("--"))
-      .join("\n")
-      .trim()
-  )
-  .filter((s) => s.length > 0);
-
-for (const stmt of statements) {
+for (const stmt of splitStatements(stripLineComments(sql))) {
   await client.query(stmt);
 }
 
-for (const t of ["sources", "posts", "replies"]) {
-  console.log(`表 ${t}: ${existing.has(t) ? "已存在（幂等跳过建表，索引已确保存在）" : "已创建"}`);
+for (const t of TABLES) {
+  console.log(`表 ${t}: ${existing.has(t) ? "已存在（幂等跳过建表，索引/列改名已确保存在）" : "已创建"}`);
 }
 
-for (const t of ["sources", "posts", "replies"]) {
+for (const t of TABLES) {
   const c = await client.query(`select count(*)::int as n from ${t}`);
   console.log(`select count(*) from ${t} => ${c.rows[0].n}`);
 }
+
+const renamed = await client.query(
+  "select table_name, column_name from information_schema.columns " +
+    "where table_schema='public' and column_name in ('author_address','submitted_by_address') " +
+    "order by table_name, column_name"
+);
+console.log(
+  "地址列：" +
+    (renamed.rows.length
+      ? renamed.rows.map((r) => `${r.table_name}.${r.column_name}`).join(", ")
+      : "（无）")
+);
 
 await client.end();
 console.log("migrate 完成");

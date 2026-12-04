@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { shortAddress } from "@/lib/format";
 
 type PendingSource = {
   id: number;
@@ -11,7 +12,7 @@ type PendingSource = {
   content_type: string;
   description: string | null;
   risk_level: string;
-  submitted_by: string | null;
+  submitted_by_address: string | null;
   created_at: string;
 };
 
@@ -19,7 +20,7 @@ type AdminPost = {
   id: number;
   title: string;
   author_name: string | null;
-  author_email: string | null;
+  author_address: string | null;
   created_at: string;
   deleted_at: string | null;
   reply_count: number;
@@ -195,7 +196,7 @@ export default function AdminPanel({
                 <strong>{s.name}</strong>{" "}
                 <span className="muted">
                   {s.protocol === "l0" ? "PPP L0" : "HPP"} · {s.content_type} · {s.risk_level} ·{" "}
-                  {s.submitted_by ?? "匿名"} · {fmt(s.created_at)}
+                  {shortAddress(s.submitted_by_address) ?? "匿名"} · {fmt(s.created_at)}
                 </span>
                 <div className="muted" style={{ wordBreak: "break-all" }}>
                   {s.url}
@@ -223,7 +224,7 @@ export default function AdminPanel({
                 <strong>{p.title}</strong>{" "}
                 {p.deleted_at && <span className="tag-deleted">已删除</span>}
                 <div className="muted">
-                  {p.author_name || p.author_email || "匿名"} · {fmt(p.created_at)} ·{" "}
+                  {p.author_name || shortAddress(p.author_address) || "匿名"} · {fmt(p.created_at)} ·{" "}
                   {p.reply_count} 条回复
                 </div>
               </div>

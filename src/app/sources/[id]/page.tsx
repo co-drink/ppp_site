@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { queryOne } from "@/lib/db";
-import { fmtTime } from "@/lib/format";
+import { fmtTime, shortAddress } from "@/lib/format";
 import CopyButton from "@/components/CopyButton";
 
 export const dynamic = "force-dynamic";
@@ -17,7 +17,7 @@ type SourceRow = {
   description: string | null;
   risk_level: string;
   status: string;
-  submitted_by: string | null;
+  submitted_by_address: string | null;
   created_at: string;
   approved_at: string | null;
 };
@@ -51,7 +51,7 @@ export default async function SourceDetail({
         <span className={`risk risk-${s.risk_level === "safe" ? "safe" : "gray"}`}>
           {s.risk_level}
         </span>
-        <span>提交者 {s.submitted_by ?? "—"}</span>
+        <span>提交者 {shortAddress(s.submitted_by_address) ?? "—"}</span>
         <span>提交于 {fmtTime(s.created_at)}</span>
         {s.approved_at && <span>上线于 {fmtTime(s.approved_at)}</span>}
       </div>

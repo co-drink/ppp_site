@@ -8,12 +8,12 @@
     "build": "next build",
     "start": "next start -p 3100",
     "migrate": "node scripts/migrate.mjs",
+    "auth-selftest": "node scripts/auth-selftest.mjs",
     "sync-spec": "node scripts/sync-spec.mjs",
     "check-spec": "node scripts/sync-spec.mjs --check"
   },
   "dependencies": {
     "next": "15.5.29",
-    "next-auth": "5.0.0-beta.32",
     "pg": "^8.16.3",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
@@ -22,7 +22,8 @@
     "remark-gfm": "^4.0.1",
     "remark-parse": "^11.0.0",
     "remark-rehype": "^11.1.1",
-    "unified": "^11.0.5"
+    "unified": "^11.0.5",
+    "viem": "^2.58.8"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

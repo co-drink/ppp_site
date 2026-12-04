@@ -1,6 +1,6 @@
 import { query } from "@/lib/db";
-import { getSessionEmail } from "@/lib/auth";
-import { checkRateLimit } from "@/lib/ratelimit";
+import { requireSession } from "@/lib/session";
+import { checkRateLimit, checkSubmitLimit } from "@/lib/ratelimit";
 import { validateSource, jsonError, jsonOk } from "@/lib/validate";
 
 export const dynamic = "force-dynamic";
@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   try {
     const rows = await query(
-      "select id, name, protocol, url, content_type, description, risk_level, submitted_by, created_at, approved_at " +
+      "select id, name, protocol, url, content_type, description, risk_level, submitted_by_address, created_at, approved_at " +
         "from sources where status = 'active' order by created_at desc"
     );
     return jsonOk({ sources: rows });
@@ -18,10 +18,17 @@ export async function GET() {
   }
 }
 
-/** POST /api/sources — 登录用户提交新源（status=pending，不公开）。 */
+/**
+ * POST /api/sources — 钱包登录用户提交新源。
+ * **新源直接上线**（status=active + approved_at=now()），不再进 pending 审核。
+ * 限流按地址：24 小时最多 3 次提交，10 分钟最多 10 次写操作。
+ */
 export async function POST(req: Request) {
-  const email = await getSessionEmail();
-  if (!email) return jsonError("未登录", 401);
+  const session = await requireSession().catch((e: unknown) =>
+    e instanceof Response ? e : jsonError("未登录", 401)
+  );
+  if (session instanceof Response) return session;
+  const address = session.address;
 
   let body: unknown;
   try {
@@ -33,8 +40,14 @@ export async function POST(req: Request) {
   const v = validateSource(body);
   if (v.errors.length) return jsonError(v.errors.join("；"), 400);
 
-  // 限流：同邮箱 10 分钟 5 次（内存计数，单实例有效）
-  const rl = checkRateLimit(email);
+  const submit = checkSubmitLimit(address);
+  if (!submit.ok) {
+    return jsonError(`24 小时内最多提交 3 个源，请 ${submit.retryAfterSec} 秒后再试`, 429, {
+      "Retry-After": String(submit.retryAfterSec),
+    });
+  }
+
+  const rl = checkRateLimit(address);
   if (!rl.ok) {
     return jsonError(`写入过于频繁，请 ${rl.retryAfterSec} 秒后再试`, 429, {
       "Retry-After": String(rl.retryAfterSec),
@@ -43,8 +56,8 @@ export async function POST(req: Request) {
 
   try {
     const rows = await query<{ id: number }>(
-      `insert into sources (name, protocol, url, content_type, description, risk_level, status, submitted_by)
-       values ($1, $2, $3, $4, $5, $6, 'pending', $7) returning id`,
+      `insert into sources (name, protocol, url, content_type, description, risk_level, status, submitted_by_address, approved_at)
+       values ($1, $2, $3, $4, $5, $6, 'active', $7, now()) returning id`,
       [
         v.value.name,
         v.value.protocol,
@@ -52,10 +65,10 @@ export async function POST(req: Request) {
         v.value.content_type,
         v.value.description,
         v.value.risk_level,
-        email,
+        address,
       ]
     );
-    return jsonOk({ ok: true, id: rows[0].id, status: "pending", message: "已提交，等待审核" }, 201);
+    return jsonOk({ ok: true, id: rows[0].id, status: "active", message: "已提交并直接上线" }, 201);
   } catch {
     return jsonError("写入失败", 500);
   }

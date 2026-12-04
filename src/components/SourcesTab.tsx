@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { query } from "@/lib/db";
-import { fmtTime } from "@/lib/format";
+import { fmtTime, shortAddress } from "@/lib/format";
 import CopyButton from "@/components/CopyButton";
 
 type SourceRow = {
@@ -11,7 +11,7 @@ type SourceRow = {
   content_type: string;
   description: string | null;
   risk_level: string;
-  submitted_by: string | null;
+  submitted_by_address: string | null;
   created_at: string;
 };
 
@@ -19,7 +19,7 @@ const PROTOCOL_LABEL: Record<string, string> = { l0: "PPP L0", hpp: "HPP" };
 
 export default async function SourcesTab() {
   const rows = await query<SourceRow>(
-    "select id, name, protocol, url, content_type, description, risk_level, submitted_by, created_at " +
+    "select id, name, protocol, url, content_type, description, risk_level, submitted_by_address, created_at " +
       "from sources where status = 'active' order by created_at desc"
   );
 
@@ -54,7 +54,7 @@ export default async function SourcesTab() {
               <CopyButton value={s.url} />
             </div>
             <div className="card-meta">
-              <span>提交者 {s.submitted_by ?? "—"}</span>
+              <span>提交者 {shortAddress(s.submitted_by_address) ?? "—"}</span>
               <span>{fmtTime(s.created_at)}</span>
               <Link href={`/sources/${s.id}`}>查看详情 →</Link>
             </div>

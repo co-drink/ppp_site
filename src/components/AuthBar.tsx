@@ -1,31 +1,71 @@
 "use client";
 
-import { useSession, signIn, signOut } from "next-auth/react";
+import { useCallback, useEffect, useState } from "react";
+import {
+  AUTH_CHANGE_EVENT,
+  connectWalletSignIn,
+  signOut,
+} from "@/lib/wallet-client";
+import { shortAddress } from "@/lib/format";
 
-export default function AuthBar({ configured }: { configured: boolean }) {
-  const { data, status } = useSession();
+/**
+ * 顶栏登录区：未登录 =「连接钱包」；已登录 = `0x1234…abcd` +「退出」。
+ * 未安装钱包（无 window.ethereum）时给出「未检测到钱包」提示。
+ */
+export default function AuthBar() {
+  const [address, setAddress] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
-  if (!configured) {
+  const refresh = useCallback(async () => {
+    try {
+      const res = await fetch("/api/auth/me", { cache: "no-store" });
+      const json = (await res.json()) as { address?: string | null };
+      setAddress(json.address ? json.address.toLowerCase() : null);
+    } catch {
+      setAddress(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+    const onChange = () => void refresh();
+    window.addEventListener(AUTH_CHANGE_EVENT, onChange);
+    return () => window.removeEventListener(AUTH_CHANGE_EVENT, onChange);
+  }, [refresh]);
+
+  const connect = async () => {
+    setBusy(true);
+    setError(null);
+    const result = await connectWalletSignIn();
+    setBusy(false);
+    if (!result.ok) setError(result.error);
+    else setAddress(result.address);
+  };
+
+  if (address) {
     return (
-      <span className="auth-note" title="Google OAuth 凭据缺失，站点处于只读模式">
-        登录尚未配置
+      <span className="auth-bar">
+        <span className="auth-email" title={address}>
+          {shortAddress(address)}
+        </span>
+        <button className="btn btn-ghost" type="button" onClick={() => void signOut()}>
+          退出
+        </button>
       </span>
     );
   }
-  if (status === "loading") return <span className="auth-note">…</span>;
-  if (status === "unauthenticated") {
-    return (
-      <button className="btn" type="button" onClick={() => signIn("google")}>
-        Google 登录
-      </button>
-    );
-  }
+
   return (
     <span className="auth-bar">
-      <span className="auth-email">{data?.user?.email}</span>
-      <button className="btn btn-ghost" type="button" onClick={() => signOut()}>
-        退出
+      <button className="btn" type="button" onClick={() => void connect()} disabled={busy}>
+        {busy ? "连接中…" : "连接钱包"}
       </button>
+      {error && (
+        <span className="auth-note" role="alert">
+          {error}
+        </span>
+      )}
     </span>
   );
 }
