@@ -30,3 +30,34 @@ export async function queryOne<T = Record<string, unknown>>(
   const rows = await query<T>(text, params);
   return rows[0] ?? null;
 }
+
+/**
+ * 事务执行：回调抛错即 ROLLBACK 并把错误原样抛出。
+ * 用于 Star 账本的「写入账本 + 更新质押 + 重算 trust_weight」等必须原子的操作。
+ */
+export async function withTransaction<T>(
+  fn: (tx: { query: typeof query }) => Promise<T>
+): Promise<T> {
+  const client = await getPool().connect();
+  try {
+    await client.query("BEGIN");
+    const tx = {
+      query: async <R = Record<string, unknown>>(text: string, params?: unknown[]) => {
+        const res = await client.query(text, params as never[]);
+        return res.rows as R[];
+      },
+    };
+    const out = await fn(tx);
+    await client.query("COMMIT");
+    return out;
+  } catch (err) {
+    try {
+      await client.query("ROLLBACK");
+    } catch {
+      /* 连接已断时忽略，外层错误照抛 */
+    }
+    throw err;
+  } finally {
+    client.release();
+  }
+}

@@ -73,6 +73,14 @@ export function jsonError(error: string, status: number, extra?: HeadersInit): R
   });
 }
 
+/** 带机器可读 `error` 码 + 任意附加字段的错误响应（Star 接口用：{error, ...extra}）。 */
+export function jsonFail(body: Record<string, unknown>, status: number): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
 export function jsonOk(payload: Record<string, unknown>, status = 200): Response {
   return new Response(JSON.stringify(payload), {
     status,

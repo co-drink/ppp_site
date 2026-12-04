@@ -608,3 +608,141 @@ main {
     padding-top: 16px;
   }
 }
+
+
+/* ---------- Star 积分（/wallet + 源卡片质押） ---------- */
+.wallet-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  margin: 14px 0 22px;
+}
+.wallet-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+.wallet-card .label {
+  color: var(--muted);
+  font-size: 13px;
+}
+.wallet-card .value {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+.wallet-card .value small {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  margin-left: 4px;
+}
+.star-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--orange) 14%, transparent);
+  color: var(--orange);
+  border: 1px solid color-mix(in srgb, var(--orange) 35%, var(--border));
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.stake-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+}
+.stake-row .grow {
+  flex: 1;
+  min-width: 140px;
+}
+.stake-row .amount {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.deposit-list {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+.deposit-item {
+  font-size: 13px;
+  color: var(--muted);
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 10px;
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  word-break: break-all;
+}
+.deposit-item code {
+  background: none;
+  border: none;
+  padding: 0;
+}
+.addr-box {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+.addr-box code {
+  flex: 1;
+  min-width: 240px;
+  background: none;
+  border: none;
+  padding: 0;
+  word-break: break-all;
+  font-size: 13px;
+}
+.chain-hint {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 6px 0 10px;
+}
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: color-mix(in srgb, var(--fg) 45%, transparent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.modal {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 18px;
+  width: min(420px, 100%);
+  display: grid;
+  gap: 12px;
+}
+.modal h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.modal-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}

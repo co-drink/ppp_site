@@ -5,14 +5,19 @@ import { validateSource, jsonError, jsonOk } from "@/lib/validate";
 
 export const dynamic = "force-dynamic";
 
-/** GET /api/sources — 公开：所有 active 源。 */
+/** GET /api/sources — 公开：所有 active 源，按社区质押的 Star（trust_weight）降序。 */
 export async function GET() {
   try {
     const rows = await query(
-      "select id, name, protocol, url, content_type, description, risk_level, submitted_by_address, created_at, approved_at " +
-        "from sources where status = 'active' order by created_at desc"
+      "select id, name, protocol, url, content_type, description, risk_level, submitted_by_address, created_at, approved_at, trust_weight " +
+        "from sources where status = 'active' order by trust_weight desc, created_at desc, id asc"
     );
-    return jsonOk({ sources: rows });
+    return jsonOk({
+      sources: rows.map((r) => {
+        const { trust_weight, ...rest } = r as Record<string, unknown> & { trust_weight: string };
+        return { ...rest, trustWeight: Number(trust_weight ?? 0) };
+      }),
+    });
   } catch {
     return jsonError("数据库不可用", 500);
   }

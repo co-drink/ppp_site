@@ -107,7 +107,16 @@ function stripLineComments(sql) {
     .join("\n");
 }
 
-const TABLES = ["sources", "posts", "replies", "users", "wallet_auth_challenge"];
+const TABLES = [
+  "sources",
+  "posts",
+  "replies",
+  "users",
+  "wallet_auth_challenge",
+  "star_ledger",
+  "star_deposits",
+  "source_stakes",
+];
 
 const url = loadDatabaseUrl();
 const schemaPath = path.join(path.dirname(new URL(import.meta.url).pathname), "..", "db", "schema.sql");
@@ -118,15 +127,9 @@ await client.connect();
 
 const existing = new Set();
 const res = await client.query(
-  "select to_regclass('public.sources') s, to_regclass('public.posts') p, to_regclass('public.replies') r, " +
-    "to_regclass('public.users') u, to_regclass('public.wallet_auth_challenge') w"
+  "select tablename from pg_tables where schemaname = 'public'"
 );
-const row = res.rows[0];
-if (row.s) existing.add("sources");
-if (row.p) existing.add("posts");
-if (row.r) existing.add("replies");
-if (row.u) existing.add("users");
-if (row.w) existing.add("wallet_auth_challenge");
+for (const r of res.rows) existing.add(String(r.tablename));
 
 for (const stmt of splitStatements(stripLineComments(sql))) {
   await client.query(stmt);
@@ -152,6 +155,19 @@ console.log(
       ? renamed.rows.map((r) => `${r.table_name}.${r.column_name}`).join(", ")
       : "（无）")
 );
+
+const stars = await client.query(
+  "select table_name, column_name, data_type from information_schema.columns " +
+    "where table_schema='public' and (column_name = 'trust_weight' or table_name in ('star_ledger','star_deposits','source_stakes')) " +
+    "order by table_name, column_name"
+);
+console.log("Star 表/列：");
+for (const r of stars.rows) {
+  console.log(`  ${r.table_name}.${r.column_name} (${r.data_type})`);
+}
+if (!stars.rows.some((r) => r.table_name === "sources" && r.column_name === "trust_weight")) {
+  throw new Error("sources.trust_weight 缺失");
+}
 
 await client.end();
 console.log("migrate 完成");

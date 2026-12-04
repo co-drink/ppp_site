@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import {
   AUTH_CHANGE_EVENT,
   connectWalletSignIn,
@@ -46,6 +47,9 @@ export default function AuthBar() {
   if (address) {
     return (
       <span className="auth-bar">
+        <Link className="btn btn-ghost" href="/wallet" data-testid="nav-wallet">
+          钱包
+        </Link>
         <span className="auth-email" title={address}>
           {shortAddress(address)}
         </span>

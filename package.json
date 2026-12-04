@@ -9,6 +9,7 @@
     "start": "next start -p 3100",
     "migrate": "node scripts/migrate.mjs",
     "auth-selftest": "node scripts/auth-selftest.mjs",
+    "stars-selftest": "node scripts/stars-selftest.mjs",
     "sync-spec": "node scripts/sync-spec.mjs",
     "check-spec": "node scripts/sync-spec.mjs --check"
   },

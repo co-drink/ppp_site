@@ -18,6 +18,9 @@ export default async function HomePage({
 
   return (
     <div>
+      <p className="page-sub" data-testid="sort-note" style={{ marginBottom: 10 }}>
+        列表按社区质押的 Star 排序（trust_weight 降序，其次发布时间）。
+      </p>
       <div className="tabs" role="tablist">
         <Link
           href="/?tab=sources"

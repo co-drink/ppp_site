@@ -103,3 +103,45 @@ UPDATE replies SET author_address = '0x0000000000000000000000000000000000000000'
 
 UPDATE sources SET submitted_by_address = '0x0000000000000000000000000000000000000000'
  WHERE submitted_by_address IS NOT NULL AND submitted_by_address !~ '^0x[0-9a-fA-F]{40}$';
+
+-- ── Star 积分体系（Base USDC 充值 → 账本 → 源质押 → trust_weight）──
+-- 余额只来自账本（star_ledger），链上查询只用于「验证一笔充值」，绝不作为余额依据。
+
+-- 1) 源的质押权重：由该源的质押总额重算（recomputeTrustWeight）。
+ALTER TABLE sources ADD COLUMN IF NOT EXISTS trust_weight numeric(20,6) NOT NULL DEFAULT 0;
+
+-- 2) 账本：delta > 0 入账、< 0 质押流出；available = sum(delta)。
+--    unique(kind, ref) 部分唯一索引 = 幂等防双花的关键（deposit 的 ref = tx_hash）。
+CREATE TABLE IF NOT EXISTS star_ledger (
+  id bigserial PRIMARY KEY,
+  address text NOT NULL,
+  delta numeric(20,6) NOT NULL,
+  kind text NOT NULL,
+  ref text,
+  source_id int,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_star_ledger_kind_ref ON star_ledger (kind, ref) WHERE ref IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_star_ledger_address ON star_ledger (address);
+
+-- 3) 已入账充值（tx_hash 主键 = 同一笔链上交易永远只能入账一次）。
+CREATE TABLE IF NOT EXISTS star_deposits (
+  tx_hash text PRIMARY KEY,
+  address text NOT NULL,
+  usdc_amount numeric(20,6) NOT NULL,
+  stars numeric(20,6) NOT NULL,
+  chain_id int NOT NULL,
+  block_number bigint,
+  log_index int,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- 4) 每地址对每个源的质押额（撤回即减少，随时可撤，Star 不消耗）。
+CREATE TABLE IF NOT EXISTS source_stakes (
+  source_id int NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+  address text NOT NULL,
+  amount numeric(20,6) NOT NULL CHECK (amount >= 0),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (source_id, address)
+);
+CREATE INDEX IF NOT EXISTS idx_source_stakes_address ON source_stakes (address);
