@@ -2,7 +2,14 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { buildImportUri, isImportUri, parseImportUri } from "@/lib/ppp-uri";
+import {
+  RATING_OPTIONS,
+  buildImportUri,
+  isImportUri,
+  parseImportUri,
+  ratingLabelOf,
+  type RatingClass,
+} from "@/lib/ppp-uri";
 import ImportPlayerButton from "@/components/ImportPlayerButton";
 
 const PROTOCOL_OPTIONS = [
@@ -19,26 +26,25 @@ const CONTENT_OPTIONS = [
 const URL_LABEL = "源地址（https，如 https://cdn.jsdelivr.net/gh/…/manifest.json）";
 const URL_PLACEHOLDER = "https://cdn.jsdelivr.net/gh/co-drink/ppp_bilibili@main/manifest.json";
 
-/** 预览态：empty（未输入）/ ok（可生成导入链接）/ invalid（地址无效）。 */
+/** 预览态：empty（未输入 / 未选评级）/ ok（可生成导入链接）/ invalid（地址无效）。 */
 type Preview =
-  | { state: "empty" }
+  | { state: "empty"; note?: string }
   | { state: "ok"; ppp: string }
   | { state: "invalid"; note: string };
 
-/** 输入框 → 预览：ppp://i/ 深链先还原成 https，再校验并生成导入链接。
- *  （v0.8.1）`mature === true` → 生成成人导入 `ppp://x?src=…`（无 path，不再套 `x/`）。 */
+/** 输入框 → 预览：先选评级，再把 ppp:// 深链还原成 https 并生成 `ppp://<导入字母>?src=…`。 */
 function previewOf(
   raw: string,
-  mature = false
+  ratingClass: RatingClass | ""
 ): { preview: Preview; https: string; converted: boolean } {
   const trimmed = raw.trim();
   if (!trimmed) return { preview: { state: "empty" }, https: "", converted: false };
 
-  // 用户误贴 ppp://i/… 深链 → 自动还原成 https 再校验。
+  // 用户误贴 ppp:// 深链 → 自动还原成 https 再校验（旧形态 parseImportUri 会抛错）。
   if (isImportUri(trimmed)) {
     try {
-      const https = parseImportUri(trimmed);
-      return { preview: previewOf(https, mature).preview, https, converted: true };
+      const https = parseImportUri(trimmed).url;
+      return { preview: previewOf(https, ratingClass).preview, https, converted: true };
     } catch (err) {
       return {
         preview: { state: "invalid", note: err instanceof Error ? err.message : "地址无效" },
@@ -55,9 +61,12 @@ function previewOf(
       converted: false,
     };
   }
+  if (!ratingClass) {
+    return { preview: { state: "empty", note: "先选择评级，再生成导入链接" }, https: trimmed, converted: false };
+  }
   try {
     return {
-      preview: { state: "ok", ppp: buildImportUri(trimmed, mature) },
+      preview: { state: "ok", ppp: buildImportUri(trimmed, { ratingClass }) },
       https: trimmed,
       converted: false,
     };
@@ -80,27 +89,41 @@ export default function SubmitForm() {
   const [url, setUrl] = useState("");
   const [contentType, setContentType] = useState("live");
   const [description, setDescription] = useState("");
-  /** 成人标记（v0.8.1）：勾选 → 提交 body 带 `mature: true`，深链为 ppp://x?src=…。 */
-  const [mature, setMature] = useState(false);
+  /** 评级（v1.0，必选五选一）：提交 body 带 `rating_class`，决定导入字母。 */
+  const [ratingClass, setRatingClass] = useState<RatingClass | "">("");
+  /** 成人内容确认（NC-17 时必勾；仅前端把关，服务端不再写 deprecated 的 mature 列）。 */
+  const [adultConsent, setAdultConsent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<{
     ppp: string;
     hashComputed: boolean;
     hashReason: string | null;
-    mature: boolean;
+    ratingClass: RatingClass;
   } | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const { preview, https, converted } = useMemo(() => previewOf(url, mature), [url, mature]);
+  const { preview, https, converted } = useMemo(
+    () => previewOf(url, ratingClass),
+    [url, ratingClass]
+  );
+  const isNc17 = ratingClass === "nc17";
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
+      if (!ratingClass) {
+        setError("请先选择内容评级（必选）");
+        return;
+      }
       // 校验保持只收 https 绝对地址（拒绝 http / 相对路径）。
       if (!/^https:\/\//i.test(https)) {
         setError("订阅地址必须是 https 绝对地址");
+        return;
+      }
+      if (isNc17 && !adultConsent) {
+        setError("NC-17 源必须确认成人内容提示");
         return;
       }
       const res = await fetch("/api/sources", {
@@ -112,7 +135,7 @@ export default function SubmitForm() {
           url: https,
           content_type: contentType,
           description,
-          mature,
+          rating_class: ratingClass,
         }),
       });
       const json = await res.json().catch(() => null);
@@ -121,11 +144,11 @@ export default function SubmitForm() {
         return;
       }
       setDone({
-        ppp: preview.state === "ok" ? preview.ppp : buildImportUri(https, mature),
+        ppp: preview.state === "ok" ? preview.ppp : buildImportUri(https, { ratingClass }),
         // 服务端：hashComputed=true 表示算到了内容校验哈希；false 附带 hashReason 短原因。
         hashComputed: json?.hashComputed === true,
         hashReason: typeof json?.hashReason === "string" ? json.hashReason : null,
-        mature,
+        ratingClass,
       });
       router.refresh();
     } catch {
@@ -150,9 +173,10 @@ export default function SubmitForm() {
           导入链接：{done.ppp}
           <ImportPlayerButton uri={done.ppp} />
         </span>
-        {done.mature && (
-          <span data-testid="submit-done-mature">🔞 已标记为成人内容：深链为 ppp://x?src=…</span>
-        )}
+        <span data-testid="submit-done-rating">
+          评级 {ratingLabelOf(done.ratingClass)}
+          {done.ratingClass === "nc17" && "：未开启成人开关的播放器会拒绝导入"}
+        </span>
       </div>
     );
   }
@@ -213,10 +237,12 @@ export default function SubmitForm() {
             <span className="url-preview-invalid">地址无效，需 https 绝对地址</span>
           )}
           {preview.state === "empty" && (
-            <span className="url-preview-empty">粘贴 https 源地址后，这里显示导入链接</span>
+            <span className="url-preview-empty">
+              {preview.note ?? "粘贴 https 源地址后，这里显示导入链接"}
+            </span>
           )}
           {converted && preview.state === "ok" && (
-            <span className="url-preview-note">（已自动把 ppp://i/ 深链还原为 https）</span>
+            <span className="url-preview-note">（已自动把 ppp:// 深链还原为 https）</span>
           )}
         </div>
       </div>
@@ -234,6 +260,46 @@ export default function SubmitForm() {
           ))}
         </select>
       </div>
+
+      {/* v1.0 字母表：评级必选五选一，决定导入链接字母（未分级不是选项）。 */}
+      <fieldset className="field rating-field" data-testid="submit-rating">
+        <legend>内容评级（必选）</legend>
+        <div className="rating-options">
+          {RATING_OPTIONS.map((o) => (
+            <label key={o.value} className="rating-option">
+              <input
+                type="radio"
+                name="rating-class"
+                value={o.value}
+                checked={ratingClass === o.value}
+                onChange={() => {
+                  setRatingClass(o.value);
+                  if (o.value !== "nc17") setAdultConsent(false);
+                }}
+                data-testid={`submit-rating-${o.value}`}
+                required
+              />
+              <span>{o.label}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
+      <div className={`field field-check${isNc17 ? " field-check-adult" : ""}`}>
+        <input
+          id="src-adult-consent"
+          type="checkbox"
+          checked={adultConsent}
+          onChange={(e) => setAdultConsent(e.target.checked)}
+          required={isNc17}
+          data-testid="submit-adult-consent"
+        />
+        <label htmlFor="src-adult-consent">
+          该源含成人内容（NC-17）：未开启成人开关的播放器会拒绝导入
+          {isNc17 ? "（已选 NC-17，必须确认）" : "（仅选 NC-17 时需要确认）"}
+        </label>
+      </div>
+
       <div className="field">
         <label htmlFor="src-desc">描述</label>
         <textarea
@@ -245,22 +311,10 @@ export default function SubmitForm() {
           style={{ minHeight: 100 }}
         />
       </div>
-      <div className="field field-check">
-        <input
-          id="src-mature"
-          type="checkbox"
-          checked={mature}
-          onChange={(e) => setMature(e.target.checked)}
-          data-testid="submit-mature"
-        />
-        <label htmlFor="src-mature">
-          该源含成人内容（将标记为成人，未开启成人开关的播放器会拒绝）
-        </label>
-      </div>
       {error && <div className="form-error">{error}</div>}
       <div>
         <button className="btn btn-primary" type="submit" disabled={busy}>
-          {busy ? "提交中…" : "提交审核"}
+          {busy ? "提交中…" : "提交上线"}
         </button>
       </div>
     </form>

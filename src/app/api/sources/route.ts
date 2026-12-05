@@ -3,6 +3,7 @@ import { requireSession } from "@/lib/session";
 import { checkRateLimit, checkSubmitLimit } from "@/lib/ratelimit";
 import { validateSource, jsonError, jsonOk, jsonFail } from "@/lib/validate";
 import { buildSourceImportUri, computeSourceSha256 } from "@/lib/source-hash";
+import { asRatingClass, importLetterFor, ratingLabelOf } from "@/lib/ppp-uri";
 import { normalizeSourceUrl } from "@/lib/url-norm";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +21,9 @@ type SourceRow = {
   approved_at: Date | null;
   trust_weight: string;
   sha256: string | null;
+  /** @deprecated v1.0 起保留但不再写入；对外 `mature` 由 `rating_class === 'nc17'` 派生。 */
   mature: boolean;
+  rating_class: string | null;
 };
 
 type ExistingSource = { id: number; name: string };
@@ -52,17 +55,25 @@ async function duplicateFromDb(urlNorm: string): Promise<Response> {
   );
 }
 
-/** 行 → 对外条目：老字段一个不少，新增 `sha256` / `importUri` / `hashComputed` / `mature`。 */
+/**
+ * 行 → 对外条目：老字段一个不少，v1.0 新增 `ratingClass` / `ratingLetter` / `ratingLabel`；
+ * `mature` 改为派生（`rating_class === 'nc17'`），`importUri` 用评级导入字母。
+ */
 function toSourceEntry(r: SourceRow): Record<string, unknown> {
-  const { trust_weight, sha256, mature, ...rest } = r;
+  const { trust_weight, sha256, mature: _legacyMature, rating_class, ...rest } = r;
   const hash = typeof sha256 === "string" && HEX64_RE.test(sha256) ? sha256 : null;
-  const isMature = mature === true; // v0.8.1：成人标记 → importUri 为 ppp://x?src=…
+  const ratingClass = asRatingClass(rating_class);
+  const ratingLetter = importLetterFor(r.url, ratingClass);
   return {
     ...rest,
     trustWeight: Number(trust_weight ?? 0),
-    mature: isMature,
+    // mature 列 deprecated（保留但不写）：对外布尔一律由评级派生。
+    mature: ratingClass === "nc17",
+    ratingClass,
+    ratingLetter,
+    ratingLabel: ratingLabelOf(ratingClass),
     sha256: hash,
-    importUri: buildSourceImportUri(r.url, hash, isMature),
+    importUri: buildSourceImportUri(r.url, hash, ratingClass),
     hashComputed: hash !== null,
   };
 }
@@ -71,7 +82,7 @@ function toSourceEntry(r: SourceRow): Record<string, unknown> {
 export async function GET() {
   try {
     const rows = await query<SourceRow>(
-      "select id, name, protocol, url, content_type, description, risk_level, submitted_by_address, created_at, approved_at, trust_weight, sha256, mature " +
+      "select id, name, protocol, url, content_type, description, risk_level, submitted_by_address, created_at, approved_at, trust_weight, sha256, mature, rating_class " +
         "from sources where status = 'active' order by trust_weight desc, created_at desc, id asc"
     );
     return jsonOk({ sources: rows.map(toSourceEntry) });
@@ -139,7 +150,7 @@ export async function POST(req: Request) {
 
   try {
     const rows = await query<{ id: number }>(
-      `insert into sources (name, protocol, url, url_norm, content_type, description, risk_level, status, submitted_by_address, approved_at, sha256, mature)
+      `insert into sources (name, protocol, url, url_norm, content_type, description, risk_level, status, submitted_by_address, approved_at, sha256, rating_class)
        values ($1, $2, $3, $4, $5, $6, $7, 'active', $8, now(), $9, $10) returning id`,
       [
         v.value.name,
@@ -151,15 +162,21 @@ export async function POST(req: Request) {
         v.value.risk_level,
         address,
         hash.sha256,
-        v.value.mature,
+        v.value.rating_class,
       ]
     );
+    const ratingLetter = importLetterFor(v.value.url, v.value.rating_class);
     return jsonOk(
       {
         ok: true,
         id: rows[0].id,
         status: "active",
-        mature: v.value.mature,
+        // mature 列 deprecated（保留但不写）：输出按评级派生。
+        mature: v.value.rating_class === "nc17",
+        ratingClass: v.value.rating_class,
+        ratingLetter,
+        ratingLabel: ratingLabelOf(v.value.rating_class),
+        importUri: buildSourceImportUri(v.value.url, hash.sha256, v.value.rating_class),
         message: "已提交并直接上线",
         hashComputed: hash.sha256 !== null,
         hashReason: hash.reason,

@@ -395,48 +395,73 @@ export async function computeSourceSha256(rawUrl: string): Promise<SourceHashRes
   }
 }
 
-/* ─────────────────────────── 导入深链（§3.8，任务 3/4 共用） ─────────────────────────── */
+/* ─────────────────────────── 导入深链（v1.0 字母表，任务 3/4 共用） ─────────────────────────── */
 
 /**
- * 成人导入**唯一形态**（v0.8.1 §3.8）：`ppp://x?src=<enc>[&sha256=<hex>]` ——
- * authority 恰为 `x`、**无 path（或仅 `/`）**、只有 query，校验与 `ppp://a?…` 完全一致。
+ * v1.0 字母表（Kevin 定稿，**与 `src/lib/ppp-uri.ts` 逐项一致**）：
+ * 每类两个子级（宽 → 严），导入字母与条目字母互不重叠。
  *
- * v0.8 的 `ppp://x/a?…` 与 `ppp://x/i/…` 已**废止**（v0.8.1 删除，无历史数据、不做兼容），
- * 本文件不再生成，遇到即按非法处理。
- * **禁止**把成人标记写成查询参数（`?mature=1` / `&mature=1` 属未知参数，§3.2 否定条款）。
+ * | 评级                | 条目字母 | 导入字母 |
+ * | ------------------- | -------- | -------- |
+ * | 未分级（null）      | a → b    | c → d    |
+ * | G                   | e → f    | g → h    |
+ * | PG                  | i → j    | k → l    |
+ * | PG-13               | m → n    | o → p    |
+ * | R                   | q → r    | s → t    |
+ * | NC-17               | u → v    | w → x    |
+ *
+ * 本文件独立实现一份（不能 import `ppp-uri.ts`：scripts/*.mjs 的 Node 类型剥离
+ * 只认显式扩展名，而 Next 构建又不允许 `.ts` 扩展名导入）。**两处输出必须一致**，
+ * 自检 `scripts/ppp-uri-selftest.mjs` 逐条比对。
  */
-export const ADULT_IMPORT_PREFIX = "ppp://x?";
+const IMPORT_LETTERS = {
+  unrated: ["c", "d"],
+  g: ["g", "h"],
+  pg: ["k", "l"],
+  pg13: ["o", "p"],
+  r: ["s", "t"],
+  nc17: ["w", "x"],
+} as const satisfies Record<string, readonly [string, string]>;
+
+type ImportTier = keyof typeof IMPORT_LETTERS;
+
+const HEX64_RE = /^[0-9a-f]{64}$/;
+
+/** 评级（`g|pg|pg13|r|nc17|null`）→ 表内档位；非法值抛错（与站点实现同口径）。 */
+function importTierOf(ratingClass: string | null | undefined): ImportTier {
+  if (ratingClass === null || ratingClass === undefined) return "unrated";
+  const key = String(ratingClass).trim().toLowerCase().replace(/-/g, "");
+  if (key === "unrated" || key === "none") return "unrated";
+  if (key in IMPORT_LETTERS && key !== "unrated") return key as ImportTier;
+  throw new Error(
+    `ppp:// 地址非法：未知评级「${ratingClass}」（只能是 g / pg / pg13 / r / nc17 或 null）`
+  );
+}
 
 /**
- * 源 → 导入深链（与 `src/lib/ppp-uri.ts` 的 `buildImportUri` 同口径，独立实现）：
- * - 有 `sha256` → `ppp://a?src=<百分号编码>&sha256=<hex>`（批量 / 带哈希主形态，
- *   §3.9：**只有 `a` 形式携带 sha256**；原 `add` 形式已废止，禁止生成）；
- * - 无（null）→ `ppp://i/<host>/<path>[?query]`（单源主形式；`?query` 全属源地址）；
- * - **（v0.8.1）`mature === true`** → 一律 `ppp://x?src=<enc>[&sha256=<hex>]`
- *   （无 path；带哈希时**不**再套 `x/` 前缀），**不生成** `?mature=1`、
- *   也**不再**退回 `ppp://x/i/…`。
+ * 源 → 导入深链（v1.0 唯一形态）：`ppp://<导入字母>?src=<enc>[&sha256=<hex>]`。
+ *
+ * - 字母 = `sha256(url) % 2` 在该评级的两个子字母里取（0 → 宽，1 → 严），确定性可复现；
+ * - `sha256` 为 64 位小写 hex 才追加 `&sha256=`，否则省略（**绝不**生成占位值）；
+ * - 只收 https 绝对地址、禁 fragment（与 `buildImportUri` 同口径）。
  */
 export function buildSourceImportUri(
   url: string,
   sha256: string | null,
-  mature?: boolean
+  ratingClass: string | null = null
 ): string {
-  const hasHash = typeof sha256 === "string" && /^[0-9a-f]{64}$/.test(sha256);
-  if (mature === true) {
-    const src = encodeURIComponent(url);
-    return hasHash
-      ? `${ADULT_IMPORT_PREFIX}src=${src}&sha256=${sha256}`
-      : `${ADULT_IMPORT_PREFIX}src=${src}`;
+  if (typeof url !== "string" || !/^https:\/\//i.test(url)) {
+    throw new Error("ppp:// 地址非法：只接受 https:// 绝对地址（拒绝 http / 相对路径）");
   }
-  if (hasHash) return `ppp://a?src=${encodeURIComponent(url)}&sha256=${sha256}`;
-  const m = /^https:\/\/(.+)$/i.exec(url);
-  if (!m) return `ppp://i/${encodeURIComponent(url)}`;
-  const rest = m[1].split("#")[0]; // §3.8：i 形式没有 fragment 位
-  let encoded: string;
-  try {
-    encoded = encodeURI(rest); // 只编码空格 / 非 ASCII 等；`:/@?=&` 原样
-  } catch {
-    encoded = encodeURIComponent(rest);
+  if (url.includes("#")) {
+    throw new Error("ppp:// 地址非法：禁止 fragment（「#」必须编码为 %23）");
   }
-  return `ppp://i/${encoded}`;
+  const tier = importTierOf(ratingClass);
+  const pair = IMPORT_LETTERS[tier];
+  // sha256(identity) % 2 = 摘要末位十六进制数字的奇偶（与站点实现的取模完全等价）。
+  const digest = createHash("sha256").update(url, "utf8").digest("hex");
+  const letter = parseInt(digest.slice(-1), 16) % 2 === 0 ? pair[0] : pair[1];
+  const src = encodeURIComponent(url);
+  const hash = typeof sha256 === "string" && HEX64_RE.test(sha256) ? `&sha256=${sha256}` : "";
+  return `ppp://${letter}?src=${src}${hash}`;
 }

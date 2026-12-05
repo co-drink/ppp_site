@@ -146,15 +146,36 @@ const shaCol = await client.query(
 if (!shaCol.rows.length) throw new Error("sources.sha256 缺失");
 console.log("sources.sha256 列：存在（ALTER IF NOT EXISTS 幂等执行）");
 
-// ── 成人标记（v0.8 §3.10）：sources.mature —— 幂等加列（DDL 在 db/schema.sql，
-//    `ALTER TABLE sources ADD COLUMN IF NOT EXISTS mature boolean NOT NULL DEFAULT false`
-//    已随上面的 schema 语句执行），这里只做存在性校验 + 打印，再跑一次不报错。──
+// ── 成人标记（v0.8 §3.10）：sources.mature —— 列已存在，**v1.0 起 deprecated（保留但不再写入）**。
+//    成人标记改为 `rating_class = 'nc17'` 派生；这里只做存在性校验 + 打印，再跑一次不报错。──
 const matureCol = await client.query(
   "select column_name from information_schema.columns " +
     "where table_schema = 'public' and table_name = 'sources' and column_name = 'mature'"
 );
 if (!matureCol.rows.length) throw new Error("sources.mature 缺失");
-console.log("sources.mature 列：存在（ALTER IF NOT EXISTS 幂等执行）");
+console.log("sources.mature 列：存在（deprecated，保留但不再写入）");
+
+// ── 内容评级（v1.0 字母表）：sources.rating_class ∈ {g,pg,pg13,r,nc17} | NULL（未分级）。
+//    顺序固定：加列 → 回填（mature=true → 'nc17'，其余保持 NULL）→ 打印分布；连跑两次不报错。──
+await client.query("ALTER TABLE sources ADD COLUMN IF NOT EXISTS rating_class text;");
+const ratingCol = await client.query(
+  "select column_name from information_schema.columns " +
+    "where table_schema = 'public' and table_name = 'sources' and column_name = 'rating_class'"
+);
+if (!ratingCol.rows.length) throw new Error("sources.rating_class 缺失");
+const backfillRating = await client.query(
+  "update sources set rating_class = 'nc17' where rating_class is null and mature = true"
+);
+const ratingDist = await client.query(
+  "select coalesce(rating_class, '(null 未分级)') as k, count(*)::int as n " +
+    "from sources group by 1 order by 1"
+);
+console.log(
+  "sources.rating_class 列：存在；本次回填 " +
+    backfillRating.rowCount +
+    " 行（mature=true → nc17）；分布 " +
+    ratingDist.rows.map((r) => `${r.k}=${r.n}`).join(", ")
+);
 
 // ── 同 URL 去重（v0.8.1）：sources.url_norm + 唯一索引 uq_sources_url_norm。──
 // 顺序固定：加列 → 用 url-norm.ts 的同一函数回填 → 查重 → 建唯一索引；连跑两次不报错。

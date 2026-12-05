@@ -858,19 +858,72 @@ main {
   justify-content: flex-end;
 }
 
-/* ── 成人标记（v0.8）：源卡片 / 详情页的「成人」徽标——非成人源不渲染任何徽标 ── */
-.badge-adult {
+/* ── 评级徽标（v1.0 字母表）：字母 · 类名（如 `r · R 限制级`）；未分级单独一档 ── */
+.badge-rating {
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+  border-color: var(--border);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.badge-rating-g,
+.badge-rating-pg {
+  background: color-mix(in srgb, var(--green, #4ade80) 14%, transparent);
+  color: var(--green, #4ade80);
+  border-color: color-mix(in srgb, var(--green, #4ade80) 40%, var(--border));
+}
+.badge-rating-pg13,
+.badge-rating-r {
   background: color-mix(in srgb, var(--orange) 18%, transparent);
   color: var(--orange);
   border-color: color-mix(in srgb, var(--orange) 45%, var(--border));
-  font-weight: 600;
+}
+.badge-rating-nc17 {
+  background: color-mix(in srgb, var(--red, #f87171) 20%, transparent);
+  color: var(--red, #f87171);
+  border-color: color-mix(in srgb, var(--red, #f87171) 50%, var(--border));
+}
+.badge-rating-none {
+  color: var(--muted, #8b8b8b);
+  font-weight: 500;
 }
 
-/* 成人标记勾选行：checkbox 不吃 `.field input { width: 100% }` 的整行拉伸。 */
+/* 评级单选（提交表单）：五选一，整行可点。 */
+.rating-field {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.rating-field legend {
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.rating-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.rating-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.rating-option input[type="radio"] {
+  width: auto;
+  accent-color: var(--orange);
+}
+
+/* 成人标记勾选行：checkbox 不吃 `.field input { width: 100% }` 的整行拉伸；NC-17 时强调。 */
 .field-check {
   display: flex;
   align-items: flex-start;
   gap: 8px;
+}
+.field-check-adult {
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--red, #f87171) 45%, var(--border));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--red, #f87171) 8%, transparent);
 }
 .field-check input[type="checkbox"] {
   width: auto;

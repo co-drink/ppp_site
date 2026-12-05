@@ -60,8 +60,8 @@ export async function POST(req: Request) {
   const urlNorm = normalizeSourceUrl(v.value.url);
   try {
     const rows = await query<{ id: number }>(
-      `insert into sources (name, protocol, url, url_norm, content_type, description, risk_level, status, submitted_by_address, approved_at)
-       values ($1, $2, $3, $4, $5, $6, $7, 'active', $8, now()) returning id`,
+      `insert into sources (name, protocol, url, url_norm, content_type, description, risk_level, status, submitted_by_address, approved_at, rating_class)
+       values ($1, $2, $3, $4, $5, $6, $7, 'active', $8, now(), $9) returning id`,
       [
         v.value.name,
         v.value.protocol,
@@ -71,9 +71,10 @@ export async function POST(req: Request) {
         v.value.description,
         v.value.risk_level,
         guard.address,
+        v.value.rating_class,
       ]
     );
-    return jsonOk({ ok: true, id: rows[0].id, status: "active" }, 201);
+    return jsonOk({ ok: true, id: rows[0].id, status: "active", ratingClass: v.value.rating_class }, 201);
   } catch (err) {
     // 与 POST /api/sources 同口径：同 URL（规范化后）一律 409。
     if ((err as { code?: string } | null)?.code === "23505") {

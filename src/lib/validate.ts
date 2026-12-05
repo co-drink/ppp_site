@@ -1,4 +1,5 @@
 // 输入校验与限流辅助。所有写入接口共用。
+import { RATING_CLASSES, type RatingClass } from "@/lib/ppp-uri";
 
 export type SourceInput = {
   name: string;
@@ -7,8 +8,11 @@ export type SourceInput = {
   content_type: "live" | "vod" | "mixed";
   description: string;
   risk_level?: "safe" | "gray";
-  /** 成人标记（v0.8）：可选布尔，缺省 false；**非布尔一律 400**（不静默转义）。 */
-  mature: boolean;
+  /**
+   * 评级（v1.0 字母表，**必选**五选一）：`g | pg | pg13 | r | nc17`。
+   * `sources.mature` 已 deprecated（保留但不再写入），成人标记由 `rating_class === 'nc17'` 派生。
+   */
+  rating_class: RatingClass;
 };
 
 const PROTOCOLS = ["l0", "hpp"] as const;
@@ -31,15 +35,11 @@ export function validateSource(raw: unknown): { errors: string[]; value: SourceI
   const riskRaw = asString(input.risk_level).trim();
   const risk_level = (riskRaw || "safe") as SourceInput["risk_level"];
 
-  // 成人标记（v0.8）：可选、必须是布尔；缺失 → false，非布尔（"yes" / 1 / null…）→ 400。
-  const matureRaw = input.mature;
-  let mature = false;
-  if (matureRaw !== undefined) {
-    if (typeof matureRaw !== "boolean") {
-      errors.push("mature 必须是布尔值 true / false");
-    } else {
-      mature = matureRaw;
-    }
+  // 评级（v1.0）：必选五选一；缺失 / 旧布尔 `mature` / 未知值一律 400（不静默降级为未分级）。
+  const ratingRaw = asString(input.rating_class).trim().toLowerCase();
+  const rating_class = ratingRaw as SourceInput["rating_class"];
+  if (!(RATING_CLASSES as readonly string[]).includes(ratingRaw)) {
+    errors.push("评级必选：rating_class 必须是 g / pg / pg13 / r / nc17 之一");
   }
 
   if (!name || name.length > 80) errors.push("名称必填且不超过 80 字");
@@ -54,7 +54,7 @@ export function validateSource(raw: unknown): { errors: string[]; value: SourceI
     errors.push("风险等级必须是 safe 或 gray");
   }
 
-  return { errors, value: { name, protocol, url, content_type, description, risk_level, mature } };
+  return { errors, value: { name, protocol, url, content_type, description, risk_level, rating_class } };
 }
 
 export function validatePost(raw: unknown): { errors: string[]; title: string; body: string } {
