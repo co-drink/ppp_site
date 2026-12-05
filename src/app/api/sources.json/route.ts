@@ -5,7 +5,7 @@
  *   `Cache-Control: public, max-age=60, s-maxage=60`；
  * - **禁止隐私字段**：钱包地址、提交人、IP 一律不输出（契约字段 + v0.8 新增 `mature`）；
  * - `sha256` 为 null 时 `importUri` 退回 `ppp://i/` 形式（§3.10 规则 2）；
- * - **（v0.8）`mature: true` ⇒ `importUri` 必须以 `ppp://x/` 开头**（§3.10 规则 6），
+ * - **（v0.8）`mature: true` ⇒ `importUri` 必须以 `ppp://x?src=` 开头**（§3.10 规则 6 / §3.8），
  *   禁止 `mature=1` 查询参数（§3.2 否定条款）。
  */
 import { query } from "@/lib/db";

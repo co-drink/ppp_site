@@ -1,8 +1,9 @@
-import { query } from "@/lib/db";
+import { query, queryOne } from "@/lib/db";
 import { requireSession } from "@/lib/session";
 import { checkRateLimit, checkSubmitLimit } from "@/lib/ratelimit";
-import { validateSource, jsonError, jsonOk } from "@/lib/validate";
+import { validateSource, jsonError, jsonOk, jsonFail } from "@/lib/validate";
 import { buildSourceImportUri, computeSourceSha256 } from "@/lib/source-hash";
+import { normalizeSourceUrl } from "@/lib/url-norm";
 
 export const dynamic = "force-dynamic";
 
@@ -22,13 +23,40 @@ type SourceRow = {
   mature: boolean;
 };
 
+type ExistingSource = { id: number; name: string };
+
 const HEX64_RE = /^[0-9a-f]{64}$/;
+
+/** 同 URL 重复提交的统一 409 响应（含 `code` 与已有条目摘要）。 */
+function duplicateSource(existing: ExistingSource): Response {
+  return jsonFail(
+    {
+      error: `该源已存在：${existing.name}，请勿重复提交`,
+      code: "DUPLICATE_SOURCE",
+      existing: { id: existing.id, name: existing.name },
+    },
+    409
+  );
+}
+
+/** 唯一索引冲突（并发提交同一 URL）→ 重新查已有条目，仍按 409 映射。 */
+async function duplicateFromDb(urlNorm: string): Promise<Response> {
+  const existing = await queryOne<ExistingSource>(
+    "select id, name from sources where url_norm = $1 limit 1",
+    [urlNorm]
+  ).catch(() => null);
+  if (existing) return duplicateSource(existing);
+  return jsonFail(
+    { error: "该源已存在，请勿重复提交", code: "DUPLICATE_SOURCE" },
+    409
+  );
+}
 
 /** 行 → 对外条目：老字段一个不少，新增 `sha256` / `importUri` / `hashComputed` / `mature`。 */
 function toSourceEntry(r: SourceRow): Record<string, unknown> {
   const { trust_weight, sha256, mature, ...rest } = r;
   const hash = typeof sha256 === "string" && HEX64_RE.test(sha256) ? sha256 : null;
-  const isMature = mature === true; // v0.8：成人标记 → importUri 必须是 ppp://x/ 前缀
+  const isMature = mature === true; // v0.8.1：成人标记 → importUri 为 ppp://x?src=…
   return {
     ...rest,
     trustWeight: Number(trust_weight ?? 0),
@@ -79,6 +107,19 @@ export async function POST(req: Request) {
   const v = validateSource(body);
   if (v.errors.length) return jsonError(v.errors.join("；"), 400);
 
+  // 同 URL 去重（v0.8.1）：规范化后查 `url_norm`，**任何 status 都算重**（含 pending / rejected），
+  // 命中直接 409 —— 放在限流与哈希抓取之前，重复提交不消耗配额、也不发外网请求。
+  const urlNorm = normalizeSourceUrl(v.value.url);
+  try {
+    const existing = await queryOne<ExistingSource>(
+      "select id, name from sources where url_norm = $1 limit 1",
+      [urlNorm]
+    );
+    if (existing) return duplicateSource(existing);
+  } catch {
+    return jsonError("数据库不可用", 500);
+  }
+
   const submit = checkSubmitLimit(address);
   if (!submit.ok) {
     return jsonError(`24 小时内最多提交 3 个源，请 ${submit.retryAfterSec} 秒后再试`, 429, {
@@ -98,12 +139,13 @@ export async function POST(req: Request) {
 
   try {
     const rows = await query<{ id: number }>(
-      `insert into sources (name, protocol, url, content_type, description, risk_level, status, submitted_by_address, approved_at, sha256, mature)
-       values ($1, $2, $3, $4, $5, $6, 'active', $7, now(), $8, $9) returning id`,
+      `insert into sources (name, protocol, url, url_norm, content_type, description, risk_level, status, submitted_by_address, approved_at, sha256, mature)
+       values ($1, $2, $3, $4, $5, $6, $7, 'active', $8, now(), $9, $10) returning id`,
       [
         v.value.name,
         v.value.protocol,
         v.value.url,
+        urlNorm,
         v.value.content_type,
         v.value.description,
         v.value.risk_level,
@@ -124,7 +166,11 @@ export async function POST(req: Request) {
       },
       201
     );
-  } catch {
+  } catch (err) {
+    // 并发同 URL：唯一索引 uq_sources_url_norm 冲突 → 同样映射为 409（不做 500）。
+    if ((err as { code?: string } | null)?.code === "23505") {
+      return duplicateFromDb(urlNorm);
+    }
     return jsonError("写入失败", 500);
   }
 }

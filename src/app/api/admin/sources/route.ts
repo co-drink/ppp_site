@@ -1,7 +1,8 @@
 import { query } from "@/lib/db";
 import { getSession, isAdmin } from "@/lib/session";
 import { checkRateLimit } from "@/lib/ratelimit";
-import { validateSource, jsonError, jsonOk } from "@/lib/validate";
+import { validateSource, jsonError, jsonOk, jsonFail } from "@/lib/validate";
+import { normalizeSourceUrl } from "@/lib/url-norm";
 
 export const dynamic = "force-dynamic";
 
@@ -56,14 +57,16 @@ export async function POST(req: Request) {
     });
   }
 
+  const urlNorm = normalizeSourceUrl(v.value.url);
   try {
     const rows = await query<{ id: number }>(
-      `insert into sources (name, protocol, url, content_type, description, risk_level, status, submitted_by_address, approved_at)
-       values ($1, $2, $3, $4, $5, $6, 'active', $7, now()) returning id`,
+      `insert into sources (name, protocol, url, url_norm, content_type, description, risk_level, status, submitted_by_address, approved_at)
+       values ($1, $2, $3, $4, $5, $6, $7, 'active', $8, now()) returning id`,
       [
         v.value.name,
         v.value.protocol,
         v.value.url,
+        urlNorm,
         v.value.content_type,
         v.value.description,
         v.value.risk_level,
@@ -71,7 +74,23 @@ export async function POST(req: Request) {
       ]
     );
     return jsonOk({ ok: true, id: rows[0].id, status: "active" }, 201);
-  } catch {
+  } catch (err) {
+    // 与 POST /api/sources 同口径：同 URL（规范化后）一律 409。
+    if ((err as { code?: string } | null)?.code === "23505") {
+      const existing = await query<{ id: number; name: string }>(
+        "select id, name from sources where url_norm = $1 limit 1",
+        [urlNorm]
+      ).catch(() => []);
+      const e = existing[0];
+      return jsonFail(
+        {
+          error: e ? `该源已存在：${e.name}，请勿重复提交` : "该源已存在，请勿重复提交",
+          code: "DUPLICATE_SOURCE",
+          ...(e ? { existing: { id: e.id, name: e.name } } : {}),
+        },
+        409
+      );
+    }
     return jsonError("写入失败", 500);
   }
 }

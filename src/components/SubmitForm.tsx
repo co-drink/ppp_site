@@ -26,7 +26,7 @@ type Preview =
   | { state: "invalid"; note: string };
 
 /** 输入框 → 预览：ppp://i/ 深链先还原成 https，再校验并生成导入链接。
- *  （v0.8）`mature === true` → 生成的深链整体带最外层成人前缀 `ppp://x/`。 */
+ *  （v0.8.1）`mature === true` → 生成成人导入 `ppp://x?src=…`（无 path，不再套 `x/`）。 */
 function previewOf(
   raw: string,
   mature = false
@@ -80,7 +80,7 @@ export default function SubmitForm() {
   const [url, setUrl] = useState("");
   const [contentType, setContentType] = useState("live");
   const [description, setDescription] = useState("");
-  /** 成人标记（v0.8）：勾选 → 提交 body 带 `mature: true`，深链整体加 ppp://x/ 前缀。 */
+  /** 成人标记（v0.8.1）：勾选 → 提交 body 带 `mature: true`，深链为 ppp://x?src=…。 */
   const [mature, setMature] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<{
@@ -151,7 +151,7 @@ export default function SubmitForm() {
           <ImportPlayerButton uri={done.ppp} />
         </span>
         {done.mature && (
-          <span data-testid="submit-done-mature">🔞 已标记为成人内容：深链带最外层前缀 ppp://x/</span>
+          <span data-testid="submit-done-mature">🔞 已标记为成人内容：深链为 ppp://x?src=…</span>
         )}
       </div>
     );

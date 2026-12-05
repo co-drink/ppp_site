@@ -46,7 +46,7 @@ export default async function SourceDetail({
 
   // 服务端渲染时就生成导入深链：有 sha256 → 带哈希的 ppp://a?src=…&sha256=…，
   // 无 sha256 → 退回 ppp://i/<host>/<path>（与 /api/sources 的 importUri 同口径）；
-  // （v0.8）mature:true → 整体加最外层前缀 ppp://x/（成人标记不走 query）。
+  // （v0.8.1）mature:true → 成人导入 ppp://x?src=…（无 path，成人标记不走 query）。
   const isMature = s.mature === true;
   const importUri = buildSourceImportUri(s.url, s.sha256, isMature);
 
@@ -95,7 +95,7 @@ export default async function SourceDetail({
         {isMature && (
           <>
             {" "}
-            该源被标记为<strong>成人内容</strong>：深链整体带最外层前缀 <code>ppp://x/</code>（成人标记不写进
+            该源被标记为<strong>成人内容</strong>：深链用成人导入形态 <code>ppp://x?src=…</code>（无 path，成人标记不写进
             query），未开启成人开关的播放器会拒绝导入。
           </>
         )}

@@ -140,6 +140,12 @@ CREATE TABLE IF NOT EXISTS star_deposits (
 --    幂等加列：连跑两次 npm run migrate 不报错（ADD COLUMN IF NOT EXISTS）。──
 ALTER TABLE sources ADD COLUMN IF NOT EXISTS mature boolean NOT NULL DEFAULT false;
 
+-- ── 同 URL 去重（v0.8.1）：规范化地址列 url_norm + 唯一索引 uq_sources_url_norm。
+--    规范化函数只有一处：site/src/lib/url-norm.ts（提交与回填共用）。
+--    回填与建索引在 scripts/migrate.mjs 里按「加列 → 回填 → 查重 → 建索引」顺序执行，
+--    故这里只保证列存在（避免建索引时列还没回填）。──
+ALTER TABLE sources ADD COLUMN IF NOT EXISTS url_norm text;
+
 -- 4) 每地址对每个源的质押额（撤回即减少，随时可撤，Star 不消耗）。
 CREATE TABLE IF NOT EXISTS source_stakes (
   source_id int NOT NULL REFERENCES sources(id) ON DELETE CASCADE,

@@ -166,18 +166,27 @@ export function fromPppUri(pppUri: string): string {
 const IMPORT_PREFIX = 'ppp://i/';
 
 /**
- * 成人标记**最外层前缀**（v0.8 §3.8，与 `@ppp/core` 的 `buildAdultAddress` 同口径；
- * 本站零 workspace 依赖、独立实现，禁止从 `@ppp/core` 引依赖）。
- *
- * `mature === true` 时在 `i` / `a` 形式外面整体套一层：`ppp://x/i/<host>/<path>`、
- * `ppp://x/a?src=…[&sha256=…][&label=…]`。**禁止**生成 `?mature=1` 查询参数
- * （§3.2 否定条款：`mature` 属未知参数）。
+ * 成人导入**唯一形态**（v0.8.1 §3.8）：`ppp://x?src=…[&sha256=…][&label=…]` ——
+ * authority 恰为 `x`、**无 path（或仅 `/`）**、只有 query；校验与 `ppp://a?…` 完全一致。
+ * v0.8 的 `ppp://x/a?…` / `ppp://x/i/…` 已废止（v0.8.1 删除，不做兼容），遇到即抛错。
+ * **禁止**生成 `?mature=1` 查询参数（§3.2 否定条款：`mature` 属未知参数）。
  */
-export const ADULT_PREFIX = 'ppp://x/';
+export const ADULT_IMPORT_PREFIX = 'ppp://x?';
 
-/** 内层 `ppp://…` 地址 → 成人地址：剥掉内层 scheme 再拼（与 core `buildAdultAddress` 同口径）。 */
-function withAdultPrefix(uri: string): string {
-  return ADULT_PREFIX + uri.slice('ppp://'.length);
+/** 已废止的成人旧写法（v0.8.1 删除）：只用于识别并抛错，禁止生成也禁止接受。 */
+const DEPRECATED_ADULT_I_PREFIX = 'ppp://x/i/';
+const DEPRECATED_ADULT_A_PREFIX = 'ppp://x/a?';
+
+/** 成人导入 URL → 深链：`ppp://x?src=<百分号编码>`（无 path，不套 `x/`）。 */
+function buildAdultImportUri(httpsUrl: string): string {
+  return `${ADULT_IMPORT_PREFIX}src=${encodeURIComponent(httpsUrl)}`;
+}
+
+/** 遇到已删除的成人旧写法 → 抛错（v0.8.1 不做兼容层）。 */
+function rejectDeprecatedAdult(uri: string): void {
+  if (uri.startsWith(DEPRECATED_ADULT_I_PREFIX) || uri.startsWith(DEPRECATED_ADULT_A_PREFIX)) {
+    throwInvalid('ppp://x/i/… 与 ppp://x/a?… 已废止（v0.8.1），成人导入必须写作 ppp://x?src=…');
+  }
 }
 
 /**
@@ -211,8 +220,9 @@ function validateImportRest(rest: string): void {
  * 禁 fragment、authority 禁空白 / userinfo、主机黑名单
  * （回环 / 内网 / 链路本地 / 保留地址 / 单标签主机名）。
  *
- * **（v0.8）`mature === true`** → 最外层加成人前缀 `ppp://x/`（`ppp://x/i/<host>/<path>`）；
- * 其余情况前缀不变。禁止 `?mature=1` 查询参数。
+ * **（v0.8.1）`mature === true`** → 一律成人导入 `ppp://x?src=<百分号编码>`
+ * （无 path、不套 `x/`；校验与 `ppp://a?…` 一致）；其余情况仍是 `ppp://i/…`。
+ * 禁止 `?mature=1` 查询参数，也禁止再生成 `ppp://x/i/…`。
  */
 export function buildImportUri(httpsUrl: string, mature?: boolean): string {
   if (typeof httpsUrl !== 'string') throwInvalid('需要 https 地址字符串');
@@ -220,14 +230,14 @@ export function buildImportUri(httpsUrl: string, mature?: boolean): string {
   if (!scheme) throwInvalid('只接受 https:// 绝对地址（拒绝 http / 相对路径）');
   const rest = httpsUrl.slice(scheme[0].length);
   validateImportRest(rest); // 先按原文校验（host 黑名单必须看原始 authority）
+  if (mature === true) return buildAdultImportUri(httpsUrl);
   let encoded: string;
   try {
     encoded = encodeURI(rest); // 只编码空格 / 非 ASCII 等非法字符；`:/@?=&` 原样
   } catch {
     throwInvalid('地址含无法编码的字符（孤立代理项）');
   }
-  const uri = IMPORT_PREFIX + encoded;
-  return mature === true ? withAdultPrefix(uri) : uri;
+  return IMPORT_PREFIX + encoded;
 }
 
 /**
@@ -238,6 +248,7 @@ export function buildImportUri(httpsUrl: string, mature?: boolean): string {
  */
 export function parseImportUri(pppUri: string): string {
   if (typeof pppUri !== 'string') throwInvalid('需要 ppp://i/ 导入深链字符串');
+  rejectDeprecatedAdult(pppUri); // ppp://x/i/… / ppp://x/a?… 已废止，一律抛错
   if (!pppUri.startsWith(IMPORT_PREFIX)) {
     throwInvalid('必须形如 ppp://i/<host>/<path>（保留字是一个字母 i）');
   }
@@ -297,9 +308,9 @@ export type AddUriParts = BatchUriParts;
  * - `srcs` 必须 1–5 条，超出抛错；
  * - 只收 `https://` 绝对地址（http / 相对路径抛错）；
  * - `sha256` 若给必须是 64 位小写 hex（否则抛错）；
- * - **（v0.8）`mature === true`** → 整体外面加最外层成人前缀
- *   `ppp://x/a?src=…[&sha256=…][&label=…]`（与 `buildAdultAddress` 同口径）；
- *   **禁止**生成 `mature` 查询参数（§3.2 否定条款）。
+ * - **（v0.8.1）`mature === true`** → 成人导入 `ppp://x?src=…[&sha256=…][&label=…]`
+ *   （authority 恰为 `x`、无 path；校验与 `a` 形式完全一致）；**禁止**生成
+ *   `mature` 查询参数，也**不再**生成 `ppp://x/a?…` / `ppp://x/i/…`。
  *
  * 不通过一律抛错，绝不静默修复（与本文件其余实现一致）。
  */
@@ -325,30 +336,36 @@ export function buildBatchUri(parts: BatchUriParts): string {
     if (typeof label !== "string") throwInvalid("label 必须是字符串");
     query.push(`label=${encodeURIComponent(label)}`);
   }
-  // 成人标记只走最外层前缀（v0.8 §3.8），query 里绝不出现 mature 参数。
-  const uri = BATCH_PREFIX + query.join("&");
-  return mature === true ? withAdultPrefix(uri) : uri;
+  // 成人标记只走地址形态（v0.8.1：ppp://x?…），query 里绝不出现 mature 参数。
+  const prefix = mature === true ? ADULT_IMPORT_PREFIX : BATCH_PREFIX;
+  return prefix + query.join("&");
 }
 
 /**
- * `ppp://a?src=…[&sha256=…][&label=…]` 导入深链 → `{ srcs, sha256?, label? }`。
+ * `ppp://a?src=…[&sha256=…][&label=…]`（或成人 `ppp://x?src=…`）→ `{ srcs, sha256?, label? }`。
  *
- * 非法一律抛错：不是 `ppp://a?` 前缀 / 已废止的旧前缀（见下）/ 0 条或超过 5 条 src /
+ * 非法一律抛错：不是 `ppp://a?` / `ppp://x?` 前缀 / 已废止的旧前缀（见下）/ 0 条或超过 5 条 src /
  * src 非 https / sha256 非 64 位小写 hex / 空 src / fragment（「#」）。
- * 百分号编码非法同样抛错。`sha256`、`label` 缺省时结果里不带这两个键。
+ * 百分号编码非法同样抛错。`sha256`、`label` 缺省时结果里不带这两个键；
+ * `ppp://x?…` 解析结果带 `mature: true`（地址形态即成人标记）。
  *
  * **旧 `add` 形式已废止**：`ppp://add?…` 一律抛错（禁止接受，不做兼容层）。
+ * **成人旧写法已废止（v0.8.1）**：`ppp://x/i/…` 与 `ppp://x/a?…` 一律抛错。
  */
 export function parseBatchUri(input: string): BatchUriParts {
-  if (typeof input !== "string") throwInvalid("需要 ppp://a? 导入深链字符串");
+  if (typeof input !== "string") throwInvalid("需要 ppp://a? 或 ppp://x? 导入深链字符串");
   if (input.startsWith(DEPRECATED_ADD_PREFIX)) {
     // `ppp://add?` 已废止：不识别、不生成，见到即抛错（Kevin 2026-12-05 裁定，不做兼容层）
     throwInvalid("ppp://add? 已废止，必须改用 ppp://a?src=…");
   }
-  if (!input.startsWith(BATCH_PREFIX)) {
-    throwInvalid("必须形如 ppp://a?src=<百分号编码>[&sha256=…][&label=…]");
+  rejectDeprecatedAdult(input); // ppp://x/i/… / ppp://x/a?… 已废止（v0.8.1），一律抛错
+  // 成人导入 ppp://x?src=… 与 ppp://a?src=… 共用同一套校验（v0.8.1）。
+  const isAdult = input.startsWith(ADULT_IMPORT_PREFIX);
+  const prefix = isAdult ? ADULT_IMPORT_PREFIX : BATCH_PREFIX;
+  if (!input.startsWith(prefix)) {
+    throwInvalid("必须形如 ppp://a?src=<百分号编码>[&sha256=…][&label=…] 或成人 ppp://x?src=…");
   }
-  const query = input.slice(BATCH_PREFIX.length);
+  const query = input.slice(prefix.length);
   if (!query) throwInvalid("a 形式缺少查询参数（至少一个 src）");
   if (query.includes("#")) throwInvalid("禁止 fragment（「#」必须编码为 %23）");
 
@@ -362,6 +379,7 @@ export function parseBatchUri(input: string): BatchUriParts {
   }
 
   const result: BatchUriParts = { srcs };
+  if (isAdult) result.mature = true; // 地址形态即成人标记（无 mature 查询参数）
   const sha256 = params.get("sha256");
   if (sha256 !== null) {
     if (!BATCH_SHA256_RE.test(sha256)) throwInvalid("sha256 必须是 64 位小写 hex");

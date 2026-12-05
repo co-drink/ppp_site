@@ -11,6 +11,7 @@
     "migrate": "node scripts/migrate.mjs",
     "auth-selftest": "node scripts/auth-selftest.mjs",
     "ppp-uri-selftest": "node --test scripts/ppp-uri-selftest.mjs",
+    "url-norm-selftest": "node --test scripts/url-norm-selftest.mjs",
     "stars-selftest": "node scripts/stars-selftest.mjs",
     "sync-spec": "node scripts/sync-spec.mjs",
     "check-spec": "node scripts/sync-spec.mjs --check"

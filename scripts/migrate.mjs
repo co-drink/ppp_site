@@ -8,6 +8,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { Client } from "pg";
+import { normalizeSourceUrl } from "../src/lib/url-norm.ts";
 
 function loadDatabaseUrl() {
   if (process.env.DATABASE_URL) return process.env.DATABASE_URL;
@@ -154,6 +155,46 @@ const matureCol = await client.query(
 );
 if (!matureCol.rows.length) throw new Error("sources.mature 缺失");
 console.log("sources.mature 列：存在（ALTER IF NOT EXISTS 幂等执行）");
+
+// ── 同 URL 去重（v0.8.1）：sources.url_norm + 唯一索引 uq_sources_url_norm。──
+// 顺序固定：加列 → 用 url-norm.ts 的同一函数回填 → 查重 → 建唯一索引；连跑两次不报错。
+await client.query("ALTER TABLE sources ADD COLUMN IF NOT EXISTS url_norm text;");
+const pendingNorm = await client.query(
+  "select id, url from sources where url_norm is null order by id"
+);
+let backfilled = 0;
+for (const row of pendingNorm.rows) {
+  const norm = normalizeSourceUrl(String(row.url));
+  try {
+    await client.query("update sources set url_norm = $1 where id = $2", [norm, row.id]);
+    backfilled += 1;
+  } catch (err) {
+    if (err && err.code === "23505") {
+      throw new Error(
+        `url_norm 回填冲突：源 id=${row.id} 规范化后与已有源重复（${norm}），请先人工处理`
+      );
+    }
+    throw err;
+  }
+}
+const dupNorm = await client.query(
+  "select url_norm, count(*)::int as n, array_agg(id order by id) as ids " +
+    "from sources where url_norm is not null group by url_norm having count(*) > 1"
+);
+if (dupNorm.rows.length) {
+  for (const r of dupNorm.rows) {
+    console.log(`  重复 url_norm: ${r.url_norm} → ids ${r.ids.join(",")}`);
+  }
+  throw new Error("sources.url_norm 存在重复值，唯一索引无法建立");
+}
+await client.query("CREATE UNIQUE INDEX IF NOT EXISTS uq_sources_url_norm ON sources (url_norm);");
+const idx = await client.query(
+  "select indexname from pg_indexes where schemaname = 'public' and indexname = 'uq_sources_url_norm'"
+);
+if (!idx.rows.length) throw new Error("uq_sources_url_norm 索引缺失");
+console.log(
+  `sources.url_norm 列：存在；本次回填 ${backfilled} 行；uq_sources_url_norm 唯一索引：存在`
+);
 
 for (const t of TABLES) {
   console.log(`表 ${t}: ${existing.has(t) ? "已存在（幂等跳过建表，索引/列改名已确保存在）" : "已创建"}`);
