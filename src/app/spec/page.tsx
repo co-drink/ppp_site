@@ -23,6 +23,12 @@ export default function SpecPage() {
       </aside>
 
       <article className="spec-body">
+        {/* 入口链接：速查页（/spec 正文不动，仅顶部加一个跳转） */}
+        <p style={{ margin: "0 0 14px" }}>
+          <a className="quick-entry" href="/quick">
+            速查（实现者向）→ /quick
+          </a>
+        </p>
         <p className="spec-meta">
           <strong>{title}</strong> · 版本 {version} · 日期 {date}
         </p>
