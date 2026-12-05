@@ -17,7 +17,7 @@ const HEX64_RE = /^[0-9a-f]{64}$/;
  *   用户可以直接粘贴到播放器里；
  * - 剪贴板失败静默降级，只显示「已尝试在本地播放器中打开」，绝不报错。
  *
- * 导入链接取值优先级：**`importUri`（服务端下发、带 sha256 的 `ppp://add?…`）
+ * 导入链接取值优先级：**`importUri`（服务端下发、带 sha256 的 `ppp://a?…`）
  * 优先**，未传才回退 `uri`（`buildImportUri(url)` 的 `ppp://i/…` 形式）。
  *
  * 内容校验状态行（按钮下方小字）：
@@ -34,7 +34,7 @@ export default function ImportPlayerButton({
   sha256,
 }: {
   uri: string;
-  /** 服务端下发的导入链接（优先；自带 sha256 的 `ppp://add?…` 形式）。 */
+  /** 服务端下发的导入链接（优先；自带 sha256 的 `ppp://a?…` 形式）。 */
   importUri?: string;
   /** 内容校验哈希：hex=展示哈希；null=灰字「未提供内容校验」；undefined=不展示。 */
   sha256?: string | null;

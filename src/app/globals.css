@@ -332,7 +332,7 @@ main {
   color: var(--muted);
 }
 
-/* ---------- 「导入本地播放器中」主操作（ppp://add / ppp://i 深链） ---------- */
+/* ---------- 「导入本地播放器中」主操作（ppp://a / ppp://i 深链；原 ppp://add 已废止） ---------- */
 .ppp-import {
   position: relative; /* 提示行绝对定位在其下方，出现/消失不挤动布局 */
   display: inline-grid; /* 原 inline-flex：有内容校验行时 grid 两行堆叠（按钮 + 小字） */

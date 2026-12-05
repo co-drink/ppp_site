@@ -241,27 +241,34 @@ export function isImportUri(value: string): boolean {
 }
 
 /* ------------------------------------------------------------------ */
-/* `ppp://add?src=…[&sha256=…][&label=…]` 批量 / 带哈希导入深链        */
+/* `ppp://a?src=…[&sha256=…][&label=…]` 批量 / 带哈希导入深链        */
+/* （v0.7.1 主形式；原 `add` 形式已废止，禁止生成也禁止接受）          */
 /* ------------------------------------------------------------------ */
 
-/** `add` 形式前缀（保留路由 `add`，参数以 `src=` 开头）。 */
-const ADD_PREFIX = "ppp://add?";
+/** `a` 形式前缀（保留路由 `a`，参数以 `src=` 开头，无 path）。 */
+const BATCH_PREFIX = "ppp://a?";
+
+/** 已废止的旧前缀：`ppp://add?` 一行 —— v0.7.1 起不再生成、不再接受，仅用于识别并抛错。 */
+const DEPRECATED_ADD_PREFIX = "ppp://add?"; // 已废止
 
 /** `src` 数量上限：1–5 条（0 条与超过 5 条一律抛错）。 */
-const ADD_MAX_SRCS = 5;
+const BATCH_MAX_SRCS = 5;
 
 /** sha256 必须是 64 位小写 hex。 */
-const ADD_SHA256_RE = /^[0-9a-f]{64}$/;
+const BATCH_SHA256_RE = /^[0-9a-f]{64}$/;
 
-/** `buildAddUri` / `parseAddUri` 的入参与解析结果。 */
-export type AddUriParts = {
+/** `buildBatchUri` / `parseBatchUri` 的入参与解析结果。 */
+export type BatchUriParts = {
   srcs: string[];
   sha256?: string;
   label?: string;
 };
 
+/** @deprecated 已废止的旧名，等价于 `BatchUriParts`（保留以免外部脚本立即断）。 */
+export type AddUriParts = BatchUriParts;
+
 /**
- * https 源地址（1–5 条）→ `ppp://add?src=…[&sha256=…][&label=…]` 导入深链。
+ * https 源地址（1–5 条）→ `ppp://a?src=…[&sha256=…][&label=…]` 导入深链。
  *
  * 契约：
  * - 每个 `src` 用 `encodeURIComponent` 编码；参数顺序固定
@@ -272,20 +279,20 @@ export type AddUriParts = {
  *
  * 不通过一律抛错，绝不静默修复（与本文件其余实现一致）。
  */
-export function buildAddUri(parts: AddUriParts): string {
+export function buildBatchUri(parts: BatchUriParts): string {
   const { srcs, sha256, label } = parts ?? {};
-  if (!Array.isArray(srcs) || srcs.length < 1 || srcs.length > ADD_MAX_SRCS) {
-    throwInvalid(`add 形式 src 必须是 1-${ADD_MAX_SRCS} 条`);
+  if (!Array.isArray(srcs) || srcs.length < 1 || srcs.length > BATCH_MAX_SRCS) {
+    throwInvalid(`a 形式 src 必须是 1-${BATCH_MAX_SRCS} 条`);
   }
   const query: string[] = [];
   for (const src of srcs) {
     if (typeof src !== "string" || !/^https:\/\//i.test(src)) {
-      throwInvalid("add 形式 src 只接受 https:// 绝对地址");
+      throwInvalid("a 形式 src 只接受 https:// 绝对地址");
     }
     query.push(`src=${encodeURIComponent(src)}`);
   }
   if (sha256 !== undefined && sha256 !== null) {
-    if (typeof sha256 !== "string" || !ADD_SHA256_RE.test(sha256)) {
+    if (typeof sha256 !== "string" || !BATCH_SHA256_RE.test(sha256)) {
       throwInvalid("sha256 必须是 64 位小写 hex");
     }
     query.push(`sha256=${sha256}`);
@@ -294,41 +301,53 @@ export function buildAddUri(parts: AddUriParts): string {
     if (typeof label !== "string") throwInvalid("label 必须是字符串");
     query.push(`label=${encodeURIComponent(label)}`);
   }
-  return ADD_PREFIX + query.join("&");
+  return BATCH_PREFIX + query.join("&");
 }
 
 /**
- * `ppp://add?src=…[&sha256=…][&label=…]` 导入深链 → `{ srcs, sha256?, label? }`。
+ * `ppp://a?src=…[&sha256=…][&label=…]` 导入深链 → `{ srcs, sha256?, label? }`。
  *
- * 非法一律抛错：不是 `ppp://add?` 前缀 / 0 条或超过 5 条 src /
+ * 非法一律抛错：不是 `ppp://a?` 前缀 / 已废止的旧前缀（见下）/ 0 条或超过 5 条 src /
  * src 非 https / sha256 非 64 位小写 hex / 空 src / fragment（「#」）。
  * 百分号编码非法同样抛错。`sha256`、`label` 缺省时结果里不带这两个键。
+ *
+ * **旧 `add` 形式已废止**：`ppp://add?…` 一律抛错（禁止接受，不做兼容层）。
  */
-export function parseAddUri(input: string): AddUriParts {
-  if (typeof input !== "string") throwInvalid("需要 ppp://add? 导入深链字符串");
-  if (!input.startsWith(ADD_PREFIX)) {
-    throwInvalid("必须形如 ppp://add?src=<百分号编码>[&sha256=…][&label=…]");
+export function parseBatchUri(input: string): BatchUriParts {
+  if (typeof input !== "string") throwInvalid("需要 ppp://a? 导入深链字符串");
+  if (input.startsWith(DEPRECATED_ADD_PREFIX)) {
+    // `ppp://add?` 已废止：不识别、不生成，见到即抛错（Kevin 2026-12-05 裁定，不做兼容层）
+    throwInvalid("ppp://add? 已废止，必须改用 ppp://a?src=…");
   }
-  const query = input.slice(ADD_PREFIX.length);
-  if (!query) throwInvalid("add 形式缺少查询参数（至少一个 src）");
+  if (!input.startsWith(BATCH_PREFIX)) {
+    throwInvalid("必须形如 ppp://a?src=<百分号编码>[&sha256=…][&label=…]");
+  }
+  const query = input.slice(BATCH_PREFIX.length);
+  if (!query) throwInvalid("a 形式缺少查询参数（至少一个 src）");
   if (query.includes("#")) throwInvalid("禁止 fragment（「#」必须编码为 %23）");
 
   const params = new URLSearchParams(query);
   const srcs = params.getAll("src");
-  if (srcs.length < 1 || srcs.length > ADD_MAX_SRCS) {
-    throwInvalid(`add 形式 src 必须是 1-${ADD_MAX_SRCS} 条`);
+  if (srcs.length < 1 || srcs.length > BATCH_MAX_SRCS) {
+    throwInvalid(`a 形式 src 必须是 1-${BATCH_MAX_SRCS} 条`);
   }
   for (const src of srcs) {
-    if (!/^https:\/\//i.test(src)) throwInvalid("add 形式 src 只接受 https:// 绝对地址");
+    if (!/^https:\/\//i.test(src)) throwInvalid("a 形式 src 只接受 https:// 绝对地址");
   }
 
-  const result: AddUriParts = { srcs };
+  const result: BatchUriParts = { srcs };
   const sha256 = params.get("sha256");
   if (sha256 !== null) {
-    if (!ADD_SHA256_RE.test(sha256)) throwInvalid("sha256 必须是 64 位小写 hex");
+    if (!BATCH_SHA256_RE.test(sha256)) throwInvalid("sha256 必须是 64 位小写 hex");
     result.sha256 = sha256;
   }
   const label = params.get("label");
   if (label !== null) result.label = label;
   return result;
 }
+
+/** @deprecated 已废止的旧名，等价于 `buildBatchUri`（输出 `ppp://a?…`，不再生成旧前缀）。 */
+export const buildAddUri = buildBatchUri;
+
+/** @deprecated 已废止的旧名，等价于 `parseBatchUri`（旧前缀一律抛错）。 */
+export const parseAddUri = parseBatchUri;

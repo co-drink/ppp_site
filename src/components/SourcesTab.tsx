@@ -53,7 +53,7 @@ export default async function SourcesTab() {
     <div>
       <div className="card-list" data-testid="sources-list">
         {rows.map((s) => {
-          // 服务端渲染时就生成导入深链：有 sha256 → 带哈希的 ppp://add?src=…&sha256=…，
+          // 服务端渲染时就生成导入深链：有 sha256 → 带哈希的 ppp://a?src=…&sha256=…，
           // 无 sha256 → 退回 ppp://i/<host>/<path>（与 /api/sources 的 importUri 同口径）。
           const importUri = buildSourceImportUri(s.url, s.sha256);
           return (

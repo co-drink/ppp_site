@@ -43,7 +43,7 @@ export default async function SourceDetail({
   );
   if (!s) notFound();
 
-  // 服务端渲染时就生成导入深链：有 sha256 → 带哈希的 ppp://add?src=…&sha256=…，
+  // 服务端渲染时就生成导入深链：有 sha256 → 带哈希的 ppp://a?src=…&sha256=…，
   // 无 sha256 → 退回 ppp://i/<host>/<path>（与 /api/sources 的 importUri 同口径）。
   const importUri = buildSourceImportUri(s.url, s.sha256);
 
@@ -81,7 +81,7 @@ export default async function SourceDetail({
       </div>
 
       <p className="page-sub" style={{ marginTop: 16 }}>
-        有内容哈希时深链是 <code>ppp://add?src=…&amp;sha256=…</code>（携带 sha256，安装前逐字节校验内容未被篡改）；
+        有内容哈希时深链是 <code>ppp://a?src=…&amp;sha256=…</code>（携带 sha256，安装前逐字节校验内容未被篡改）；
         没有哈希时退回 <code>ppp://i/cdn.jsdelivr.net/gh/…</code>——与上面的 https 订阅地址是同一个源，只是去掉
         scheme、加上 <code>i/</code> 保留前缀。交给播放器 APP 后先展示源信息与风险等级，经你确认才导入，不会直接当播放地址用。
       </p>
