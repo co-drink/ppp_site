@@ -1,6 +1,6 @@
-// ppp:// v1.0 字母表自检（Kevin 2026-12 定稿）：
+// ppp:// v1.0.4 自检：评级字段合并为 `rate`（值 = 字母 a–x）+ 同 URL 查重 409。
 //
-//   | 评级           | 条目字母 | 导入字母 |
+//   | 评级 (类)      | 条目字母 | 导入字母 |
 //   | 未分级 (null)  | a → b    | c → d    |
 //   | G              | e → f    | g → h    |
 //   | PG             | i → j    | k → l    |
@@ -8,12 +8,15 @@
 //   | R              | q → r    | s → t    |
 //   | NC-17          | u → v    | w → x    |
 //
-// 断言四件事：
+// 断言五件事：
 //  1. 新字母表 round-trip：build → parse → build 逐字节相等（导入 query / path、条目）；
+//     parse 出来的评级字段**只有 `rate`**（值就是字母），类名由它推导；
 //  2. 子字母确定性：`sha256(identity) % 2`，同输入两次同结果，且 0/1 两档都真实出现；
 //  3. 旧形态一律抛错：`ppp://a?src=`（a 现在是条目字母）、`ppp://i/…`、裸 `ppp://<peer>/<item>`、
 //     `ppp://add?…`、`y` / `z` 未分配字母；
-//  4. 两处实现一致：`src/lib/ppp-uri.ts#buildImportUri` ≡ `src/lib/source-hash.ts#buildSourceImportUri`。
+//  4. 两处实现一致：`src/lib/ppp-uri.ts#rateFor` ≡ `src/lib/source-hash.ts#rateForSource`
+//     （之前只改一处导致线上仍发旧形态）；
+//  5. 同 URL 不同分级提交**一律 409**（文案带出库内既有分级），且不产生第二条源记录。
 //
 // 直接复用站点实现（Node ≥ 22 原生剥离 TS 类型）。
 //
@@ -25,18 +28,23 @@ import { createHash } from "node:crypto";
 import {
   ALL_LETTERS,
   RATING_LABELS,
-  asRatingClass,
   buildEntryUri,
   buildImportUri,
-  importLetterFor,
+  duplicateSourceResponse,
   isImportUri,
+  isRateLetter,
   letterInfo,
+  matureFromRate,
   parseEntryUri,
   parseImportUri,
+  parseRatingInput,
+  rateClass,
+  rateFor,
+  rateLabel,
   ratingBadge,
   sha256Hex,
 } from "../src/lib/ppp-uri.ts";
-import { buildSourceImportUri } from "../src/lib/source-hash.ts";
+import { buildSourceImportUri, rateForSource } from "../src/lib/source-hash.ts";
 
 /* ───────────────────────── 计数（最终贴总断言数） ───────────────────────── */
 
@@ -66,6 +74,7 @@ const TABLE = {
 };
 
 const TIERS = Object.keys(TABLE);
+/** 提交侧五选一的类；未分级用 null。 */
 const ratingArg = (tier) => (tier === "unrated" ? null : tier);
 
 const REAL = {
@@ -75,6 +84,10 @@ const REAL = {
 };
 
 const SHA = "39b127f2f334a2223afccf9265ff72cb80657e74273b5a953e9e58ef39074e67";
+
+/** `sha256(identity) % 2` → 宽 / 严（与实现同口径：摘要末位十六进制奇偶）。 */
+const strictOf = (identity) => parseInt(createHash("sha256").update(identity, "utf8").digest("hex").slice(-1), 16) % 2;
+const pickOf = (pair, identity) => pair[strictOf(identity)];
 
 /* ───────────────────────── 1. 纯 JS sha256 与 node:crypto 一致 ───────────────────────── */
 
@@ -108,58 +121,63 @@ test("字母表：a–x 共 24 个全部有归属，条目 / 导入互不重叠�
       const info = letterInfo(letter);
       eq(info?.kind, "import", `${letter} 必须是导入字母`);
       eq(info?.tier, tier, `${letter} 必须属于 ${tier}`);
+      eq(rateClass(letter), tier, `${letter} 的 rate 类必须是 ${tier}`);
+      ok(isRateLetter(letter), `${letter} 必须是合法 rate 字母`);
     }
   }
   eq(letterInfo("y"), null, "y 未分配");
   eq(letterInfo("z"), null, "z 未分配");
   eq(letterInfo("yy"), null, "多字母不是字母");
+  eq(rateClass("y"), null, "y 不是 rate");
+  eq(rateClass("A"), null, "大写不是 rate");
 });
 
 /* ───────────────────────── 3. 导入 round-trip ───────────────────────── */
 
-test("导入 round-trip：6 评级 × 3 真实源，字母落表、parse 还原 URL、重建逐字节相等", () => {
+test("导入 round-trip：6 评级 × 3 真实源，rate 落表、parse 还原 URL、重建逐字节相等", () => {
   for (const [name, url] of Object.entries(REAL)) {
     for (const tier of TIERS) {
       const rating = ratingArg(tier);
-      const uri = buildImportUri(url, { ratingClass: rating, sha256: SHA });
+      const uri = buildImportUri(url, { rate: rating, sha256: SHA });
       const m = /^ppp:\/\/([a-z])\?src=(.*)&sha256=([0-9a-f]{64})$/.exec(uri);
       ok(m !== null, `${name}/${tier}: 形态必须是 ppp://<letter>?src=…&sha256=…，实际 ${uri}`);
       const [, letter, encoded, hash] = m;
-      ok(TABLE[tier].import.includes(letter), `${name}/${tier}: ${letter} 必须属于 ${TABLE[tier].import}`);
+      eq(letter, pickOf(TABLE[tier].import, url), `${name}/${tier}: 字母必须由 sha256(url) % 2 定`);
       eq(decodeURIComponent(encoded), url, `${name}/${tier}: src 必须还原成原 URL`);
       eq(hash, SHA, `${name}/${tier}: sha256 必须原样保留`);
 
       const back = parseImportUri(uri);
       eq(back.url, url, `${name}/${tier}: parseImportUri 还原 URL`);
-      eq(back.letter, letter, `${name}/${tier}: parseImportUri 字母`);
-      eq(back.ratingClass, rating, `${name}/${tier}: parseImportUri 评级`);
-      eq(back.ratingLabel, RATING_LABELS[tier], `${name}/${tier}: 中文类名`);
+      eq(back.rate, letter, `${name}/${tier}: parse 的 rate 就是链接字母`);
+      eq(rateClass(back.rate), tier, `${name}/${tier}: rate 推导出正确评级类`);
+      eq(back.ratingLabel, RATING_LABELS[tier], `${name}/${tier}: 中文类名由 rate 推导`);
       eq(back.form, "query", `${name}/${tier}: 形态`);
       eq(back.sha256, SHA, `${name}/${tier}: parse sha256`);
-      eq(buildImportUri(back.url, { ratingClass: back.ratingClass, sha256: back.sha256 }), uri, `${name}/${tier}: build→parse→build`);
+      eq(buildImportUri(back.url, { rate: back.rate, sha256: back.sha256 }), uri, `${name}/${tier}: build→parse→build`);
+      ok(!("ratingClass" in back) && !("ratingLetter" in back) && !("letter" in back), `${name}/${tier}: 解析结果只能有 rate，不得并列旧字段`);
     }
   }
 });
 
 test("导入无 sha256 时省略 &sha256，仍可往返；中文 / 空格走百分号编码", () => {
   const url = "https://cdn.example.com/路径 a/x.json?raw=1";
-  const uri = buildImportUri(url, { ratingClass: "pg13" });
+  const uri = buildImportUri(url, { rate: "pg13" });
   ok(!uri.includes("sha256"), uri);
   ok(!/[\u4e00-\u9fa5 ]/.test(uri), `不能出现原始中文 / 空格：${uri}`);
   eq(parseImportUri(uri).url, url);
-  eq(buildImportUri(parseImportUri(uri).url, { ratingClass: "pg13" }), uri);
+  eq(buildImportUri(parseImportUri(uri).url, { rate: "pg13" }), uri);
 });
 
 test("path 形态：ppp://<导入字母>/<host>/<path> 可解析（含 NC-17 的 x / R 的 s）", () => {
   const c = parseImportUri("ppp://c/cdn.example.com/gh/user/repo@main/manifest.json?raw=1");
   eq(c.url, "https://cdn.example.com/gh/user/repo@main/manifest.json?raw=1");
-  eq(c.letter, "c");
-  eq(c.ratingClass, null);
+  eq(c.rate, "c");
+  eq(rateClass(c.rate), "unrated");
   eq(c.form, "path");
 
   const w = parseImportUri("ppp://w/cdn.example.com/a.json");
-  eq(w.ratingClass, "nc17", "w 属于 NC-17");
-  eq(w.letter, "w");
+  eq(w.rate, "w", "w 属于 NC-17");
+  eq(rateClass(w.rate), "nc17");
   ok(isImportUri("ppp://x/cdn.example.com/a.json"), "x 是合法导入字母（NC-17 严）");
 });
 
@@ -169,12 +187,12 @@ test("子字母确定性：同 identity 两次同字母，且宽 / 严两档都�
   const urls = Array.from({ length: 64 }, (_, i) => `https://cdn.example.com/src-${i}.json`);
   const seen = new Set();
   for (const url of urls) {
-    const a = importLetterFor(url, "r");
-    const b = importLetterFor(url, "r");
+    const a = rateFor(url, "r");
+    const b = rateFor(url, "r");
     eq(a, b, `同 URL 两次必须同字母：${url}`);
-    eq(a, (parseInt(sha256Hex(url).slice(-1), 16) % 2 === 0 ? "s" : "t"), `% 2 取模必须与实现一致：${url}`);
+    eq(a, pickOf(TABLE.r.import, url), `% 2 取模必须与实现一致：${url}`);
     seen.add(a);
-    eq(parseImportUri(buildImportUri(url, { ratingClass: "r" })).letter, a, "链接里的字母必须与 importLetterFor 一致");
+    eq(parseImportUri(buildImportUri(url, { rate: "r" })).rate, a, "链接里的字母必须与 rateFor 一致");
   }
   eq([...seen].sort().join(""), "st", "64 个不同 URL 必须同时出现宽 s 与严 t");
 });
@@ -183,13 +201,13 @@ test("条目子字母确定性：sha256(peerId/itemId) % 2，同条目两次同�
   const entries = Array.from({ length: 40 }, (_, i) => [`peer${i % 5}`, `item/${i}`]);
   const seen = new Set();
   for (const [peer, item] of entries) {
-    const a = buildEntryUri(peer, item, { ratingClass: "pg" });
-    const b = buildEntryUri(peer, item, { ratingClass: "pg" });
+    const a = buildEntryUri(peer, item, { rate: "pg" });
+    const b = buildEntryUri(peer, item, { rate: "pg" });
     eq(a, b, `同条目两次必须同字母：${peer}/${item}`);
-    const letter = parseEntryUri(a).letter;
-    const expected = parseInt(sha256Hex(`${peer}/${item}`).slice(-1), 16) % 2 === 0 ? "i" : "j";
-    eq(letter, expected, `PG 条目字母必须由 sha256(peer/item) % 2 决定`);
-    seen.add(letter);
+    const rate = parseEntryUri(a).rate;
+    const expected = pickOf(TABLE.pg.entry, `${peer}/${item}`);
+    eq(rate, expected, `PG 条目字母必须由 sha256(peer/item) % 2 决定`);
+    seen.add(rate);
   }
   eq([...seen].sort().join(""), "ij", "40 个条目必须同时出现宽 i 与严 j");
 });
@@ -199,15 +217,15 @@ test("条目子字母确定性：sha256(peerId/itemId) % 2，同条目两次同�
 test("条目 round-trip：ppp://<条目字母>/<peer>/<item>，6 评级逐项还原", () => {
   for (const tier of TIERS) {
     const rating = ratingArg(tier);
-    const uri = buildEntryUri("peer-alice", "item/42", { ratingClass: rating });
+    const uri = buildEntryUri("peer-alice", "item/42", { rate: rating });
     const m = /^ppp:\/\/([a-z])\/peer-alice\/item\/42$/.exec(uri);
     ok(m !== null, `${tier}: 条目形态，实际 ${uri}`);
     ok(TABLE[tier].entry.includes(m[1]), `${tier}: ${m[1]} 必须属于条目字母 ${TABLE[tier].entry}`);
     const back = parseEntryUri(uri);
-    eq(back.letter, m[1]);
+    eq(back.rate, m[1]);
     eq(back.peerId, "peer-alice");
     eq(back.itemId, "item/42");
-    eq(back.ratingClass, rating, `${tier}: 条目评级`);
+    eq(rateClass(back.rate), tier, `${tier}: 条目 rate 推导评级类`);
     eq(back.ratingLabel, RATING_LABELS[tier], `${tier}: 中文类名`);
   }
 });
@@ -256,7 +274,7 @@ test("未分配字母 y / z 与大写字母一律抛错（导入与条目两个�
 
 /* ───────────────────────── 7. 输入校验 ───────────────────────── */
 
-test("导入输入校验：非 https / fragment / 内网主机 / 未知参数 / 坏 sha256", () => {
+test("导入输入校验：非 https / fragment / 内网主机 / 未知参数 / 坏 sha256 / 未知 rate", () => {
   for (const url of [
     "http://cdn.example.com/a.json",
     "/a.json",
@@ -269,7 +287,7 @@ test("导入输入校验：非 https / fragment / 内网主机 / 未知参数 / 
     "https://[::1]/a.json",
     "https://myhost/a.json",
   ]) {
-    throws(() => buildImportUri(url, { ratingClass: "g" }), /非法/, url);
+    throws(() => buildImportUri(url, { rate: "g" }), /非法/, url);
   }
 
   const good = encodeURIComponent("https://cdn.example.com/a.json");
@@ -287,36 +305,65 @@ test("导入输入校验：非 https / fragment / 内网主机 / 未知参数 / 
     throws(() => parseImportUri(uri), /非法/, uri);
   }
 
-  throws(() => buildImportUri("https://cdn.example.com/a.json", { ratingClass: "xxx" }), /非法/, "未知评级");
-  eq(parseImportUri(buildImportUri("https://cdn.example.com/a.json", { ratingClass: "PG-13" })).ratingClass, "pg13", "PG-13 归一为 pg13");
-  eq(asRatingClass("NC-17"), null, "asRatingClass 只认规范值");
+  throws(() => buildImportUri("https://cdn.example.com/a.json", { rate: "xxx" }), /非法/, "未知评级");
+  throws(() => buildImportUri("https://cdn.example.com/a.json", { rate: "y" }), /非法/, "y 不是合法 rate");
+  ok(rateFor("https://cdn.example.com/a.json", "PG-13") === "o" || rateFor("https://cdn.example.com/a.json", "PG-13") === "p", "PG-13 归一为 pg13 的字母");
+  eq(parseRatingInput("PG-13"), "pg13", "PG-13 归一为 pg13");
+  eq(parseRatingInput("nc17"), "nc17");
+  eq(parseRatingInput("x"), "nc17", "rate 字母 x 属于 NC-17");
+  eq(parseRatingInput(null), "unrated");
+  eq(parseRatingInput("xxx"), null, "非法评级返回 null");
+  eq(parseRatingInput("y"), null, "未分配字母返回 null");
 });
 
-/* ───────────────────────── 8. 展示文案 ───────────────────────── */
+/* ───────────────────────── 8. 展示 / 派生口径 ───────────────────────── */
 
-test("评级徽标文案：字母 · 类名；未分级只写「未分级」", () => {
-  eq(ratingBadge("r", "r"), "r · R 限制级");
-  eq(ratingBadge("x", "nc17"), "x · NC-17 仅限成人");
-  eq(ratingBadge("c", null), "未分级");
-  eq(ratingBadge("e", "g"), "e · G 大众级");
-  eq(ratingBadge("o", "pg13"), "o · PG-13 家长指导");
+test("评级徽标与派生：rate 查表出文案，mature 由 rate 派生", () => {
+  eq(ratingBadge("r"), "r · R 限制级");
+  eq(ratingBadge("x"), "x · NC-17 仅限成人");
+  eq(ratingBadge("w"), "w · NC-17 仅限成人");
+  eq(ratingBadge("c"), "c · 未分级");
+  eq(ratingBadge("e"), "e · G 大众级");
+  eq(ratingBadge("o"), "o · PG-13 家长指导");
+  eq(rateLabel("k"), "PG 辅导级");
+  eq(rateLabel(null), "未分级");
+  for (const letter of ["u", "v", "w", "x"]) eq(matureFromRate(letter), true, `${letter} 必须派生 mature=true`);
+  for (const letter of ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t"]) {
+    eq(matureFromRate(letter), false, `${letter} 必须派生 mature=false`);
+  }
+  eq(matureFromRate(null), false);
+});
+
+test("全部 24 个 rate 字母：类名 / mature / 子字母自洽（无第二个真相源）", () => {
+  for (const [tier, pair] of Object.entries(TABLE)) {
+    for (const letter of [...pair.entry, ...pair.import]) {
+      eq(rateClass(letter), tier, `${letter} 的类必须是 ${tier}`);
+      eq(rateLabel(letter), RATING_LABELS[tier], `${letter} 的类名必须由 rate 推导`);
+      eq(ratingBadge(letter), `${letter} · ${RATING_LABELS[tier]}`, `${letter} 徽标文案`);
+      eq(matureFromRate(letter), tier === "nc17", `${letter} 的 mature 必须只由 rate 派生`);
+    }
+  }
 });
 
 /* ───────────────────────── 9. 两处实现一致 ───────────────────────── */
 
-test("buildImportUri ≡ buildSourceImportUri（6 评级 × 3 源 × 有/无 sha256）", () => {
+test("rateFor ≡ rateForSource（6 评级 × 3 源），buildImportUri ≡ buildSourceImportUri", () => {
   for (const [name, url] of Object.entries(REAL)) {
     for (const tier of TIERS) {
       const rating = ratingArg(tier);
-      eq(buildImportUri(url, { ratingClass: rating }), buildSourceImportUri(url, null, rating), `${name}/${tier}/无哈希`);
-      eq(buildImportUri(url, { ratingClass: rating, sha256: SHA }), buildSourceImportUri(url, SHA, rating), `${name}/${tier}/带哈希`);
-      // importUri 与 ratingLetter 必须同源同位
-      eq(buildImportUri(url, { ratingClass: rating }).slice(6, 7), importLetterFor(url, rating), `${name}/${tier}/ratingLetter`);
+      eq(rateFor(url, rating), rateForSource(url, rating), `${name}/${tier}/rate 口径`);
+      eq(buildImportUri(url, { rate: rating }), buildSourceImportUri(url, null, rating), `${name}/${tier}/无哈希`);
+      eq(buildImportUri(url, { rate: rating, sha256: SHA }), buildSourceImportUri(url, SHA, rating), `${name}/${tier}/带哈希`);
+      // importUri 首段字母必须就是 rate 本身
+      eq(buildImportUri(url, { rate: rating }).slice(6, 7), rateFor(url, rating), `${name}/${tier}/rate 与链接同位`);
+      // 用库里存的 rate 字母反推：类不变、字母不变（回填幂等的前提）
+      eq(rateForSource(url, rateForSource(url, rating)), rateForSource(url, rating), `${name}/${tier}/rate 回填幂等`);
     }
   }
   // 非法评级两处都抛
-  throws(() => buildImportUri("https://cdn.example.com/a.json", { ratingClass: "x-rated" }), /非法/);
+  throws(() => buildImportUri("https://cdn.example.com/a.json", { rate: "x-rated" }), /非法/);
   throws(() => buildSourceImportUri("https://cdn.example.com/a.json", null, "x-rated"), /非法/);
+  throws(() => rateForSource("https://cdn.example.com/a.json", "y"), /非法/);
 });
 
 /* ───────────────────────── 10. 真实源落字母 ───────────────────────── */
@@ -327,12 +374,46 @@ test("三条真实源：未分级 → c/d，黄果短剧（nc17）→ w/x，且�
     const uri = buildSourceImportUri(url, SHA, null);
     ok(uri.startsWith("ppp://c?") || uri.startsWith("ppp://d?"), `未分级源必须是 c/d：${uri}`);
     ok(!uri.includes("ppp://a?"), `不得再生成 ppp://a?：${uri}`);
+    ok(parseImportUri(uri).rate === uri.slice(6, 7), `rate 必须等于 importUri 首段字母：${uri}`);
   }
   const adult = buildSourceImportUri(REAL["黄果短剧（NC-17）"], SHA, "nc17");
   ok(adult.startsWith("ppp://w?") || adult.startsWith("ppp://x?"), `NC-17 源必须是 w/x：${adult}`);
-  eq(parseImportUri(adult).ratingClass, "nc17");
+  eq(rateClass(parseImportUri(adult).rate), "nc17");
+  eq(matureFromRate(parseImportUri(adult).rate), true);
   console.log(`PASS  真实源：${unrated[0]}\n   →  ${buildSourceImportUri(unrated[0], SHA, null)}`);
   console.log(`PASS  真实源：${REAL["黄果短剧（NC-17）"]}\n   →  ${adult}`);
+});
+
+/* ───────────────────────── 11. 同 URL 不同分级 → 409 ───────────────────────── */
+
+test("同 URL 不同分级提交返回 409（文案带出库内既有分级，且不产生第二条）", async () => {
+  // 模拟 POST /api/sources 的查重步骤：按 URL 归一查重（url_norm 唯一），已存在即 409。
+  const store = new Map(); // url_norm → { id, name, rate }
+  const submit = (urlNorm, name, rating) => {
+    const existing = store.get(urlNorm);
+    if (existing) return duplicateSourceResponse(existing); // 与路由同一实现
+    const id = store.size + 1;
+    const rate = rateForSource(urlNorm, rating);
+    store.set(urlNorm, { id, name, rate });
+    return new Response(JSON.stringify({ ok: true, id, rate }), { status: 201 });
+  };
+
+  const url = REAL["黄果短剧（NC-17）"];
+  const first = submit(url, "黄果短剧", "r"); // 首次：R
+  eq(first.status, 201, "首次提交必须 201");
+  eq(store.size, 1, "首次提交落一条");
+
+  // 第二次：**同一个 URL，换一个分级**（G）——必须 409，且不得新增第二条。
+  const second = submit(url, "黄果短剧", "g");
+  eq(second.status, 409, "同 URL 换分级提交必须 409");
+  eq(store.size, 1, "同 URL 不同分级 MUST NOT 产生第二条源记录");
+  const body = await second.json();
+  eq(body.code, "DUPLICATE_SOURCE");
+  ok(typeof body.error === "string" && body.error.includes("已存在，当前分级为"), `文案必须带出既有分级：${body.error}`);
+  ok(body.error.includes(`（字母 ${store.get(url).rate}）`), `文案必须带出既有字母：${body.error}`);
+  eq(body.existing.rate, store.get(url).rate, "响应里的既有 rate 必须与库内一致");
+  eq(body.existing.id, 1, "响应必须指向既有那条（不新建）");
+  ok(!body.error.includes("（字母 g）"), "不得把本次提交的分级当成既有分级");
 });
 
 /* ───────────────────────── 汇总 ───────────────────────── */

@@ -1,7 +1,8 @@
 import { query } from "@/lib/db";
 import { getSession, isAdmin } from "@/lib/session";
 import { checkRateLimit } from "@/lib/ratelimit";
-import { validateSource, jsonError, jsonOk, jsonFail } from "@/lib/validate";
+import { validateSource, jsonError, jsonOk } from "@/lib/validate";
+import { duplicateSourceResponse, matureFromRate, rateLabel } from "@/lib/ppp-uri";
 import { normalizeSourceUrl } from "@/lib/url-norm";
 
 export const dynamic = "force-dynamic";
@@ -25,7 +26,7 @@ export async function GET(req: Request) {
 
   try {
     const rows = await query(
-      "select id, name, protocol, url, content_type, description, risk_level, status, submitted_by_address, created_at, approved_at " +
+      "select id, name, protocol, url, content_type, description, risk_level, status, submitted_by_address, created_at, approved_at, rate " +
         "from sources where status = $1 order by created_at asc",
       [status]
     );
@@ -60,7 +61,7 @@ export async function POST(req: Request) {
   const urlNorm = normalizeSourceUrl(v.value.url);
   try {
     const rows = await query<{ id: number }>(
-      `insert into sources (name, protocol, url, url_norm, content_type, description, risk_level, status, submitted_by_address, approved_at, rating_class)
+      `insert into sources (name, protocol, url, url_norm, content_type, description, risk_level, status, submitted_by_address, approved_at, rate)
        values ($1, $2, $3, $4, $5, $6, $7, 'active', $8, now(), $9) returning id`,
       [
         v.value.name,
@@ -71,26 +72,31 @@ export async function POST(req: Request) {
         v.value.description,
         v.value.risk_level,
         guard.address,
-        v.value.rating_class,
+        v.value.rate,
       ]
     );
-    return jsonOk({ ok: true, id: rows[0].id, status: "active", ratingClass: v.value.rating_class }, 201);
+    return jsonOk(
+      {
+        ok: true,
+        id: rows[0].id,
+        status: "active",
+        rate: v.value.rate,
+        ratingLabel: rateLabel(v.value.rate),
+        mature: matureFromRate(v.value.rate),
+      },
+      201
+    );
   } catch (err) {
-    // 与 POST /api/sources 同口径：同 URL（规范化后）一律 409。
+    // 与 POST /api/sources 同口径：同 URL（规范化后）一律 409，文案带出库内既有分级。
     if ((err as { code?: string } | null)?.code === "23505") {
-      const existing = await query<{ id: number; name: string }>(
-        "select id, name from sources where url_norm = $1 limit 1",
+      const existing = await query<{ id: number; name: string; rate: string | null }>(
+        "select id, name, rate from sources where url_norm = $1 limit 1",
         [urlNorm]
       ).catch(() => []);
       const e = existing[0];
-      return jsonFail(
-        {
-          error: e ? `该源已存在：${e.name}，请勿重复提交` : "该源已存在，请勿重复提交",
-          code: "DUPLICATE_SOURCE",
-          ...(e ? { existing: { id: e.id, name: e.name } } : {}),
-        },
-        409
-      );
+      return e
+        ? duplicateSourceResponse(e)
+        : duplicateSourceResponse({ id: 0, name: "", rate: null });
     }
     return jsonError("写入失败", 500);
   }

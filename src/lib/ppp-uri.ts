@@ -22,6 +22,9 @@
  * 子字母选择**确定性可复现**：`pick = sha256(identity) % 2`，0 → 宽字母、1 → 严字母；
  * identity 对导入用源 URL，对条目用 `peerId/itemId`。
  *
+ * **v1.0.4：评级字段只有一个 —— `rate`（值就是字母 `a`–`x`）**。类由 `rate` 推导，
+ * 不再输出 `ratingClass` / `ratingLetter` 两个字段；`mature` 由 `rate` 派生（u/v/w/x）。
+ *
  * 已废止、遇到一律抛错（不做兼容层）：裸条目、`ppp://a?src=`（a 现在是条目字母）、
  * `ppp://i/…`（i 现在是条目字母）、`ppp://add?…`、`ppp://x/<peer>/<item>`、`y` / `z`。
  *
@@ -129,20 +132,27 @@ function checkPort(port: string): void {
 }
 
 /* ------------------------------------------------------------------ */
-/* 评级 ↔ 字母表（v1.0）                                               */
+/* 评级 ↔ 字母表：`rate` 是唯一评级字段（v1.0.4，Kevin 定稿）           */
 /* ------------------------------------------------------------------ */
 
+/**
+ * 提交侧五选一的评级类（G / PG / PG-13 / R / NC-17）。
+ * **落库的评级只有 `rate`**（字母 a–x）：类由 `rate` 推导，不独立存储、不并列输出。
+ */
 export const RATING_CLASSES = ['g', 'pg', 'pg13', 'r', 'nc17'] as const;
 export type RatingClass = (typeof RATING_CLASSES)[number];
-/** 评级档位：`null` = 未分级。 */
-export type RatingTier = RatingClass | null;
 
+/** 字母档位：`unrated` = 未分级（不是一种评级，而是 `rate` 落在 a–d 的那一档）。 */
 type TierKey = 'unrated' | RatingClass;
+
+/** `rate` 的规范类型：单个小写字母 `a`–`x`（24 个已分配字母之一）。 */
+export type Rate = string;
+
 type LetterPair = readonly [wide: string, strict: string];
 
 /**
  * v1.0 字母表：条目 a–x、导入 c–x，每类「宽 → 严」两个子级。
- * 未分级不是一种评级，而是 `rating_class IS NULL` 的那一档。
+ * 未分级不是一种评级，而是 `rate` 落在 `a`–`d` 的那一档。
  */
 const LETTER_TABLE: Record<TierKey, { entry: LetterPair; import: LetterPair }> = {
   unrated: { entry: ['a', 'b'], import: ['c', 'd'] },
@@ -153,7 +163,7 @@ const LETTER_TABLE: Record<TierKey, { entry: LetterPair; import: LetterPair }> =
   nc17: { entry: ['u', 'v'], import: ['w', 'x'] },
 };
 
-/** 中文类名（展示用）。 */
+/** 中文类名（展示用；由 `rate` 推导，不落库）。 */
 export const RATING_LABELS: Record<TierKey, string> = {
   unrated: '未分级',
   g: 'G 大众级',
@@ -163,7 +173,7 @@ export const RATING_LABELS: Record<TierKey, string> = {
   nc17: 'NC-17 仅限成人',
 };
 
-/** 提交表单的五个必选项（`rating_class` 取值 → 中文名）。 */
+/** 提交表单的五个必选项（评级类 → 中文名）；落库时转成 `rate` 字母。 */
 export const RATING_OPTIONS: ReadonlyArray<{ value: RatingClass; label: string }> = [
   { value: 'g', label: 'G 大众' },
   { value: 'pg', label: 'PG 辅导' },
@@ -192,37 +202,81 @@ export function letterInfo(letter: string): LetterInfo | null {
   return LETTER_INDEX[letter] ?? null;
 }
 
-/** 评级（`RatingClass` / `null` / DB 文本）→ 档位；非法值返回 null。 */
-export function asRatingClass(value: unknown): RatingClass | null {
+/** `rate` 字母 → 评级档位；未分配 / 非单字母 → null。 */
+export function rateClass(rate: unknown): TierKey | null {
+  if (typeof rate !== 'string' || rate.length !== 1) return null;
+  return LETTER_INDEX[rate]?.tier ?? null;
+}
+
+/** 是否 24 个已分配 `rate` 字母之一（a–x）；y / z 与大写一律 false。 */
+export function isRateLetter(value: unknown): value is string {
+  return rateClass(value) !== null;
+}
+
+/**
+ * 评级输入归一：`rate` 字母（a–x）/ 五选一类（`g|pg|pg13|r|nc17`）/ null。
+ * 非法值返回 null（由调用方报 400 / 抛错，**不静默降级**）。
+ */
+export function parseRatingInput(value: unknown): TierKey | null {
+  if (value === undefined || value === null) return 'unrated';
   if (typeof value !== 'string') return null;
-  const key = value.trim().toLowerCase();
+  const raw = value.trim().toLowerCase();
+  if (!raw) return null;
+  if (raw.length === 1) return rateClass(raw);
+  const key = raw.replace(/-/g, '');
+  if (key === 'unrated' || key === 'none') return 'unrated';
   return (RATING_CLASSES as readonly string[]).includes(key) ? (key as RatingClass) : null;
 }
 
-/** 严格归一：接受 `pg13` / `pg-13`（大小写不敏感）与 null；其余抛错。 */
-function normalizeTier(value: unknown): TierKey {
-  if (value === undefined || value === null) return 'unrated';
-  if (typeof value !== 'string') throwInvalid('ratingClass 必须是字符串或 null');
-  const key = value.trim().toLowerCase().replace(/-/g, '');
-  if (!key) throwInvalid('ratingClass 不能是空字符串');
-  if (key === 'unrated' || key === 'none') return 'unrated';
-  const cls = asRatingClass(key);
-  if (!cls) throwInvalid(`未知评级「${value}」（只能是 g / pg / pg13 / r / nc17 或 null）`);
-  return cls;
+/** 严格归一（构建侧）：接受 `rate` 字母 / 五选一类 / null；其余抛错。 */
+function tierOf(value: unknown): TierKey {
+  const tier = parseRatingInput(value ?? null);
+  if (tier === null) {
+    throwInvalid(
+      `未知评级「${String(value)}」（rate 必须是字母 a–x，或五选一类 g / pg / pg13 / r / nc17）`
+    );
+  }
+  return tier;
 }
 
-export function ratingLabelOf(rating: RatingTier | string | null | undefined): string {
-  if (rating === null || rating === undefined) return RATING_LABELS.unrated;
-  const cls = asRatingClass(rating);
-  return RATING_LABELS[cls ?? 'unrated'];
+/** `rate` → 中文类名（字母 → 类；null / 非法按「未分级」）。 */
+export function rateLabel(rate: unknown): string {
+  return RATING_LABELS[rateClass(rate) ?? 'unrated'];
 }
 
-/** 徽标文案：评级源 `字母 · 类名`（如 `r · R 限制级`），未分级只写「未分级」。 */
-export function ratingBadge(letter: string, rating: RatingTier | string | null | undefined): string {
-  const cls = rating === null || rating === undefined ? null : asRatingClass(rating);
-  if (!cls) return RATING_LABELS.unrated;
-  return `${letter} · ${RATING_LABELS[cls]}`;
+/** `mature` 由 `rate` 派生：u / v / w / x → true，其余 → false（唯一真相源是 rate）。 */
+export function matureFromRate(rate: unknown): boolean {
+  return typeof rate === 'string' && (rate === 'u' || rate === 'v' || rate === 'w' || rate === 'x');
 }
+
+/** 徽标文案：`字母 · 类名`（如 `w · NC-17 仅限成人`、`c · 未分级`）。 */
+export function ratingBadge(rate: string): string {
+  const tier = rateClass(rate);
+  if (!tier) return RATING_LABELS.unrated;
+  return `${rate} · ${RATING_LABELS[tier]}`;
+}
+
+/** 同 URL 查重命中的既有记录摘要（`rate` = 库内唯一评级字母）。 */
+export type DuplicateExisting = { id: number; name: string; rate: string | null };
+
+/**
+ * 同 URL 重复提交 → **一律 409**（v1.0.4 §3.3 步骤 5 第 2 条）：
+ * 文案带出**库内既有**分级 ——「已存在，当前分级为 X（字母 y）」；
+ * **不采信本次提交的分级**，也**不因分级不同而新增第二条**。
+ */
+export function duplicateSourceResponse(existing: DuplicateExisting): Response {
+  const letter = typeof existing.rate === 'string' && existing.rate ? existing.rate : null;
+  const grading = letter ? `${rateLabel(letter)}（字母 ${letter}）` : '未分级（历史源无 rate）';
+  return new Response(
+    JSON.stringify({
+      error: `该源已存在，当前分级为 ${grading}，请勿重复提交`,
+      code: 'DUPLICATE_SOURCE',
+      existing: { id: existing.id, name: existing.name, rate: letter },
+    }),
+    { status: 409, headers: { 'content-type': 'application/json' } }
+  );
+}
+
 
 /* ------------------------------------------------------------------ */
 /* SHA-256（纯 JS：客户端组件可用，与 node:crypto 逐字节一致）          */
@@ -343,18 +397,19 @@ function validateSourceUrl(url: string): void {
 export type BuildImportOptions = {
   /** 内容哈希（64 位小写 hex）；给了才追加 `&sha256=`。 */
   sha256?: string | null;
-  /** 评级；null / 缺省 = 未分级（c / d）。 */
-  ratingClass?: string | null;
+  /**
+   * 评级：`rate` 字母（a–x）或五选一类（`g|pg|pg13|r|nc17`）；null / 缺省 = 未分级。
+   * 字母由 `sha256(源 URL) % 2` 在该类的两个子字母里确定性选出（宽 → 严）。
+   */
+  rate?: string | null;
 };
 
 export type ParsedImportUri = {
   /** 还原出的 https 源地址。 */
   url: string;
-  /** 本次链接用的导入字母。 */
-  letter: string;
-  /** 评级（`null` = 未分级）。 */
-  ratingClass: RatingClass | null;
-  /** 中文类名。 */
+  /** 评级字母 —— **清单唯一的评级字段 `rate`**（值就是本次链接用的导入字母）。 */
+  rate: string;
+  /** 中文类名（由 `rate` 推导）。 */
   ratingLabel: string;
   /** 内容哈希（无则 null）。 */
   sha256: string | null;
@@ -362,9 +417,15 @@ export type ParsedImportUri = {
   form: 'query' | 'path';
 };
 
-/** 该源 + 评级 → 本次应使用的导入字母（API `ratingLetter`）。 */
-export function importLetterFor(url: string, ratingClass?: string | null): string {
-  const tier = normalizeTier(ratingClass ?? null);
+/**
+ * 该源 + 评级 → 本次应使用的 `rate` 字母（**唯一口径**）。
+ *
+ * `rate = sha256(源 URL) % 2` 在该评级类的两个导入字母里选（0 → 宽，1 → 严），
+ * 与 core `pickLetter(identity, 'import', classKey)` 同一公式、同一实现（末位十六进制奇偶）。
+ */
+export function rateFor(url: string, rating?: string | null): string {
+  if (typeof url !== 'string' || url === '') throwInvalid('rateFor 需要源 URL');
+  const tier = tierOf(rating ?? null);
   return pickLetter(LETTER_TABLE[tier].import, url);
 }
 
@@ -374,14 +435,14 @@ export function importLetterFor(url: string, ratingClass?: string | null): strin
  * 字母由 `sha256(url) % 2` 在该评级的两个子级里确定。
  */
 export function buildImportUri(httpsUrl: string, opts: BuildImportOptions = {}): string {
-  const { sha256 = null, ratingClass = null } = opts ?? {};
+  const { sha256 = null, rate = null } = opts ?? {};
   validateSourceUrl(httpsUrl);
   if (sha256 !== null && sha256 !== undefined) {
     if (typeof sha256 !== 'string' || !HEX64_RE.test(sha256)) {
       throwInvalid('sha256 必须是 64 位小写 hex');
     }
   }
-  const letter = importLetterFor(httpsUrl, ratingClass);
+  const letter = rateFor(httpsUrl, rate);
   let encoded: string;
   try {
     encoded = encodeURIComponent(httpsUrl);
@@ -425,10 +486,6 @@ function requireEntryLetter(letter: string): TierKey {
     throwInvalid(`字母「${letter}」是导入字母，不能用于条目（条目字母：a b e f i j m n q r u v）`);
   }
   return info.tier;
-}
-
-function tierToRating(tier: TierKey): RatingClass | null {
-  return tier === 'unrated' ? null : tier;
 }
 
 /**
@@ -477,8 +534,7 @@ export function parseImportUri(pppUri: string): ParsedImportUri {
     }
     return {
       url,
-      letter: head,
-      ratingClass: tierToRating(tier),
+      rate: head,
       ratingLabel: RATING_LABELS[tier],
       sha256,
       form: 'query',
@@ -506,8 +562,7 @@ export function parseImportUri(pppUri: string): ParsedImportUri {
 
   return {
     url: `https://${decoded}`,
-    letter,
-    ratingClass: tierToRating(tier),
+    rate: letter,
     ratingLabel: RATING_LABELS[tier],
     sha256: null,
     form: 'path',
@@ -530,10 +585,10 @@ export function isImportUri(value: string): boolean {
 /* ------------------------------------------------------------------ */
 
 export type ParsedEntryUri = {
-  letter: string;
+  /** 评级字母 `rate`（条目字母 a/b/e/f/i/j/m/n/q/r/u/v 之一）。 */
+  rate: string;
   peerId: string;
   itemId: string;
-  ratingClass: RatingClass | null;
   ratingLabel: string;
 };
 
@@ -541,7 +596,7 @@ export type ParsedEntryUri = {
 export function buildEntryUri(
   peerId: string,
   itemId: string,
-  opts: { ratingClass?: string | null } = {}
+  opts: { rate?: string | null } = {}
 ): string {
   if (typeof peerId !== 'string' || !peerId) throwInvalid('peerId 必填');
   if (peerId.includes('/') || RAW_SPACE_RE.test(peerId)) throwInvalid('peerId 不能含「/」或空白');
@@ -549,7 +604,7 @@ export function buildEntryUri(
   if (itemId.includes('?') || itemId.includes('#') || RAW_SPACE_RE.test(itemId) || itemId.startsWith('/')) {
     throwInvalid('itemId 不能含「?」「#」、空白或以「/」开头');
   }
-  const tier = normalizeTier(opts.ratingClass ?? null);
+  const tier = tierOf(opts.rate ?? null);
   const letter = pickLetter(LETTER_TABLE[tier].entry, `${peerId}/${itemId}`);
   return `ppp://${letter}/${peerId}/${itemId}`;
 }
@@ -574,10 +629,9 @@ export function parseEntryUri(pppUri: string): ParsedEntryUri {
   const itemId = tail.slice(next + 1);
   if (!itemId) throwInvalid('item 为空（条目必须是 ppp://<条目字母>/<peer>/<item>）');
   return {
-    letter,
+    rate: letter,
     peerId,
     itemId,
-    ratingClass: tierToRating(tier),
     ratingLabel: RATING_LABELS[tier],
   };
 }

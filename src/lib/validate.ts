@@ -1,5 +1,5 @@
 // 输入校验与限流辅助。所有写入接口共用。
-import { RATING_CLASSES, type RatingClass } from "@/lib/ppp-uri";
+import { parseRatingInput, rateFor } from "@/lib/ppp-uri";
 
 export type SourceInput = {
   name: string;
@@ -9,11 +9,14 @@ export type SourceInput = {
   description: string;
   risk_level?: "safe" | "gray";
   /**
-   * 评级（v1.0 字母表，**必选**五选一）：`g | pg | pg13 | r | nc17`。
-   * `sources.mature` 已 deprecated（保留但不再写入），成人标记由 `rating_class === 'nc17'` 派生。
+   * 评级（v1.0.4：**唯一评级字段 `rate`**，值 = 字母 a–x）。
+   * 提交侧仍是五选一（G / PG / PG-13 / R / NC-17），入库字母由「类 + 源 URL」按
+   * `sha256(源 URL) % 2` 确定性推出（与 `/api/sources.json`、`importUri` 同口径）。
+   * `sources.rating_class` / `sources.mature` 两列均已 deprecated（保留但不再写入）。
    */
-  rating_class: RatingClass;
+  rate: string;
 };
+
 
 const PROTOCOLS = ["l0", "hpp"] as const;
 const CONTENT_TYPES = ["live", "vod", "mixed"] as const;
@@ -35,12 +38,14 @@ export function validateSource(raw: unknown): { errors: string[]; value: SourceI
   const riskRaw = asString(input.risk_level).trim();
   const risk_level = (riskRaw || "safe") as SourceInput["risk_level"];
 
-  // 评级（v1.0）：必选五选一；缺失 / 旧布尔 `mature` / 未知值一律 400（不静默降级为未分级）。
-  const ratingRaw = asString(input.rating_class).trim().toLowerCase();
-  const rating_class = ratingRaw as SourceInput["rating_class"];
-  if (!(RATING_CLASSES as readonly string[]).includes(ratingRaw)) {
-    errors.push("评级必选：rating_class 必须是 g / pg / pg13 / r / nc17 之一");
+  // 评级（v1.0.4）：必选五选一，`rate` 也接受字母；缺失 / 旧布尔 `mature` / 未知值一律 400。
+  // `rating_class` 只作为旧客户端的输入别名（库内不再读写该列）。
+  const rawRating = input.rate ?? input.rating_class;
+  const tier = parseRatingInput(rawRating);
+  if (tier === null) {
+    errors.push("评级必选：rate 必须是评级字母 a–x，或五选一类 g / pg / pg13 / r / nc17");
   }
+  const rate = tier === null ? "" : rateFor(url, tier);
 
   if (!name || name.length > 80) errors.push("名称必填且不超过 80 字");
   if (!(PROTOCOLS as readonly string[]).includes(protocol)) errors.push("协议必须是 l0 或 hpp");
@@ -54,7 +59,7 @@ export function validateSource(raw: unknown): { errors: string[]; value: SourceI
     errors.push("风险等级必须是 safe 或 gray");
   }
 
-  return { errors, value: { name, protocol, url, content_type, description, risk_level, rating_class } };
+  return { errors, value: { name, protocol, url, content_type, description, risk_level, rate } };
 }
 
 export function validatePost(raw: unknown): { errors: string[]; title: string; body: string } {

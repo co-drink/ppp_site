@@ -400,6 +400,7 @@ export async function computeSourceSha256(rawUrl: string): Promise<SourceHashRes
 /**
  * v1.0 字母表（Kevin 定稿，**与 `src/lib/ppp-uri.ts` 逐项一致**）：
  * 每类两个子级（宽 → 严），导入字母与条目字母互不重叠。
+ * **v1.0.4：评级字段只有一个 `rate`（值就是字母 a–x）**，本文件同样只按 `rate` 推导。
  *
  * | 评级                | 条目字母 | 导入字母 |
  * | ------------------- | -------- | -------- |
@@ -423,32 +424,80 @@ const IMPORT_LETTERS = {
   nc17: ["w", "x"],
 } as const satisfies Record<string, readonly [string, string]>;
 
+/** 条目字母（只用于把 `rate` 字母反查回评级类；本站生成的一律是导入字母）。 */
+const ENTRY_LETTERS = {
+  unrated: ["a", "b"],
+  g: ["e", "f"],
+  pg: ["i", "j"],
+  pg13: ["m", "n"],
+  r: ["q", "r"],
+  nc17: ["u", "v"],
+} as const satisfies Record<string, readonly [string, string]>;
+
 type ImportTier = keyof typeof IMPORT_LETTERS;
+
+/** `rate` 字母（24 个已分配 a–x）→ 评级类。 */
+const TIER_BY_LETTER: Record<string, ImportTier> = (() => {
+  const map: Record<string, ImportTier> = {};
+  for (const tier of Object.keys(IMPORT_LETTERS) as ImportTier[]) {
+    for (const letter of IMPORT_LETTERS[tier]) map[letter] = tier;
+    for (const letter of ENTRY_LETTERS[tier]) map[letter] = tier;
+  }
+  return map;
+})();
 
 const HEX64_RE = /^[0-9a-f]{64}$/;
 
-/** 评级（`g|pg|pg13|r|nc17|null`）→ 表内档位；非法值抛错（与站点实现同口径）。 */
-function importTierOf(ratingClass: string | null | undefined): ImportTier {
-  if (ratingClass === null || ratingClass === undefined) return "unrated";
-  const key = String(ratingClass).trim().toLowerCase().replace(/-/g, "");
+/**
+ * 评级输入（`rate` 字母 a–x / 五选一类 `g|pg|pg13|r|nc17` / null）→ 表内档位；
+ * 非法值抛错（与站点实现同口径，**不静默降级**）。
+ */
+function importTierOf(rating: string | null | undefined): ImportTier {
+  if (rating === null || rating === undefined) return "unrated";
+  const raw = String(rating).trim().toLowerCase();
+  if (!raw) {
+    throw new Error(`ppp:// 地址非法：未知评级「${rating}」（rate 不能是空字符串）`);
+  }
+  if (raw.length === 1) {
+    const tier = TIER_BY_LETTER[raw];
+    if (!tier) {
+      throw new Error(`ppp:// 地址非法：未知评级字母「${rating}」（rate 只能是 a–x）`);
+    }
+    return tier;
+  }
+  const key = raw.replace(/-/g, "");
   if (key === "unrated" || key === "none") return "unrated";
   if (key in IMPORT_LETTERS && key !== "unrated") return key as ImportTier;
   throw new Error(
-    `ppp:// 地址非法：未知评级「${ratingClass}」（只能是 g / pg / pg13 / r / nc17 或 null）`
+    `ppp:// 地址非法：未知评级「${rating}」（rate 必须是字母 a–x，或 g / pg / pg13 / r / nc17）`
   );
 }
 
 /**
- * 源 → 导入深链（v1.0 唯一形态）：`ppp://<导入字母>?src=<enc>[&sha256=<hex>]`。
+ * 源 → `rate` 字母（**唯一口径**，与 core `pickLetter(src, 'import', classKey)` 逐字节一致）：
+ * 先按评级类取宽 / 严两个导入字母，再 `sha256(源 URL) % 2` 定子级（0 → 宽，1 → 严）。
  *
- * - 字母 = `sha256(url) % 2` 在该评级的两个子字母里取（0 → 宽，1 → 严），确定性可复现；
+ * 迁移回填 `sources.rate` 与构建 `importUri` 都走这里，保证「rate = importUri 首段字母」。
+ */
+export function rateForSource(url: string, rating: string | null = null): string {
+  const tier = importTierOf(rating);
+  const pair = IMPORT_LETTERS[tier];
+  // sha256(identity) % 2 = 摘要末位十六进制数字的奇偶（与站点实现的取模完全等价）。
+  const digest = createHash("sha256").update(String(url), "utf8").digest("hex");
+  return parseInt(digest.slice(-1), 16) % 2 === 0 ? pair[0] : pair[1];
+}
+
+/**
+ * 源 → 导入深链（v1.0 唯一形态）：`ppp://<rate>?src=<enc>[&sha256=<hex>]`。
+ *
+ * - 字母 = `rateForSource(url, rating)`（`sha256(url) % 2` 在评级类的两个子字母里取）；
  * - `sha256` 为 64 位小写 hex 才追加 `&sha256=`，否则省略（**绝不**生成占位值）；
  * - 只收 https 绝对地址、禁 fragment（与 `buildImportUri` 同口径）。
  */
 export function buildSourceImportUri(
   url: string,
   sha256: string | null,
-  ratingClass: string | null = null
+  rate: string | null = null
 ): string {
   if (typeof url !== "string" || !/^https:\/\//i.test(url)) {
     throw new Error("ppp:// 地址非法：只接受 https:// 绝对地址（拒绝 http / 相对路径）");
@@ -456,12 +505,9 @@ export function buildSourceImportUri(
   if (url.includes("#")) {
     throw new Error("ppp:// 地址非法：禁止 fragment（「#」必须编码为 %23）");
   }
-  const tier = importTierOf(ratingClass);
-  const pair = IMPORT_LETTERS[tier];
-  // sha256(identity) % 2 = 摘要末位十六进制数字的奇偶（与站点实现的取模完全等价）。
-  const digest = createHash("sha256").update(url, "utf8").digest("hex");
-  const letter = parseInt(digest.slice(-1), 16) % 2 === 0 ? pair[0] : pair[1];
+  const letter = rateForSource(url, rate);
   const src = encodeURIComponent(url);
   const hash = typeof sha256 === "string" && HEX64_RE.test(sha256) ? `&sha256=${sha256}` : "";
   return `ppp://${letter}?src=${src}${hash}`;
 }
+

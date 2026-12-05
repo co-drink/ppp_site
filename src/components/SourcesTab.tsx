@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { buildImportUri, asRatingClass, importLetterFor, ratingBadge } from "@/lib/ppp-uri";
+import { buildImportUri, rateClass, ratingBadge } from "@/lib/ppp-uri";
 import { buildSourceImportUri } from "@/lib/source-hash";
 import { query } from "@/lib/db";
 import { getSessionAddress } from "@/lib/session";
@@ -20,9 +20,8 @@ type SourceRow = {
   created_at: string;
   trust_weight: string;
   sha256: string | null;
-  /** @deprecated v1.0 起保留但不再写入；展示一律用 `rating_class`。 */
-  mature: boolean;
-  rating_class: string | null;
+  /** 评级唯一字段（v1.0.4）：字母 a–x；类名 / mature 都由它推导。 */
+  rate: string | null;
 };
 
 const PROTOCOL_LABEL: Record<string, string> = { l0: "PPP L0", hpp: "HPP" };
@@ -34,9 +33,15 @@ export function fmtTrustWeight(v: string | number): string {
   return String(Math.round(n * 1e6) / 1e6);
 }
 
+/** `rate` → 徽标配色类（样式按评级类分组；未分级归入 none）。 */
+function ratingCssClass(rate: string | null): string {
+  const tier = rateClass(rate);
+  return tier && tier !== "unrated" ? tier : "none";
+}
+
 export default async function SourcesTab() {
   const rows = await query<SourceRow>(
-    "select id, name, protocol, url, content_type, description, risk_level, submitted_by_address, created_at, trust_weight, sha256, mature, rating_class " +
+    "select id, name, protocol, url, content_type, description, risk_level, submitted_by_address, created_at, trust_weight, sha256, rate " +
       "from sources where status = 'active' order by trust_weight desc, created_at desc, id asc"
   );
   const address = await getSessionAddress();
@@ -56,11 +61,9 @@ export default async function SourcesTab() {
     <div>
       <div className="card-list" data-testid="sources-list">
         {rows.map((s) => {
-          // v1.0 字母表：导入深链 = ppp://<导入字母>?src=…[&sha256=…]，
-          // 字母由 `sha256(url) % 2` 在该评级的两个子级里确定（与 /api/sources 同口径）。
-          const ratingClass = asRatingClass(s.rating_class);
-          const ratingLetter = importLetterFor(s.url, ratingClass);
-          const importUri = buildSourceImportUri(s.url, s.sha256, ratingClass);
+          // v1.0.4：评级只有一个字段 `rate`（字母）——深链首段字母、类名都从它来。
+          const rate = typeof s.rate === "string" && s.rate ? s.rate : null;
+          const importUri = buildSourceImportUri(s.url, s.sha256, rate);
           return (
             <article className="card" key={s.id} data-source-id={s.id}>
               <div className="card-head">
@@ -70,12 +73,12 @@ export default async function SourcesTab() {
                 <span className="badge badge-proto">{PROTOCOL_LABEL[s.protocol] ?? s.protocol}</span>
                 <span className="badge">{s.content_type}</span>
                 <span
-                  className={`badge badge-rating${ratingClass ? ` badge-rating-${ratingClass}` : " badge-rating-none"}`}
+                  className={`badge badge-rating badge-rating-${ratingCssClass(rate)}`}
                   data-testid="source-rating-badge"
-                  data-rating-class={ratingClass ?? "unrated"}
-                  title={ratingClass ? `评级 ${ratingClass}` : "未分级"}
+                  data-rate={rate ?? "unrated"}
+                  title={rate ? `评级 ${rate}` : "未分级"}
                 >
-                  {ratingBadge(ratingLetter, ratingClass)}
+                  {ratingBadge(rate ?? "")}
                 </span>
                 <span className={`risk risk-${s.risk_level === "safe" ? "safe" : "gray"}`}>
                   {s.risk_level}
@@ -87,7 +90,7 @@ export default async function SourcesTab() {
               <div className="url-row" data-testid="ppp-deeplink-row">
                 <code data-testid="ppp-deeplink">{importUri}</code>
                 <ImportPlayerButton
-                  uri={buildImportUri(s.url, { ratingClass })}
+                  uri={buildImportUri(s.url, { rate })}
                   importUri={importUri}
                   sha256={s.sha256}
                 />

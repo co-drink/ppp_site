@@ -136,15 +136,26 @@ CREATE TABLE IF NOT EXISTS star_deposits (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
--- ── 成人标记（v0.8 §3.10 / §3.8）：mature=true → importUri 用最外层前缀 ppp://x/。
+-- ── 成人标记（v0.8 §3.10 / §3.8）。
 --    幂等加列：连跑两次 npm run migrate 不报错（ADD COLUMN IF NOT EXISTS）。
---    **@deprecated（v1.0 字母表）**：列保留但不再写入；成人 = `rating_class = 'nc17'`，
---    对外 `mature` 一律由 rating_class 派生（见 /api/sources 与 /api/sources.json）。──
+--    **@deprecated（v1.0.4）**：列保留但不再写入；成人 = `rate ∈ {u,v,w,x}` 派生，
+--    真相源是 `sources.rate`（见 /api/sources 与 /api/sources.json）。──
 ALTER TABLE sources ADD COLUMN IF NOT EXISTS mature boolean NOT NULL DEFAULT false;
 
--- ── 内容评级（v1.0 字母表）：rating_class ∈ {g,pg,pg13,r,nc17} 或 NULL（未分级）。──
---    提交必选五选一；NULL 只出现在 v1.0 之前的历史源（mature=false 回填为 NULL）。
---    幂等：ADD COLUMN IF NOT EXISTS + 约束存在性检查，连跑两次不报错。
+-- ── 评级唯一来源（v1.0.4）：`rate` = 评级字母（a–x，值即字母，类由它推导）。
+--    提交侧五选一（G / PG / PG-13 / R / NC-17）→ 落库唯一评级字母；
+--    回填在 scripts/migrate.mjs（rating_class → 宽字母，再按 sha256(源 URL) % 2 选宽/严）。
+--    幂等：ADD COLUMN IF NOT EXISTS + 约束存在性检查，连跑两次不报错。──
+ALTER TABLE sources ADD COLUMN IF NOT EXISTS rate text;
+DO $ppp_rate$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'sources_rate_check') THEN
+    ALTER TABLE sources ADD CONSTRAINT sources_rate_check
+      CHECK (rate IS NULL OR rate ~ '^[a-x]$');
+  END IF;
+END $ppp_rate$;
+
+-- ── 内容评级（v1.0 字母表）：`rating_class ∈ {g,pg,pg13,r,nc17}`。
+--    **@deprecated（v1.0.4）**：列与约束保留但**不再写入**；评级唯一来源是 `sources.rate`。──
 ALTER TABLE sources ADD COLUMN IF NOT EXISTS rating_class text;
 DO $ppp_rating_class$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'sources_rating_class_check') THEN
@@ -152,6 +163,7 @@ DO $ppp_rating_class$ BEGIN
       CHECK (rating_class IS NULL OR rating_class IN ('g','pg','pg13','r','nc17'));
   END IF;
 END $ppp_rating_class$;
+
 
 -- ── 同 URL 去重（v0.8.1）：规范化地址列 url_norm + 唯一索引 uq_sources_url_norm。
 --    规范化函数只有一处：site/src/lib/url-norm.ts（提交与回填共用）。

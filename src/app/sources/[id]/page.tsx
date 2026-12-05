@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { buildImportUri, asRatingClass, importLetterFor, ratingBadge } from "@/lib/ppp-uri";
+import { buildImportUri, matureFromRate, rateClass, rateLabel, ratingBadge } from "@/lib/ppp-uri";
 import { buildSourceImportUri } from "@/lib/source-hash";
 import { queryOne } from "@/lib/db";
 import { fmtTime, shortAddress } from "@/lib/format";
@@ -24,9 +24,8 @@ type SourceRow = {
   created_at: string;
   approved_at: string | null;
   sha256: string | null;
-  /** @deprecated v1.0 起保留但不再写入；展示一律用 `rating_class`。 */
-  mature: boolean;
-  rating_class: string | null;
+  /** 评级唯一字段（v1.0.4）：字母 a–x；类名 / mature 都由它推导。 */
+  rate: string | null;
 };
 
 const PROTOCOL_LABEL: Record<string, string> = { l0: "PPP L0", hpp: "HPP" };
@@ -46,11 +45,12 @@ export default async function SourceDetail({
   );
   if (!s) notFound();
 
-  // v1.0 字母表：导入深链 = ppp://<导入字母>?src=…[&sha256=…]（与 /api/sources 同口径）。
-  const ratingClass = asRatingClass(s.rating_class);
-  const ratingLetter = importLetterFor(s.url, ratingClass);
-  const importUri = buildSourceImportUri(s.url, s.sha256, ratingClass);
-  const isAdult = ratingClass === "nc17";
+  // v1.0.4：评级只有一个字段 `rate`（字母）——导入深链首段字母、类名、成人标记都从它来。
+  const rate = typeof s.rate === "string" && s.rate ? s.rate : null;
+  const tier = rateClass(rate);
+  const cssClass = tier && tier !== "unrated" ? tier : "none";
+  const importUri = buildSourceImportUri(s.url, s.sha256, rate);
+  const isAdult = matureFromRate(rate);
 
   return (
     <div>
@@ -62,11 +62,11 @@ export default async function SourceDetail({
         <span className="badge badge-proto">{PROTOCOL_LABEL[s.protocol] ?? s.protocol}</span>
         <span className="badge">{s.content_type}</span>
         <span
-          className={`badge badge-rating${ratingClass ? ` badge-rating-${ratingClass}` : " badge-rating-none"}`}
+          className={`badge badge-rating badge-rating-${cssClass}`}
           data-testid="source-rating-badge"
-          data-rating-class={ratingClass ?? "unrated"}
+          data-rate={rate ?? "unrated"}
         >
-          {ratingBadge(ratingLetter, ratingClass)}
+          {ratingBadge(rate ?? "")}
         </span>
         <span className={`risk risk-${s.risk_level === "safe" ? "safe" : "gray"}`}>
           {s.risk_level}
@@ -80,7 +80,7 @@ export default async function SourceDetail({
         <div className="url-row" data-testid="ppp-deeplink-row">
           <code data-testid="ppp-deeplink">{importUri}</code>
           <ImportPlayerButton
-            uri={buildImportUri(s.url, { ratingClass })}
+            uri={buildImportUri(s.url, { rate })}
             importUri={importUri}
             sha256={s.sha256}
           />
@@ -93,9 +93,10 @@ export default async function SourceDetail({
       </div>
 
       <p className="page-sub" style={{ marginTop: 16 }}>
-        导入深链的字母同时编码评级与形态：<code>ppp://{ratingLetter}?src=…</code>
+        导入深链的字母同时编码评级与形态：<code>ppp://{rate ?? "c"}?src=…</code>
         {s.sha256 ? "（带 sha256，安装前逐字节校验内容未被篡改）" : ""}。评级为
-        <strong>{ratingBadge(ratingLetter, ratingClass)}</strong>；每类评级有宽 / 严两个子字母，
+        <strong>{ratingBadge(rate ?? "")}</strong>（<code>rate</code> 是唯一评级字段，
+        {rateLabel(rate)}由它推导）；每类评级有宽 / 严两个子字母，
         由源地址的 sha256 取模 2 确定性选出，同一源永远得到同一个字母。旧的无字母裸地址
         `ppp://&lt;peer&gt;/&lt;item&gt;` 已废除。交给播放器 APP 后先展示源信息与评级，经你确认才导入。
         {isAdult && (

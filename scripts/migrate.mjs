@@ -9,6 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { Client } from "pg";
 import { normalizeSourceUrl } from "../src/lib/url-norm.ts";
+import { rateForSource } from "../src/lib/source-hash.ts";
 
 function loadDatabaseUrl() {
   if (process.env.DATABASE_URL) return process.env.DATABASE_URL;
@@ -156,26 +157,43 @@ if (!matureCol.rows.length) throw new Error("sources.mature 缺失");
 console.log("sources.mature 列：存在（deprecated，保留但不再写入）");
 
 // ── 内容评级（v1.0 字母表）：sources.rating_class ∈ {g,pg,pg13,r,nc17} | NULL（未分级）。
-//    顺序固定：加列 → 回填（mature=true → 'nc17'，其余保持 NULL）→ 打印分布；连跑两次不报错。──
+//    **v1.0.4 起 deprecated**：列与约束保留但**不再写入**（评级唯一来源是 `sources.rate`）。
+//    历史回填（mature=true → 'nc17'）保持幂等；输出不含会变的计数，连跑两次一致。──
 await client.query("ALTER TABLE sources ADD COLUMN IF NOT EXISTS rating_class text;");
 const ratingCol = await client.query(
   "select column_name from information_schema.columns " +
     "where table_schema = 'public' and table_name = 'sources' and column_name = 'rating_class'"
 );
 if (!ratingCol.rows.length) throw new Error("sources.rating_class 缺失");
-const backfillRating = await client.query(
+await client.query(
   "update sources set rating_class = 'nc17' where rating_class is null and mature = true"
 );
-const ratingDist = await client.query(
-  "select coalesce(rating_class, '(null 未分级)') as k, count(*)::int as n " +
-    "from sources group by 1 order by 1"
+console.log("sources.rating_class 列：存在（deprecated，保留但不再写入）");
+
+// ── 评级唯一来源（v1.0.4）：sources.rate = 评级字母（a–x，值即字母、类由它推导）。
+//    回填规则：原 `rating_class`（NULL = 未分级）→ 该类的宽字母，再按 `sha256(源 URL) % 2`
+//    选宽 / 严（与 core `pickLetter` 同公式，实现共用 src/lib/source-hash.ts#rateForSource）。
+//    幂等：只回填 `rate IS NULL` 的行；输出只打印列存在性与分布，连跑两次逐字一致。──
+await client.query("ALTER TABLE sources ADD COLUMN IF NOT EXISTS rate text;");
+const rateCol = await client.query(
+  "select column_name from information_schema.columns " +
+    "where table_schema = 'public' and table_name = 'sources' and column_name = 'rate'"
 );
-console.log(
-  "sources.rating_class 列：存在；本次回填 " +
-    backfillRating.rowCount +
-    " 行（mature=true → nc17）；分布 " +
-    ratingDist.rows.map((r) => `${r.k}=${r.n}`).join(", ")
+if (!rateCol.rows.length) throw new Error("sources.rate 缺失");
+const pendingRate = await client.query(
+  "select id, url, rating_class from sources where rate is null order by id"
 );
+for (const row of pendingRate.rows) {
+  const rating = row.rating_class == null ? null : String(row.rating_class);
+  const rate = rateForSource(String(row.url), rating);
+  await client.query("update sources set rate = $1 where id = $2 and rate is null", [rate, row.id]);
+}
+const rateDist = await client.query(
+  "select coalesce(rate, '(null)') as k, count(*)::int as n from sources group by 1 order by 1"
+);
+console.log("sources.rate 列：存在（v1.0.4 评级唯一字段，值 = 字母 a–x）");
+console.log("sources.rate 分布：" + rateDist.rows.map((r) => `${r.k}=${r.n}`).join(", "));
+
 
 // ── 同 URL 去重（v0.8.1）：sources.url_norm + 唯一索引 uq_sources_url_norm。──
 // 顺序固定：加列 → 用 url-norm.ts 的同一函数回填 → 查重 → 建唯一索引；连跑两次不报错。

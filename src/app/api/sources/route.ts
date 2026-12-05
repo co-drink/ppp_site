@@ -1,9 +1,9 @@
 import { query, queryOne } from "@/lib/db";
 import { requireSession } from "@/lib/session";
 import { checkRateLimit, checkSubmitLimit } from "@/lib/ratelimit";
-import { validateSource, jsonError, jsonOk, jsonFail } from "@/lib/validate";
+import { validateSource, jsonError, jsonOk } from "@/lib/validate";
 import { buildSourceImportUri, computeSourceSha256 } from "@/lib/source-hash";
-import { asRatingClass, importLetterFor, ratingLabelOf } from "@/lib/ppp-uri";
+import { duplicateSourceResponse, matureFromRate, rateLabel } from "@/lib/ppp-uri";
 import { normalizeSourceUrl } from "@/lib/url-norm";
 
 export const dynamic = "force-dynamic";
@@ -21,59 +21,40 @@ type SourceRow = {
   approved_at: Date | null;
   trust_weight: string;
   sha256: string | null;
-  /** @deprecated v1.0 起保留但不再写入；对外 `mature` 由 `rating_class === 'nc17'` 派生。 */
-  mature: boolean;
-  rating_class: string | null;
+  /** 评级唯一字段（v1.0.4）：字母 a–x；类名 / mature 都由它推导。 */
+  rate: string | null;
 };
 
-type ExistingSource = { id: number; name: string };
+type ExistingSource = { id: number; name: string; rate: string | null };
 
 const HEX64_RE = /^[0-9a-f]{64}$/;
-
-/** 同 URL 重复提交的统一 409 响应（含 `code` 与已有条目摘要）。 */
-function duplicateSource(existing: ExistingSource): Response {
-  return jsonFail(
-    {
-      error: `该源已存在：${existing.name}，请勿重复提交`,
-      code: "DUPLICATE_SOURCE",
-      existing: { id: existing.id, name: existing.name },
-    },
-    409
-  );
-}
 
 /** 唯一索引冲突（并发提交同一 URL）→ 重新查已有条目，仍按 409 映射。 */
 async function duplicateFromDb(urlNorm: string): Promise<Response> {
   const existing = await queryOne<ExistingSource>(
-    "select id, name from sources where url_norm = $1 limit 1",
+    "select id, name, rate from sources where url_norm = $1 limit 1",
     [urlNorm]
   ).catch(() => null);
-  if (existing) return duplicateSource(existing);
-  return jsonFail(
-    { error: "该源已存在，请勿重复提交", code: "DUPLICATE_SOURCE" },
-    409
-  );
+  if (existing) return duplicateSourceResponse(existing);
+  return duplicateSourceResponse({ id: 0, name: "", rate: null });
 }
 
 /**
- * 行 → 对外条目：老字段一个不少，v1.0 新增 `ratingClass` / `ratingLetter` / `ratingLabel`；
- * `mature` 改为派生（`rating_class === 'nc17'`），`importUri` 用评级导入字母。
+ * 行 → 对外条目：评级只有一个字段 `rate`（字母 a–x）；
+ * `ratingLabel` / `mature` 都是 `rate` 的派生视图，`importUri` 的字母 = `rate`。
  */
 function toSourceEntry(r: SourceRow): Record<string, unknown> {
-  const { trust_weight, sha256, mature: _legacyMature, rating_class, ...rest } = r;
+  const { trust_weight, sha256, rate: rawRate, ...rest } = r;
   const hash = typeof sha256 === "string" && HEX64_RE.test(sha256) ? sha256 : null;
-  const ratingClass = asRatingClass(rating_class);
-  const ratingLetter = importLetterFor(r.url, ratingClass);
+  const rate = typeof rawRate === "string" && rawRate ? rawRate : null;
   return {
     ...rest,
     trustWeight: Number(trust_weight ?? 0),
-    // mature 列 deprecated（保留但不写）：对外布尔一律由评级派生。
-    mature: ratingClass === "nc17",
-    ratingClass,
-    ratingLetter,
-    ratingLabel: ratingLabelOf(ratingClass),
+    mature: matureFromRate(rate), // 派生：唯一真相源是 rate
+    rate,
+    ratingLabel: rateLabel(rate),
     sha256: hash,
-    importUri: buildSourceImportUri(r.url, hash, ratingClass),
+    importUri: buildSourceImportUri(r.url, hash, rate),
     hashComputed: hash !== null,
   };
 }
@@ -82,7 +63,7 @@ function toSourceEntry(r: SourceRow): Record<string, unknown> {
 export async function GET() {
   try {
     const rows = await query<SourceRow>(
-      "select id, name, protocol, url, content_type, description, risk_level, submitted_by_address, created_at, approved_at, trust_weight, sha256, mature, rating_class " +
+      "select id, name, protocol, url, content_type, description, risk_level, submitted_by_address, created_at, approved_at, trust_weight, sha256, rate " +
         "from sources where status = 'active' order by trust_weight desc, created_at desc, id asc"
     );
     return jsonOk({ sources: rows.map(toSourceEntry) });
@@ -95,6 +76,9 @@ export async function GET() {
  * POST /api/sources — 钱包登录用户提交新源。
  * **新源直接上线**（status=active + approved_at=now()），不再进 pending 审核。
  * 限流按地址：24 小时最多 3 次提交，10 分钟最多 10 次写操作。
+ *
+ * 评级：请求体 `rate` 接受评级字母（a–x）或五选一类（`rating_class` 仅作旧客户端别名）；
+ * 入库只写 `sources.rate`（字母由「类 + 源 URL」确定性推出），`rating_class` 不再写入。
  *
  * 入库前新增一步 `computeSourceSha256(url)`：https-only + SSRF 防护 + 手动重定向
  * （最多 2 跳、每跳重校验）+ 1 MiB 流式上限 + 8s 超时。
@@ -118,15 +102,16 @@ export async function POST(req: Request) {
   const v = validateSource(body);
   if (v.errors.length) return jsonError(v.errors.join("；"), 400);
 
-  // 同 URL 去重（v0.8.1）：规范化后查 `url_norm`，**任何 status 都算重**（含 pending / rejected），
-  // 命中直接 409 —— 放在限流与哈希抓取之前，重复提交不消耗配额、也不发外网请求。
+  // 同 URL 去重（v1.0.4 §3.3 步骤 5 第 2 条）：按 `url_norm`（addressIdentity 口径）查重，
+  // **任何 status 都算重**；已存在即 409，文案带出库内既有分级（不因分级不同而新增第二条）。
+  // 放在限流与哈希抓取之前：重复提交不消耗配额、也不发外网请求。
   const urlNorm = normalizeSourceUrl(v.value.url);
   try {
     const existing = await queryOne<ExistingSource>(
-      "select id, name from sources where url_norm = $1 limit 1",
+      "select id, name, rate from sources where url_norm = $1 limit 1",
       [urlNorm]
     );
-    if (existing) return duplicateSource(existing);
+    if (existing) return duplicateSourceResponse(existing);
   } catch {
     return jsonError("数据库不可用", 500);
   }
@@ -150,7 +135,7 @@ export async function POST(req: Request) {
 
   try {
     const rows = await query<{ id: number }>(
-      `insert into sources (name, protocol, url, url_norm, content_type, description, risk_level, status, submitted_by_address, approved_at, sha256, rating_class)
+      `insert into sources (name, protocol, url, url_norm, content_type, description, risk_level, status, submitted_by_address, approved_at, sha256, rate)
        values ($1, $2, $3, $4, $5, $6, $7, 'active', $8, now(), $9, $10) returning id`,
       [
         v.value.name,
@@ -162,21 +147,19 @@ export async function POST(req: Request) {
         v.value.risk_level,
         address,
         hash.sha256,
-        v.value.rating_class,
+        v.value.rate,
       ]
     );
-    const ratingLetter = importLetterFor(v.value.url, v.value.rating_class);
     return jsonOk(
       {
         ok: true,
         id: rows[0].id,
         status: "active",
-        // mature 列 deprecated（保留但不写）：输出按评级派生。
-        mature: v.value.rating_class === "nc17",
-        ratingClass: v.value.rating_class,
-        ratingLetter,
-        ratingLabel: ratingLabelOf(v.value.rating_class),
-        importUri: buildSourceImportUri(v.value.url, hash.sha256, v.value.rating_class),
+        // 评级只有一个字段：rate（字母）。ratingLabel / mature 都是它的派生视图。
+        rate: v.value.rate,
+        ratingLabel: rateLabel(v.value.rate),
+        mature: matureFromRate(v.value.rate),
+        importUri: buildSourceImportUri(v.value.url, hash.sha256, v.value.rate),
         message: "已提交并直接上线",
         hashComputed: hash.sha256 !== null,
         hashReason: hash.reason,

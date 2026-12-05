@@ -7,7 +7,8 @@ import {
   buildImportUri,
   isImportUri,
   parseImportUri,
-  ratingLabelOf,
+  rateFor,
+  ratingBadge,
   type RatingClass,
 } from "@/lib/ppp-uri";
 import ImportPlayerButton from "@/components/ImportPlayerButton";
@@ -66,7 +67,7 @@ function previewOf(
   }
   try {
     return {
-      preview: { state: "ok", ppp: buildImportUri(trimmed, { ratingClass }) },
+      preview: { state: "ok", ppp: buildImportUri(trimmed, { rate: ratingClass }) },
       https: trimmed,
       converted: false,
     };
@@ -89,7 +90,7 @@ export default function SubmitForm() {
   const [url, setUrl] = useState("");
   const [contentType, setContentType] = useState("live");
   const [description, setDescription] = useState("");
-  /** 评级（v1.0，必选五选一）：提交 body 带 `rating_class`，决定导入字母。 */
+  /** 评级（v1.0.4，必选五选一）：提交 body 只带 `rate`（字母），库内也只有 `rate` 一列。 */
   const [ratingClass, setRatingClass] = useState<RatingClass | "">("");
   /** 成人内容确认（NC-17 时必勾；仅前端把关，服务端不再写 deprecated 的 mature 列）。 */
   const [adultConsent, setAdultConsent] = useState(false);
@@ -98,7 +99,7 @@ export default function SubmitForm() {
     ppp: string;
     hashComputed: boolean;
     hashReason: string | null;
-    ratingClass: RatingClass;
+    rate: string;
   } | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -135,7 +136,8 @@ export default function SubmitForm() {
           url: https,
           content_type: contentType,
           description,
-          rating_class: ratingClass,
+          // 评级唯一字段：`rate` 字母（由「五选一类 + 源 URL」按 sha256 % 2 确定性推出）。
+          rate: rateFor(https, ratingClass),
         }),
       });
       const json = await res.json().catch(() => null);
@@ -144,11 +146,11 @@ export default function SubmitForm() {
         return;
       }
       setDone({
-        ppp: preview.state === "ok" ? preview.ppp : buildImportUri(https, { ratingClass }),
+        ppp: preview.state === "ok" ? preview.ppp : buildImportUri(https, { rate: ratingClass }),
         // 服务端：hashComputed=true 表示算到了内容校验哈希；false 附带 hashReason 短原因。
         hashComputed: json?.hashComputed === true,
         hashReason: typeof json?.hashReason === "string" ? json.hashReason : null,
-        ratingClass,
+        rate: typeof json?.rate === "string" && json.rate ? json.rate : rateFor(https, ratingClass),
       });
       router.refresh();
     } catch {
@@ -174,8 +176,10 @@ export default function SubmitForm() {
           <ImportPlayerButton uri={done.ppp} />
         </span>
         <span data-testid="submit-done-rating">
-          评级 {ratingLabelOf(done.ratingClass)}
-          {done.ratingClass === "nc17" && "：未开启成人开关的播放器会拒绝导入"}
+          评级 {ratingBadge(done.rate)}
+          {done.rate === "u" || done.rate === "v" || done.rate === "w" || done.rate === "x"
+            ? "：未开启成人开关的播放器会拒绝导入"
+            : ""}
         </span>
       </div>
     );

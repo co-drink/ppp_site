@@ -4,14 +4,15 @@
  * - 只读、**无鉴权**、`Access-Control-Allow-Origin: *`（含 `OPTIONS` 预检）、
  *   `Cache-Control: public, max-age=60, s-maxage=60`；
  * - **禁止隐私字段**：钱包地址、提交人、IP 一律不输出；
- * - （v1.0 字母表）每条输出 `ratingClass`（null 或 `g|pg|pg13|r|nc17`）、
- *   `ratingLetter`（本次导入链接实际使用的字母，`ppp://<字母>?src=…`）、
- *   `ratingLabel`（中文类名，如 `R 限制级`）；`mature` 改为派生布尔
- *   （`ratingClass === 'nc17'`，`sources.mature` 列保留但不再写入）。
+ * - （v1.0.4 评级合并）每条只输出一个评级字段 `rate`（值 = 库内评级字母 `a`–`x`，
+ *   **必须等于 `importUri` 的首段字母**）；中文类名 `ratingLabel` 由 `rate` 推导，
+ *   `mature` 也是 `rate` 的派生视图（`u/v/w/x` → true）。
+ *   **MUST NOT** 再输出 `ratingClass` / `ratingLetter`；`sources.rating_class` /
+ *   `sources.mature` 两列均已 deprecated（保留但不再写入）。
  */
 import { query } from "@/lib/db";
 import { buildSourceImportUri } from "@/lib/source-hash";
-import { asRatingClass, importLetterFor, ratingLabelOf } from "@/lib/ppp-uri";
+import { matureFromRate, rateLabel } from "@/lib/ppp-uri";
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +29,7 @@ type Row = {
   description: string | null;
   trust_weight: string;
   sha256: string | null;
-  rating_class: string | null;
+  rate: string | null;
 };
 
 const HEX64_RE = /^[0-9a-f]{64}$/;
@@ -36,17 +37,16 @@ const HEX64_RE = /^[0-9a-f]{64}$/;
 export async function GET() {
   try {
     const rows = await query<Row>(
-      "select name, protocol, url, content_type, description, trust_weight, sha256, rating_class " +
+      "select name, protocol, url, content_type, description, trust_weight, sha256, rate " +
         "from sources where status = 'active' order by trust_weight desc, created_at desc, id asc"
     );
     const body = {
-      // 清单口径版本：跟规范文档的字段口径同步（v1.0 评级字母表起为 1.0）。
+      // 清单口径版本：跟规范文档的字段口径同步（v1.0.4 评级合并为 rate）。
       ppp: "1.0",
       generatedAt: new Date().toISOString(),
       sources: rows.map((r) => {
         const sha256 = typeof r.sha256 === "string" && HEX64_RE.test(r.sha256) ? r.sha256 : null;
-        const ratingClass = asRatingClass(r.rating_class); // null = 未分级
-        const ratingLetter = importLetterFor(r.url, ratingClass);
+        const rate = typeof r.rate === "string" && r.rate ? r.rate : null; // 唯一评级字段（历史源可为 null）
         return {
           peerId: null,
           name: r.name,
@@ -55,11 +55,10 @@ export async function GET() {
           url: r.url,
           srcPpp: null, // 未拉取源文档 → 无法确定（§3.10）
           sha256,
-          importUri: buildSourceImportUri(r.url, sha256, ratingClass),
-          ratingClass,
-          ratingLetter,
-          ratingLabel: ratingLabelOf(ratingClass),
-          mature: ratingClass === "nc17", // 派生：mature 列已 deprecated
+          importUri: buildSourceImportUri(r.url, sha256, rate),
+          rate,
+          ratingLabel: rateLabel(rate),
+          mature: matureFromRate(rate), // 派生视图，唯一真相源是 rate
           trustWeight: Number(r.trust_weight ?? 0),
           contentType: r.content_type,
           description: r.description ?? "",
