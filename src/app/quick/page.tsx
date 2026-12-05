@@ -75,6 +75,28 @@ const LIST_FIELDS: [string, string][] = [
 export default function QuickPage() {
   return (
     <div className="q-page">
+      <style>{`.q-page .q-pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  overflow-x: auto;
+}
+.q-page .q-tbl {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 10px 0;
+  -webkit-overflow-scrolling: touch;
+}
+.q-page .q-tbl .q-table {
+  display: table;
+  width: 100%;
+  max-width: none;
+  min-width: 480px;
+  margin: 0;
+  overflow: visible;
+}`}</style>
       <p className="q-lead">
         <strong>实现者向速查</strong>：1–2 页讲完地址形态、字母表、rate、错误码、哈希校验、导入安全与站点清单字段。
         全文（唯一真相源）在 <Link href="/spec">/spec</Link>（规范 v1.0.4）；每节标题右侧的「→ 全文 §x」直达对应条款。
@@ -105,7 +127,7 @@ ppp://c/cdn.example.com/gh/x/repo@main/manifest.json   ; path 形态（等价、
       </Sec>
 
       <Sec id="alphabet" title="二、字母表（6 类 × 条目/导入 × 宽严）" specId="31-可解析地址语法" specLabel="§3.1">
-        <table className="q-table">
+        <div className="q-tbl"><table className="q-table">
           <thead>
             <tr>
               <th>类（由 rate 推导）</th>
@@ -122,7 +144,7 @@ ppp://c/cdn.example.com/gh/x/repo@main/manifest.json   ; path 形态（等价、
             <tr><td>R 限制</td><td><code>q</code>–<code>t</code></td><td><code>q</code> → <code>r</code></td><td><code>s</code> → <code>t</code></td></tr>
             <tr><td>NC-17 仅限成人</td><td><code>u</code>–<code>x</code></td><td><code>u</code> → <code>v</code></td><td><code>w</code> → <code>x</code></td></tr>
           </tbody>
-        </table>
+        </table></div>
         <ul className="q-list">
           <li>
             条目 12 个（<code>a b e f i j m n q r u v</code>）、导入 12 个（<code>c d g h k l o p s t w x</code>），两组<strong>互不重叠</strong>；<code>y</code> / <code>z</code> 保留无含义 → 一律 <code>INVALID_URI</code>。
@@ -166,7 +188,7 @@ ppp://c/cdn.example.com/gh/x/repo@main/manifest.json   ; path 形态（等价、
         <p className="q-note">
           解析器<strong>只允许</strong>返回下列枚举内 14 个码，禁止 <code>INTERNAL</code> / <code>UNKNOWN</code> 冒充、禁止 <code>HASH_MISMATCH</code> 等别名；v0.6 起码集不变，v1.0 不增不减。
         </p>
-        <table className="q-table q-err">
+        <div className="q-tbl"><table className="q-table q-err">
           <thead>
             <tr><th>码</th><th>触发条件（一句）</th></tr>
           </thead>
@@ -180,7 +202,7 @@ ppp://c/cdn.example.com/gh/x/repo@main/manifest.json   ; path 形态（等价、
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       </Sec>
 
       <Sec id="hash" title="五、哈希校验三条硬口径" specId="39-发行方内容哈希sha256" specLabel="§3.9">
@@ -221,7 +243,7 @@ ppp://c/cdn.example.com/gh/x/repo@main/manifest.json   ; path 形态（等价、
       </Sec>
 
       <Sec id="sources-json" title="七、站点清单 /api/sources.json 字段" specId="310-只读源清单站点实现约定" specLabel="§3.10">
-        <table className="q-table">
+        <div className="q-tbl"><table className="q-table">
           <thead>
             <tr><th>字段</th><th>语义</th></tr>
           </thead>
@@ -235,7 +257,7 @@ ppp://c/cdn.example.com/gh/x/repo@main/manifest.json   ; path 形态（等价、
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
         <p className="q-note">
           另有必填 <code>generatedAt</code>、<code>sources[]</code> 与可选 <code>srcPpp</code>、<code>ratingLabel</code>、<code>description</code>、<code>homepage</code>；只读、无鉴权、<code>Access-Control-Allow-Origin: *</code>、<code>Cache-Control: public, max-age=60</code>。
           <strong>同一 URL 重复提交 → HTTP 409 <code>DUPLICATE_SOURCE</code></strong>（按 <code>addressIdentity</code> 查重，文案须带「已存在，当前分级为 X」；不同字母提交不得产生第二条记录）。
