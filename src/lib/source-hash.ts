@@ -399,13 +399,13 @@ export async function computeSourceSha256(rawUrl: string): Promise<SourceHashRes
 
 /**
  * 源 → 导入深链（与 `src/lib/ppp-uri.ts` 的 `buildImportUri` 同口径，独立实现）：
- * - 有 `sha256` → `ppp://add?src=<百分号编码>&sha256=<hex>`（批量/兼容形态，携带哈希，
- *   §3.9：**只有 `add` 形式携带 sha256**）；
+ * - 有 `sha256` → `ppp://a?src=<百分号编码>&sha256=<hex>`（批量 / 带哈希主形态，
+ *   §3.9：**只有 `a` 形式携带 sha256**；原 `add` 形式已废止，禁止生成）；
  * - 无（null）→ `ppp://i/<host>/<path>[?query]`（单源主形式；`?query` 全属源地址）。
  */
 export function buildSourceImportUri(url: string, sha256: string | null): string {
   if (typeof sha256 === "string" && /^[0-9a-f]{64}$/.test(sha256)) {
-    return `ppp://add?src=${encodeURIComponent(url)}&sha256=${sha256}`;
+    return `ppp://a?src=${encodeURIComponent(url)}&sha256=${sha256}`;
   }
   const m = /^https:\/\/(.+)$/i.exec(url);
   if (!m) return `ppp://i/${encodeURIComponent(url)}`;
