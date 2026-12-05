@@ -7,6 +7,8 @@ export type SourceInput = {
   content_type: "live" | "vod" | "mixed";
   description: string;
   risk_level?: "safe" | "gray";
+  /** 成人标记（v0.8）：可选布尔，缺省 false；**非布尔一律 400**（不静默转义）。 */
+  mature: boolean;
 };
 
 const PROTOCOLS = ["l0", "hpp"] as const;
@@ -29,6 +31,17 @@ export function validateSource(raw: unknown): { errors: string[]; value: SourceI
   const riskRaw = asString(input.risk_level).trim();
   const risk_level = (riskRaw || "safe") as SourceInput["risk_level"];
 
+  // 成人标记（v0.8）：可选、必须是布尔；缺失 → false，非布尔（"yes" / 1 / null…）→ 400。
+  const matureRaw = input.mature;
+  let mature = false;
+  if (matureRaw !== undefined) {
+    if (typeof matureRaw !== "boolean") {
+      errors.push("mature 必须是布尔值 true / false");
+    } else {
+      mature = matureRaw;
+    }
+  }
+
   if (!name || name.length > 80) errors.push("名称必填且不超过 80 字");
   if (!(PROTOCOLS as readonly string[]).includes(protocol)) errors.push("协议必须是 l0 或 hpp");
   if (url.length > 500) errors.push("订阅地址不超过 500 字");
@@ -41,7 +54,7 @@ export function validateSource(raw: unknown): { errors: string[]; value: SourceI
     errors.push("风险等级必须是 safe 或 gray");
   }
 
-  return { errors, value: { name, protocol, url, content_type, description, risk_level } };
+  return { errors, value: { name, protocol, url, content_type, description, risk_level, mature } };
 }
 
 export function validatePost(raw: unknown): { errors: string[]; title: string; body: string } {

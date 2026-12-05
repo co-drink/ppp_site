@@ -398,23 +398,49 @@ export async function computeSourceSha256(rawUrl: string): Promise<SourceHashRes
 /* ─────────────────────────── 导入深链（§3.8，任务 3/4 共用） ─────────────────────────── */
 
 /**
+ * 成人标记**最外层前缀**（v0.8 §3.8，与 `@ppp/core` 的 `buildAdultAddress` 同口径，
+ * 但本站零 workspace 依赖、独立实现）：`mature === true` 时在 `i` / `a` 形式外面
+ * 套一层 `ppp://x/` —— `ppp://x/a?src=…&sha256=…`、`ppp://x/i/<host>/<path>`。
+ *
+ * **禁止**把成人标记写成查询参数（`?mature=1` / `&mature=1` 属未知参数，§3.2 否定条款）。
+ */
+export const ADULT_PREFIX = "ppp://x/";
+
+/** 内层 `ppp://…` 地址 → 成人地址：剥掉内层 scheme 再拼（与 core `buildAdultAddress` 同口径）。 */
+function withAdultPrefix(uri: string): string {
+  return ADULT_PREFIX + uri.slice("ppp://".length);
+}
+
+/**
  * 源 → 导入深链（与 `src/lib/ppp-uri.ts` 的 `buildImportUri` 同口径，独立实现）：
  * - 有 `sha256` → `ppp://a?src=<百分号编码>&sha256=<hex>`（批量 / 带哈希主形态，
  *   §3.9：**只有 `a` 形式携带 sha256**；原 `add` 形式已废止，禁止生成）；
- * - 无（null）→ `ppp://i/<host>/<path>[?query]`（单源主形式；`?query` 全属源地址）。
+ * - 无（null）→ `ppp://i/<host>/<path>[?query]`（单源主形式；`?query` 全属源地址）；
+ * - **（v0.8）`mature === true`** → 上述两种形式剥掉内层 `ppp://` 后整体套最外层前缀
+ *   `ppp://x/`（`ppp://x/a?…` / `ppp://x/i/<host>/<path>`），**不生成** `?mature=1`。
  */
-export function buildSourceImportUri(url: string, sha256: string | null): string {
+export function buildSourceImportUri(
+  url: string,
+  sha256: string | null,
+  mature?: boolean
+): string {
+  let uri: string;
   if (typeof sha256 === "string" && /^[0-9a-f]{64}$/.test(sha256)) {
-    return `ppp://a?src=${encodeURIComponent(url)}&sha256=${sha256}`;
+    uri = `ppp://a?src=${encodeURIComponent(url)}&sha256=${sha256}`;
+  } else {
+    const m = /^https:\/\/(.+)$/i.exec(url);
+    if (!m) {
+      uri = `ppp://i/${encodeURIComponent(url)}`;
+    } else {
+      const rest = m[1].split("#")[0]; // §3.8：i 形式没有 fragment 位
+      let encoded: string;
+      try {
+        encoded = encodeURI(rest); // 只编码空格 / 非 ASCII 等；`:/@?=&` 原样
+      } catch {
+        encoded = encodeURIComponent(rest);
+      }
+      uri = `ppp://i/${encoded}`;
+    }
   }
-  const m = /^https:\/\/(.+)$/i.exec(url);
-  if (!m) return `ppp://i/${encodeURIComponent(url)}`;
-  const rest = m[1].split("#")[0]; // §3.8：i 形式没有 fragment 位
-  let encoded: string;
-  try {
-    encoded = encodeURI(rest); // 只编码空格 / 非 ASCII 等；`:/@?=&` 原样
-  } catch {
-    encoded = encodeURIComponent(rest);
-  }
-  return `ppp://i/${encoded}`;
+  return mature === true ? withAdultPrefix(uri) : uri;
 }

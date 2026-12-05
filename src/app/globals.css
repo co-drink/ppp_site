@@ -857,3 +857,29 @@ main {
   gap: 8px;
   justify-content: flex-end;
 }
+
+/* ── 成人标记（v0.8）：源卡片 / 详情页的「成人」徽标——非成人源不渲染任何徽标 ── */
+.badge-adult {
+  background: color-mix(in srgb, var(--orange) 18%, transparent);
+  color: var(--orange);
+  border-color: color-mix(in srgb, var(--orange) 45%, var(--border));
+  font-weight: 600;
+}
+
+/* 成人标记勾选行：checkbox 不吃 `.field input { width: 100% }` 的整行拉伸。 */
+.field-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.field-check input[type="checkbox"] {
+  width: auto;
+  margin-top: 2px;
+  accent-color: var(--orange);
+}
+.field-check label {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.5;
+  cursor: pointer;
+}

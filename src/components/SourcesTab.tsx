@@ -20,6 +20,7 @@ type SourceRow = {
   created_at: string;
   trust_weight: string;
   sha256: string | null;
+  mature: boolean;
 };
 
 const PROTOCOL_LABEL: Record<string, string> = { l0: "PPP L0", hpp: "HPP" };
@@ -33,7 +34,7 @@ export function fmtTrustWeight(v: string | number): string {
 
 export default async function SourcesTab() {
   const rows = await query<SourceRow>(
-    "select id, name, protocol, url, content_type, description, risk_level, submitted_by_address, created_at, trust_weight, sha256 " +
+    "select id, name, protocol, url, content_type, description, risk_level, submitted_by_address, created_at, trust_weight, sha256, mature " +
       "from sources where status = 'active' order by trust_weight desc, created_at desc, id asc"
   );
   const address = await getSessionAddress();
@@ -54,8 +55,10 @@ export default async function SourcesTab() {
       <div className="card-list" data-testid="sources-list">
         {rows.map((s) => {
           // 服务端渲染时就生成导入深链：有 sha256 → 带哈希的 ppp://a?src=…&sha256=…，
-          // 无 sha256 → 退回 ppp://i/<host>/<path>（与 /api/sources 的 importUri 同口径）。
-          const importUri = buildSourceImportUri(s.url, s.sha256);
+          // 无 sha256 → 退回 ppp://i/<host>/<path>（与 /api/sources 的 importUri 同口径）；
+          // （v0.8）mature:true → 整体加最外层前缀 ppp://x/（成人标记不走 query）。
+          const isMature = s.mature === true;
+          const importUri = buildSourceImportUri(s.url, s.sha256, isMature);
           return (
             <article className="card" key={s.id} data-source-id={s.id}>
               <div className="card-head">
@@ -64,6 +67,11 @@ export default async function SourcesTab() {
                 </h3>
                 <span className="badge badge-proto">{PROTOCOL_LABEL[s.protocol] ?? s.protocol}</span>
                 <span className="badge">{s.content_type}</span>
+                {isMature && (
+                  <span className="badge badge-adult" data-testid="source-mature-badge">
+                    成人
+                  </span>
+                )}
                 <span className={`risk risk-${s.risk_level === "safe" ? "safe" : "gray"}`}>
                   {s.risk_level}
                 </span>
@@ -74,7 +82,7 @@ export default async function SourcesTab() {
               <div className="url-row" data-testid="ppp-deeplink-row">
                 <code data-testid="ppp-deeplink">{importUri}</code>
                 <ImportPlayerButton
-                  uri={buildImportUri(s.url)}
+                  uri={buildImportUri(s.url, isMature)}
                   importUri={importUri}
                   sha256={s.sha256}
                 />

@@ -136,6 +136,10 @@ CREATE TABLE IF NOT EXISTS star_deposits (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
+-- ── 成人标记（v0.8 §3.10 / §3.8）：mature=true → importUri 用最外层前缀 ppp://x/。
+--    幂等加列：连跑两次 npm run migrate 不报错（ADD COLUMN IF NOT EXISTS）。──
+ALTER TABLE sources ADD COLUMN IF NOT EXISTS mature boolean NOT NULL DEFAULT false;
+
 -- 4) 每地址对每个源的质押额（撤回即减少，随时可撤，Star 不消耗）。
 CREATE TABLE IF NOT EXISTS source_stakes (
   source_id int NOT NULL REFERENCES sources(id) ON DELETE CASCADE,

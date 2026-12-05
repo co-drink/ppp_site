@@ -3,8 +3,10 @@
  *
  * - 只读、**无鉴权**、`Access-Control-Allow-Origin: *`（含 `OPTIONS` 预检）、
  *   `Cache-Control: public, max-age=60, s-maxage=60`；
- * - **禁止隐私字段**：钱包地址、提交人、IP 一律不输出（只出契约里的 10 个字段）；
- * - `sha256` 为 null 时 `importUri` 退回 `ppp://i/` 形式（§3.10 规则 2）。
+ * - **禁止隐私字段**：钱包地址、提交人、IP 一律不输出（契约字段 + v0.8 新增 `mature`）；
+ * - `sha256` 为 null 时 `importUri` 退回 `ppp://i/` 形式（§3.10 规则 2）；
+ * - **（v0.8）`mature: true` ⇒ `importUri` 必须以 `ppp://x/` 开头**（§3.10 规则 6），
+ *   禁止 `mature=1` 查询参数（§3.2 否定条款）。
  */
 import { query } from "@/lib/db";
 import { buildSourceImportUri } from "@/lib/source-hash";
@@ -24,6 +26,7 @@ type Row = {
   description: string | null;
   trust_weight: string;
   sha256: string | null;
+  mature: boolean;
 };
 
 const HEX64_RE = /^[0-9a-f]{64}$/;
@@ -31,7 +34,7 @@ const HEX64_RE = /^[0-9a-f]{64}$/;
 export async function GET() {
   try {
     const rows = await query<Row>(
-      "select name, protocol, url, content_type, description, trust_weight, sha256 " +
+      "select name, protocol, url, content_type, description, trust_weight, sha256, mature " +
         "from sources where status = 'active' order by trust_weight desc, created_at desc, id asc"
     );
     const body = {
@@ -39,6 +42,7 @@ export async function GET() {
       generatedAt: new Date().toISOString(),
       sources: rows.map((r) => {
         const sha256 = typeof r.sha256 === "string" && HEX64_RE.test(r.sha256) ? r.sha256 : null;
+        const mature = r.mature === true; // v0.8：成人标记（发行方自述，只收紧不放宽）
         return {
           peerId: null,
           name: r.name,
@@ -47,7 +51,8 @@ export async function GET() {
           url: r.url,
           srcPpp: null, // 未拉取源文档 → 无法确定（§3.10）
           sha256,
-          importUri: buildSourceImportUri(r.url, sha256),
+          importUri: buildSourceImportUri(r.url, sha256, mature),
+          mature,
           trustWeight: Number(r.trust_weight ?? 0),
           contentType: r.content_type,
           description: r.description ?? "",

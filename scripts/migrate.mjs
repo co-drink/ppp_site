@@ -145,6 +145,16 @@ const shaCol = await client.query(
 if (!shaCol.rows.length) throw new Error("sources.sha256 缺失");
 console.log("sources.sha256 列：存在（ALTER IF NOT EXISTS 幂等执行）");
 
+// ── 成人标记（v0.8 §3.10）：sources.mature —— 幂等加列（DDL 在 db/schema.sql，
+//    `ALTER TABLE sources ADD COLUMN IF NOT EXISTS mature boolean NOT NULL DEFAULT false`
+//    已随上面的 schema 语句执行），这里只做存在性校验 + 打印，再跑一次不报错。──
+const matureCol = await client.query(
+  "select column_name from information_schema.columns " +
+    "where table_schema = 'public' and table_name = 'sources' and column_name = 'mature'"
+);
+if (!matureCol.rows.length) throw new Error("sources.mature 缺失");
+console.log("sources.mature 列：存在（ALTER IF NOT EXISTS 幂等执行）");
+
 for (const t of TABLES) {
   console.log(`表 ${t}: ${existing.has(t) ? "已存在（幂等跳过建表，索引/列改名已确保存在）" : "已创建"}`);
 }

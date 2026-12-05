@@ -19,19 +19,22 @@ type SourceRow = {
   approved_at: Date | null;
   trust_weight: string;
   sha256: string | null;
+  mature: boolean;
 };
 
 const HEX64_RE = /^[0-9a-f]{64}$/;
 
-/** 行 → 对外条目：老字段一个不少，新增 `sha256` / `importUri` / `hashComputed`。 */
+/** 行 → 对外条目：老字段一个不少，新增 `sha256` / `importUri` / `hashComputed` / `mature`。 */
 function toSourceEntry(r: SourceRow): Record<string, unknown> {
-  const { trust_weight, sha256, ...rest } = r;
+  const { trust_weight, sha256, mature, ...rest } = r;
   const hash = typeof sha256 === "string" && HEX64_RE.test(sha256) ? sha256 : null;
+  const isMature = mature === true; // v0.8：成人标记 → importUri 必须是 ppp://x/ 前缀
   return {
     ...rest,
     trustWeight: Number(trust_weight ?? 0),
+    mature: isMature,
     sha256: hash,
-    importUri: buildSourceImportUri(r.url, hash),
+    importUri: buildSourceImportUri(r.url, hash, isMature),
     hashComputed: hash !== null,
   };
 }
@@ -40,7 +43,7 @@ function toSourceEntry(r: SourceRow): Record<string, unknown> {
 export async function GET() {
   try {
     const rows = await query<SourceRow>(
-      "select id, name, protocol, url, content_type, description, risk_level, submitted_by_address, created_at, approved_at, trust_weight, sha256 " +
+      "select id, name, protocol, url, content_type, description, risk_level, submitted_by_address, created_at, approved_at, trust_weight, sha256, mature " +
         "from sources where status = 'active' order by trust_weight desc, created_at desc, id asc"
     );
     return jsonOk({ sources: rows.map(toSourceEntry) });
@@ -95,8 +98,8 @@ export async function POST(req: Request) {
 
   try {
     const rows = await query<{ id: number }>(
-      `insert into sources (name, protocol, url, content_type, description, risk_level, status, submitted_by_address, approved_at, sha256)
-       values ($1, $2, $3, $4, $5, $6, 'active', $7, now(), $8) returning id`,
+      `insert into sources (name, protocol, url, content_type, description, risk_level, status, submitted_by_address, approved_at, sha256, mature)
+       values ($1, $2, $3, $4, $5, $6, 'active', $7, now(), $8, $9) returning id`,
       [
         v.value.name,
         v.value.protocol,
@@ -106,6 +109,7 @@ export async function POST(req: Request) {
         v.value.risk_level,
         address,
         hash.sha256,
+        v.value.mature,
       ]
     );
     return jsonOk(
@@ -113,6 +117,7 @@ export async function POST(req: Request) {
         ok: true,
         id: rows[0].id,
         status: "active",
+        mature: v.value.mature,
         message: "已提交并直接上线",
         hashComputed: hash.sha256 !== null,
         hashReason: hash.reason,

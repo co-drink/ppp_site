@@ -25,8 +25,12 @@ type Preview =
   | { state: "ok"; ppp: string }
   | { state: "invalid"; note: string };
 
-/** 输入框 → 预览：ppp://i/ 深链先还原成 https，再校验并生成导入链接。 */
-function previewOf(raw: string): { preview: Preview; https: string; converted: boolean } {
+/** 输入框 → 预览：ppp://i/ 深链先还原成 https，再校验并生成导入链接。
+ *  （v0.8）`mature === true` → 生成的深链整体带最外层成人前缀 `ppp://x/`。 */
+function previewOf(
+  raw: string,
+  mature = false
+): { preview: Preview; https: string; converted: boolean } {
   const trimmed = raw.trim();
   if (!trimmed) return { preview: { state: "empty" }, https: "", converted: false };
 
@@ -34,7 +38,7 @@ function previewOf(raw: string): { preview: Preview; https: string; converted: b
   if (isImportUri(trimmed)) {
     try {
       const https = parseImportUri(trimmed);
-      return { preview: previewOf(https).preview, https, converted: true };
+      return { preview: previewOf(https, mature).preview, https, converted: true };
     } catch (err) {
       return {
         preview: { state: "invalid", note: err instanceof Error ? err.message : "地址无效" },
@@ -52,7 +56,11 @@ function previewOf(raw: string): { preview: Preview; https: string; converted: b
     };
   }
   try {
-    return { preview: { state: "ok", ppp: buildImportUri(trimmed) }, https: trimmed, converted: false };
+    return {
+      preview: { state: "ok", ppp: buildImportUri(trimmed, mature) },
+      https: trimmed,
+      converted: false,
+    };
   } catch (err) {
     return {
       preview: {
@@ -72,15 +80,18 @@ export default function SubmitForm() {
   const [url, setUrl] = useState("");
   const [contentType, setContentType] = useState("live");
   const [description, setDescription] = useState("");
+  /** 成人标记（v0.8）：勾选 → 提交 body 带 `mature: true`，深链整体加 ppp://x/ 前缀。 */
+  const [mature, setMature] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<{
     ppp: string;
     hashComputed: boolean;
     hashReason: string | null;
+    mature: boolean;
   } | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const { preview, https, converted } = useMemo(() => previewOf(url), [url]);
+  const { preview, https, converted } = useMemo(() => previewOf(url, mature), [url, mature]);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -95,7 +106,14 @@ export default function SubmitForm() {
       const res = await fetch("/api/sources", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ name, protocol, url: https, content_type: contentType, description }),
+        body: JSON.stringify({
+          name,
+          protocol,
+          url: https,
+          content_type: contentType,
+          description,
+          mature,
+        }),
       });
       const json = await res.json().catch(() => null);
       if (!res.ok) {
@@ -103,10 +121,11 @@ export default function SubmitForm() {
         return;
       }
       setDone({
-        ppp: preview.state === "ok" ? preview.ppp : buildImportUri(https),
+        ppp: preview.state === "ok" ? preview.ppp : buildImportUri(https, mature),
         // 服务端：hashComputed=true 表示算到了内容校验哈希；false 附带 hashReason 短原因。
         hashComputed: json?.hashComputed === true,
         hashReason: typeof json?.hashReason === "string" ? json.hashReason : null,
+        mature,
       });
       router.refresh();
     } catch {
@@ -131,6 +150,9 @@ export default function SubmitForm() {
           导入链接：{done.ppp}
           <ImportPlayerButton uri={done.ppp} />
         </span>
+        {done.mature && (
+          <span data-testid="submit-done-mature">🔞 已标记为成人内容：深链带最外层前缀 ppp://x/</span>
+        )}
       </div>
     );
   }
@@ -222,6 +244,18 @@ export default function SubmitForm() {
           placeholder="这个源提供什么内容（≤5000 字）"
           style={{ minHeight: 100 }}
         />
+      </div>
+      <div className="field field-check">
+        <input
+          id="src-mature"
+          type="checkbox"
+          checked={mature}
+          onChange={(e) => setMature(e.target.checked)}
+          data-testid="submit-mature"
+        />
+        <label htmlFor="src-mature">
+          该源含成人内容（将标记为成人，未开启成人开关的播放器会拒绝）
+        </label>
       </div>
       {error && <div className="form-error">{error}</div>}
       <div>
