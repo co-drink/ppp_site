@@ -38,7 +38,9 @@ export async function GET() {
         "from sources where status = 'active' order by trust_weight desc, created_at desc, id asc"
     );
     const body = {
-      ppp: "0.6",
+      // 清单口径版本：跟 `docs/PPP.spec.md` 的字段口径同步（v0.8 起为 0.8）。
+      // 改规范升版时这里必须一起改——2026-12-05 曾滞留 0.6 而规范已到 0.8。
+      ppp: "0.8",
       generatedAt: new Date().toISOString(),
       sources: rows.map((r) => {
         const sha256 = typeof r.sha256 === "string" && HEX64_RE.test(r.sha256) ? r.sha256 : null;
