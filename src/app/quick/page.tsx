@@ -3,7 +3,7 @@ import Link from "next/link";
 export const metadata = {
   title: "PPP 速查（实现者向）",
   description:
-    "PPP 实现者速查：地址两种形态、字母表与 rate、四条不变量、14 个错误码、sha256 三条硬口径、导入安全与 /api/sources.json 字段。",
+    "PPP 实现者速查：地址的三种写法（两大类）、字母表与 rate、四条不变量、14 个错误码、sha256 三条硬口径、导入安全与 /api/sources.json 字段。",
 };
 
 // 静态速查页：无客户端 JS，代码块用 <pre>（纯 CSS 高亮/滚动），章节标题旁链回 /spec 对应锚点。
@@ -41,6 +41,75 @@ function Code({ children }: { children: string }) {
   );
 }
 
+// 纯文本数据串（表格描述、表头）里的技术标识符 → 行内 <code>。
+// 正文已手写 <code>，这里只兜底不带标记的字符串；长词在前，避免 ppp 被 ppp://… 抢先截断。
+const IDENTIFIERS = [
+  "ppp://<导入字母>?src=…",
+  "Access-Control-Allow-Origin",
+  "Cache-Control",
+  "episodes[]",
+  "SHA256_MISMATCH",
+  "UPSTREAM_ERROR",
+  "INVALID_URI",
+  "content-type",
+  "contentType",
+  "ctx.deadline",
+  "trustWeight",
+  "timeoutMs",
+  "riskLevel",
+  "importUri",
+  "episodeId",
+  "allowHttp",
+  "peerId",
+  "itemId",
+  "sha256",
+  "enabled",
+  "forbidden",
+  "fragment",
+  "ppp-static",
+  "mature",
+  "rate",
+  "lang",
+  "null",
+  "true",
+  "false",
+  "host",
+  "path",
+  "query",
+  "https",
+  "token",
+  "src",
+  "pct",
+  "qn",
+  "hpp",
+  "ppp",
+  "y/z",
+  "u/v/w/x",
+  "{u,v,w,x}",
+  "h.*",
+]
+  .sort((a, b) => b.length - a.length)
+  .map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+
+const IDENT_RE = new RegExp(`(?:${IDENTIFIERS.join("|")})`, "g");
+const BOUNDARY = /[A-Za-z0-9_.-]/;
+
+function Mono({ children }: { children: string }) {
+  const parts: React.ReactNode[] = [];
+  let i = 0;
+  let n = 0;
+  for (const m of children.matchAll(IDENT_RE)) {
+    const s = m.index ?? 0;
+    // 前后是标识符字符 → 是更长词的一部分（如 ppp-static 里的 ppp），跳过
+    if (BOUNDARY.test(children[s - 1] ?? "") || BOUNDARY.test(children[s + m[0].length] ?? "")) continue;
+    if (s > i) parts.push(children.slice(i, s));
+    parts.push(<code key={n++}>{m[0]}</code>);
+    i = s + m[0].length;
+  }
+  parts.push(children.slice(i));
+  return <>{parts}</>;
+}
+
 const ERRORS: [string, string][] = [
   ["INVALID_URI", "地址语法非法：裸条目、首段非单个小写字母、y/z、字母与形态不符、段数/fragment/pct 不合"],
   ["UNKNOWN_PEER", "peerId 小写归一后不在注册表"],
@@ -76,6 +145,7 @@ export default function QuickPage() {
   return (
     <div className="q-page">
       <style>{`.q-page .q-pre {
+  max-width: 100%;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   word-break: break-word;
@@ -98,26 +168,29 @@ export default function QuickPage() {
   overflow: visible;
 }`}</style>
       <p className="q-lead">
-        <strong>实现者向速查</strong>：1–2 页讲完地址形态、字母表、rate、错误码、哈希校验、导入安全与站点清单字段。
+        <strong>实现者向速查</strong>：1–2 页讲完地址形态、字母表、<code>rate</code>、错误码、哈希校验、导入安全与站点清单字段。
         全文（唯一真相源）在 <Link href="/spec">/spec</Link>（规范 v1.0.4）；每节标题右侧的「→ 全文 §x」直达对应条款。
       </p>
 
-      <Sec id="forms" title="一、地址两种形态（只有这三种）" specId="31-可解析地址语法" specLabel="§3.1">
+      <Sec id="forms" title="一、地址的三种写法（两大类）" specId="31-可解析地址语法" specLabel="§3.1">
+        <p className="q-note">
+          <strong>两大类 = 条目 / 导入</strong>；导入有两种写法（<code>query</code> 形、<code>path</code> 形），故写法共三种 —— 下面三行即三种写法。
+        </p>
         <Code>{`条目  ppp://<条目字母>/<peerId>/<itemId>[#ep][?qn=&token=&lang=&ep=&h.*]
 导入  ppp://<导入字母>?src=…[&src=…][&sha256=…][&label=…]
       ppp://<导入字母>/<host>/<path>[?query]`}</Code>
         <ul className="q-list">
           <li>
-            <strong>首段字母唯一决定形态、无回溯</strong>：条目字母 → 条目解析；导入字母 → 导入（字母后有 <code>/</code> 走 path 形态，无 <code>/</code> 走 query 形态）；其余一律 <code>INVALID_URI</code>。
+            <strong>首段字母唯一决定形态、无回溯</strong>：条目字母 → 条目解析；导入字母 → 导入（字母后有 <code>/</code> 走 <code>path</code> 形态，无 <code>/</code> 走 <code>query</code> 形态）；其余一律 <code>INVALID_URI</code>。
           </li>
           <li>
-            scheme 大小写不敏感（<code>PPP://</code> ≡ <code>ppp://</code>），<strong>字母必须小写</strong>；<code>peerId</code> 小写化后匹配注册表，<code>itemId</code> / <code>episodeId</code> 大小写保真。
+            <code>scheme</code> 大小写不敏感（<code>PPP://</code> ≡ <code>ppp://</code>），<strong>字母必须小写</strong>；<code>peerId</code> 小写化后匹配注册表，<code>itemId</code> / <code>episodeId</code> 大小写保真。
           </li>
           <li>
             <code>#ep</code> 与 <code>?ep=</code> <strong>二选一</strong>，同现 → <code>INVALID_URI</code>；<code>token</code> 禁止入日志/缓存键，回显一律 <code>&lt;redacted&gt;</code>；未知参数忽略但列入 <code>ignoredParams</code>（无 <code>v</code> 参数、<strong>无 <code>mature</code> 参数</strong>）。
           </li>
           <li>
-            导入整串 <strong>≤ 4096</strong>；path 形态的 <code>?query</code> 全属源地址本身，<strong>不提取任何协议参数</strong>（<code>sha256</code> 只能挂 query 形态）。
+            导入整串 <strong>≤ 4096</strong>；<code>path</code> 形态的 <code>?query</code> 全属源地址本身，<strong>不提取任何协议参数</strong>（<code>sha256</code> 只能挂 <code>query</code> 形态）。
           </li>
         </ul>
         <Code>{`ppp://b/hghub.huangguo/BV1xx411c7mD?qn=720   ; 条目：peerId/itemId/参数
@@ -130,8 +203,8 @@ ppp://c/cdn.example.com/gh/x/repo@main/manifest.json   ; path 形态（等价、
         <div className="q-tbl"><table className="q-table">
           <thead>
             <tr>
-              <th>类（由 rate 推导）</th>
-              <th>rate 取值</th>
+              <th><Mono>类（由 rate 推导）</Mono></th>
+              <th><Mono>rate 取值</Mono></th>
               <th>条目字母（宽 → 严）</th>
               <th>导入字母（宽 → 严）</th>
             </tr>
@@ -177,7 +250,7 @@ ppp://c/cdn.example.com/gh/x/repo@main/manifest.json   ; path 形态（等价、
 ✓ { "rate": "x", "mature": true }          // rate 唯一真相源，mature 派生`}</Code>
           </li>
           <li>
-            <strong>单字母 peerId 是保留空间</strong>（PPP-A-12）——首段字母永远不是 peerId。
+            <strong>单字母 <code>peerId</code> 是保留空间</strong>（PPP-A-12）——首段字母永远不是 <code>peerId</code>。
             <Code>{`✗ ppp://a/p/1        → INVALID_URI（a 是条目字母，段数也不对）
 ✓ ppp://a/pub/1      → 条目：peerId=pub, itemId=1`}</Code>
           </li>
@@ -198,7 +271,9 @@ ppp://c/cdn.example.com/gh/x/repo@main/manifest.json   ; path 形态（等价、
                 <td>
                   <code>{code}</code>
                 </td>
-                <td>{why}</td>
+                <td>
+                  <Mono>{why}</Mono>
+                </td>
               </tr>
             ))}
           </tbody>
@@ -231,7 +306,7 @@ ppp://c/cdn.example.com/gh/x/repo@main/manifest.json   ; path 形态（等价、
             <strong>不得自动导入、不得自动激活</strong>：打开导入地址只进入预览，禁止直接写注册表、禁止 <code>enabled=true</code>、禁止自动加载 L1 模块；写入后仍 <code>enabled=false</code>，等用户显式启用（L1 另需二次确认）。
           </li>
           <li>
-            <strong>预览必须显示来源域名</strong>（源地址/最终 URL 的 host）——L1 导入等于远程代码安装，<code>name</code>/<code>label</code> 可伪造而域名不能；未展示域名不得提供「确认导入」。同时须展示名称、协议/档位、评级（<code>rate</code> 字母及类）、风险等级、来源 URL 与内容哈希。
+            <strong>预览必须显示来源域名</strong>（源地址/最终 URL 的 <code>host</code>）——L1 导入等于远程代码安装，<code>name</code>/<code>label</code> 可伪造而域名不能；未展示域名不得提供「确认导入」。同时须展示名称、协议/档位、评级（<code>rate</code> 字母及类）、风险等级、来源 URL 与内容哈希。
           </li>
           <li>
             <strong><code>forbidden</code> 风险级直接 <code>PEER_DISABLED</code></strong>：任一条目 <code>riskLevel = forbidden</code> → 拒绝该条目、不进入可确认状态；<code>gray</code> 仍须成人开关 + 二次确认。
@@ -253,7 +328,9 @@ ppp://c/cdn.example.com/gh/x/repo@main/manifest.json   ; path 形态（等价、
                 <td>
                   <code>{f}</code>
                 </td>
-                <td>{d}</td>
+                <td>
+                  <Mono>{d}</Mono>
+                </td>
               </tr>
             ))}
           </tbody>
@@ -264,7 +341,7 @@ ppp://c/cdn.example.com/gh/x/repo@main/manifest.json   ; path 形态（等价、
         </p>
       </Sec>
 
-      <Sec id="deprecated" title="八、旧形态全废（一行清单）" specId="31-可解析地址语法" specLabel="§3.1">
+      <Sec id="deprecated" title="八、旧形态全废（一行清单 + 一行结论）" specId="31-可解析地址语法" specLabel="§3.1">
         <Code>{`裸条目 ppp://<peer>/<item>、ppp://a?src=…、ppp://i/<host>/<path>、ppp://x/<peer>/<item>、ppp://add?…、ppp://import?url=…
 → 一律 INVALID_URI，客户端不得识别、不得生成；?mature=1 从未定义、禁止实现。`}</Code>
       </Sec>
