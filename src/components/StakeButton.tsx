@@ -7,7 +7,7 @@ import Icon from "@/components/Icon";
 
 /**
  * 源卡片上的「增加当量」入口（内部仍是 stake/unstake 语义，只改用户可见口径）：
- *   卡片上是一个**纯图标按钮**（Material Symbols `explosion`，无可见文字，
+ *   卡片上是一个**纯图标按钮**（Material Symbols `local_fire_department` 火焰，无可见文字，
  *   aria-label / title = 「增加当量」）。
  *   未登录 → 引导连接钱包；已登录 → 弹窗输入数量（显示可用余额）→ 提交后刷新列表，
  *   让按 trust_weight 的排序变化立刻可见。
@@ -105,7 +105,7 @@ export default function StakeButton({
         title="增加当量"
         data-testid="source-heat-btn"
       >
-        <Icon name="explosion" size={20} />
+        <Icon name="local_fire_department" size={20} />
       </button>
 
       {open && (

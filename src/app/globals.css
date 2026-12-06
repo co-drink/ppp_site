@@ -347,6 +347,13 @@ main {
   flex-wrap: wrap;
   min-width: 0;
 }
+/* 头部右上角：「增加当量」加热按钮（StakeButton），靠右贴齐卡片内容右缘 */
+.card-head-actions {
+  margin-left: auto;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+}
 .card-title {
   margin: 0;
   font-size: 17px;
@@ -399,21 +406,37 @@ main {
   text-align: right;
 }
 
-/* 卡片内：主按钮整行，提示行常驻一行（不覆盖下面的按钮） */
-.card-primary {
-  display: grid;
+/* 卡片核心行（满宽单行）：导入地址（收起态单行省略）+ 展开/收起 + 复制 + 「导入到播放器」
+   合并在同一 flex 行；1280 一行排下，窄屏允许按钮换行，但不得横向溢出 */
+.card-core {
+  display: flex;
+  flex-wrap: wrap;
+  /* 顶端对齐：展开后地址变多行（行高变高）时，三枚控件仍与地址首行同高、不掉到中间 */
+  align-items: flex-start;
+  gap: 8px;
   min-width: 0;
 }
-.card-primary .ppp-import {
-  display: grid;
-  width: 100%;
-  justify-items: stretch;
+.card-core .import-uri {
+  /* 地址占满剩余宽度；放不下时整块换行（390 下「导入到播放器」自然落到第二行） */
+  flex: 1 1 240px;
+  min-width: 0;
 }
-.card-primary .ppp-import .btn {
-  width: 100%;
-  justify-content: center;
-  min-height: 48px;
-  font-size: 15px;
+.card-core .import-uri-main {
+  /* 地址 / 展开 / 复制 三者顶端对齐（默认 center 在展开态会把按钮压到中间） */
+  align-items: flex-start;
+}
+/* 地址块对齐 44px 触控行：上下 12px 内边距把单行文字居中，元素顶端仍与按钮齐平 */
+.card-core .import-uri-text {
+  min-height: 44px;
+  padding: 12px 0;
+}
+/* 行首地址图标跟第一行文字对齐（父行改 flex-start 后不再自动居中） */
+.card-core .import-uri-icon {
+  margin-top: 14px;
+}
+.card-core .ppp-import {
+  /* 可收缩但不会低于按钮自身宽度（min-width:auto = min-content），提示行换行不挤压按钮 */
+  flex: 0 1 auto;
 }
 .card .ppp-import-hint {
   position: static;
@@ -448,11 +471,28 @@ main {
   color: #dc2626;
   border-color: color-mix(in srgb, #dc2626 45%, var(--border));
 }
-.card-actions {
+/* 卡片底部弱化行：`发布者 · 相对时间` + `原始地址` + 复制（比上面的核心行更淡一档）。
+   此行之后卡片内不再有任何按钮 ——「增加当量」加热按钮已移到头部右上 .card-head-actions。 */
+.card-foot {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
+  align-items: flex-start;
+  gap: 4px 16px;
+  min-width: 0;
+  padding-top: 8px;
+  /* 极浅虚线分隔（自导入链接行移来）：标记「弱化区」，不用实线边框 */
+  border-top: 1px dashed color-mix(in srgb, var(--border) 65%, transparent);
+}
+.card-foot .card-publisher {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 11.5px;
+}
+.card-foot .original-url {
+  /* 一行放得下则同行；放不下（390）整块换行并收缩，绝不横向溢出 */
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
 }
 
 /* 卡片元信息行：`发布者 {掩码地址} · {相对时间}`（PublisherMeta）。
@@ -471,14 +511,13 @@ main {
   display: block;
 }
 
-/* ---------- P1 卡片「导入链接」行：弱于主按钮的次要信息（明文点击展开才渲染） ---------- */
+/* ---------- P1 卡片「导入链接」行：弱于主按钮的次要信息（明文点击展开才渲染） ----------
+   满宽重排后：本行并入卡片核心行 .card-core（地址 + 展开/收起 + 复制 + 导入按钮同一行），
+   极浅虚线分隔下移到底部弱化行 .card-foot。 */
 .import-uri {
   display: grid;
   gap: 2px;
   min-width: 0;
-  /* 极浅虚线分隔：不用实线边框，视觉弱于主按钮 */
-  border-top: 1px dashed color-mix(in srgb, var(--border) 65%, transparent);
-  padding-top: 6px;
 }
 .import-uri-main {
   display: flex;
@@ -597,13 +636,12 @@ main {
   outline-offset: 1px;
 }
 
-/* ---------- 卡片「原始地址」行：弱于上面的导入链接行（无展开/收起，不展示完整地址） ---------- */
+/* ---------- 卡片「原始地址」行：弱于上面的核心行（无展开/收起，不展示完整地址） ----------
+   满宽重排后本行并入卡片底部弱化行 .card-foot（发布者 · 时间 + 原始地址 + 复制）。 */
 .original-url {
   display: grid;
   min-width: 0;
-  /* 弱行不铺满整行：地址固定在一段较窄的宽度里（见 .original-url-text 的 ch 上限），
-     「增加当量」图标按钮紧跟其后、同一行不换行（52px = 44px 按钮 + 8px gap） */
-  max-width: calc(100% - 52px);
+  /* 宽度由 .card-foot 的 flex 决定（同行放不下时整块换行，见 .card-foot .original-url） */
   flex: 0 1 auto;
 }
 .original-url-main {
@@ -857,6 +895,39 @@ main {
 .player-card:hover {
   border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
 }
+/* 宽列横排骨架：默认（<1024px）上下堆叠；≥1024px 改成左右两区同行（见文件末尾媒体查询） */
+.player-main {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+/* 左区：名称 + 版本徽标 + 支持平台 */
+.player-info {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+/* 右区：下载按钮（+ 镜像）与两枚投票图标；靠右排布、允许换行，不得横向溢出 */
+.player-side {
+  display: flex;
+  flex-wrap: wrap;
+  /* 顶端对齐而非居中：右区里 .player-votes 还会挂「引导行/错误行」（比44px 高），
+     若按整体高度居中会把投票组顶到下载按钮上方（实测偏差来源）。
+     两枚控件都是 44 高 ⇒ 顶端对齐即垂直居中对齐（下载 top ≡ 投票行 top）。 */
+  align-items: flex-start;
+  gap: 10px 16px;
+  min-width: 0;
+}
+.player-side .player-votes {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+/* 播放器卡片底部弱化行：比下载/投票更淡一档（虚线分隔 + 更小字号），行后不再有按钮 */
+.player-card > .card-publisher {
+  padding-top: 8px;
+  border-top: 1px dashed color-mix(in srgb, var(--border) 65%, transparent);
+  font-size: 11.5px;
+}
 .player-head {
   display: flex;
   align-items: center;
@@ -954,6 +1025,21 @@ main {
   /* 源卡片保持单列满宽（不再双列），只放大内边距 */
   .card {
     padding: 18px 20px;
+  }
+  /* 播放器卡片：左区（名称 + 版本 + 支持平台）与右区（下载 + 两枚投票图标）同一行，
+     右区靠右、留出间距；<1024px 保持上面的上下堆叠 */
+  .player-main {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 20px;
+  }
+  .player-info {
+    flex: 1 1 auto;
+  }
+  .player-side {
+    flex: 0 1 auto;
+    justify-content: flex-end;
   }
 }
 
@@ -1650,10 +1736,10 @@ main {
 
 /* ---------- 播放器卡片（真实数据层 listPlayers）：下载 / 镜像 / 三态投票 ----------
    投票按钮要放「图标 + 计数」，故不复用纯图标的 .icon-btn，自成一类，尺寸仍是 44×44。
-   自己的选择用 data-mine="true" 高亮：
-     加热 = --orange 底 + #16181d 深字（白字在 #d97706 上仅 3.186:1 ✗；
+   自己的选择用 data-mine="true" 高亮（data-kind 取值仍是 heat|cool，用户可见文案为点赞/点踩）：
+     点赞 heat = --orange 底 + #16181d 深字（白字在 #d97706 上仅 3.186:1 ✗；
            深字 5.574:1 ✓，暗色主题 #fbbf24 上 10.638:1 ✓）
-     冷却 = --accent-solid 底 + --accent-fg 白字（5.148:1 ✓，同 .btn-primary） */
+     点踩 cool = --accent-solid 底 + --accent-fg 白字（5.148:1 ✓，同 .btn-primary） */
 .player-download .ms-icon {
   flex: 0 0 auto;
 }
@@ -1675,7 +1761,8 @@ main {
 
 .player-votes {
   display: grid;
-  gap: 6px;
+  /* 投票行 ←→ 引导行/错误行 的行距：8px（口径 6–8px），引导行永远在投票行下方独立一行 */
+  gap: 8px;
   min-width: 0;
 }
 .player-vote-row {
@@ -1741,10 +1828,13 @@ main {
   color: var(--accent-fg);
 }
 
-/* 未登录时点投票出现的引导行（内含 SignInButton） */
+/* 未登录时点投票出现的引导行（内含 SignInButton）：
+   恒在投票行**下方独立一行**（父 .player-votes 是 grid，天然换行、不与下载/投票同排），
+   内容右对齐到右区右缘；间距由 .player-votes 的 gap=8px 给出。 */
 .player-vote-signin {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 10px;
   flex-wrap: wrap;
   font-size: 13px;

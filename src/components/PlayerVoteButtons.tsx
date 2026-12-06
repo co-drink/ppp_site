@@ -6,7 +6,7 @@ import Icon from "@/components/Icon";
 import SignInButton from "@/components/SignInButton";
 import { AUTH_CHANGE_EVENT } from "@/lib/wallet-client";
 
-/** 我的三态：加热 / 冷却 / 未选择（与 `src/lib/players.ts` 的 `PlayerVoteState` 一致）。 */
+/** 我的三态：点赞（字段仍叫 `heat`）/ 点踩（字段仍叫 `cool`）/ 未选择（与 `src/lib/players.ts` 的 `PlayerVoteState` 一致）。 */
 type MyVote = "heat" | "cool" | null;
 
 type Props = {
@@ -20,7 +20,7 @@ type Props = {
 };
 
 /**
- * 播放器三态投票（加热 / 冷却 / 未选择，两者互斥）。
+ * 播放器三态投票（点赞 / 点踩 / 未选择，两者互斥）。
  * 只调 `POST /api/players/[id]/vote`：同一选项再点 → 传 `cancel` 回到未选择。
  * **不涉 TNT 账本**（不扣余额、不写 star_ledger）。
  * 成功后 `router.refresh()` 让服务端的计数与高亮重渲染。
@@ -85,12 +85,12 @@ export default function PlayerVoteButtons({ playerId, heat, cool, mine, address 
           data-kind="heat"
           data-mine={mine === "heat" ? "true" : undefined}
           aria-pressed={mine === "heat"}
-          aria-label="加热"
-          title="加热"
+          aria-label="点赞"
+          title="点赞"
           disabled={busy}
           onClick={() => void vote("heat")}
         >
-          <Icon name="explosion" size={20} />
+          <Icon name="thumb_up" size={20} />
           <span className="vote-count">{heat}</span>
         </button>
         <span className="vote-sep" aria-hidden="true">
@@ -102,12 +102,12 @@ export default function PlayerVoteButtons({ playerId, heat, cool, mine, address 
           data-kind="cool"
           data-mine={mine === "cool" ? "true" : undefined}
           aria-pressed={mine === "cool"}
-          aria-label="冷却"
-          title="冷却"
+          aria-label="点踩"
+          title="点踩"
           disabled={busy}
           onClick={() => void vote("cool")}
         >
-          <Icon name="ac_unit" size={20} />
+          <Icon name="thumb_down" size={20} />
           <span className="vote-count">{cool}</span>
         </button>
       </div>

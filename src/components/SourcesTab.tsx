@@ -30,11 +30,15 @@ type SourceRow = {
 /**
  * 首页源列表（普通用户向）。
  *
- * 只回答三件事：这是什么源（名称 + 一句通俗介绍）/ 能不能看（仅成人提示）/ 怎么用
- * （「导入到播放器」主按钮 + 导入链接行 + 更弱的「原始地址」行）。协议、哈希、源地址等工程细节一律不出现：
+ * 只回答三件事：这是什么源（名称 + 一句通俗介绍）/ 能不能看（仅限成人提示）/ 怎么用
+ * （「导入地址 + 展开/收起 + 复制 + 导入到播放器」合并成同一**核心行**，下面再给一行更弱的
+ * 「发布者 · 原始地址」底部行）。协议、哈希、源地址等工程细节一律不出现：
  * 复制值以 hex 形式放在 DOM 属性里，导入链接由浏览器端解码后交给播放器。
  *
- * 卡片底部另有元信息行 `发布者 {掩码地址|匿名提交} · {相对时间}`（弱化小字，见 `PublisherMeta`）。
+ * 满宽卡片排版（Kevin 2026-12-07 定）：头部行（名称 + 仅限成人徽标，**右上角**是「增加当量」
+ * 加热按钮）→ 描述行 → 核心行（地址 + 展开/收起 + 复制 + 导入按钮同一行）→ 底部弱化行
+ * `发布者 {掩码地址|匿名提交} · {相对时间}` + `原始地址` + 复制（`PublisherMeta`），
+ * **底部行之后不再有任何按钮**（「增加当量」已在头部右上）。
  */
 export default async function SourcesTab() {
   const rows = await query<SourceRow>(
@@ -62,6 +66,7 @@ export default async function SourcesTab() {
         const intro = plainIntro(s.description);
         return (
           <article className="card" key={s.id} data-source-id={s.id}>
+            {/* 头部行：左 = 名称 +（必要时）仅限成人徽标；右上角 = 「增加当量」加热按钮 */}
             <div className="card-head">
               <h3 className="card-title">{s.name}</h3>
               {matureFromRate(rate) && (
@@ -69,24 +74,29 @@ export default async function SourcesTab() {
                   仅限成人
                 </span>
               )}
+              <div className="card-head-actions">
+                <StakeButton sourceId={s.id} sourceName={s.name} address={address} />
+              </div>
             </div>
             {intro && <p className="card-desc">{intro}</p>}
-            <div className="card-primary">
+            {/* 核心行（同一 flex 行）：导入地址（收起态单行省略）+ 展开/收起 + 复制 + 「导入到播放器」。
+                明文只在浏览器端 useEffect 解码（SSR HTML / RSC payload 无 ppp://） */}
+            <div className="card-core">
+              <ImportUriRow code={hexEncode(importUri)} />
               <ImportPlayerButton code={hexEncode(importUri)} />
             </div>
-            {/* P1：导入链接（弱视觉，收起态；明文只在浏览器里点「展开」后才解码渲染） */}
-            <ImportUriRow code={hexEncode(importUri)} />
-            <div className="card-actions">
-              {/* 原始地址行：单行省略、无展开、纯图标复制（弱于上面的导入链接行） */}
+            {/* 底部弱化行：发布者 · 相对时间 + 原始地址 + 复制；此行之后卡片内不再有按钮
+                （原底部的「增加当量」已移到头部右上） */}
+            <div className="card-foot">
+              {/* 元信息行：发布者（掩码地址；无地址写「匿名提交」）· 相对时间 —— 弱于核心行 */}
+              <PublisherMeta
+                address={s.submitted_by_address}
+                at={s.created_at}
+                fallback="匿名提交"
+              />
+              {/* 原始地址行：单行省略、无展开、纯图标复制（弱于上面的核心行） */}
               <OriginalUrlRow code={hexEncode(s.url)} />
-              <StakeButton sourceId={s.id} sourceName={s.name} address={address} />
             </div>
-            {/* 元信息行：发布者（掩码地址；无地址写「匿名提交」）· 相对时间 —— 弱于主按钮 */}
-            <PublisherMeta
-              address={s.submitted_by_address}
-              at={s.created_at}
-              fallback="匿名提交"
-            />
           </article>
         );
       })}

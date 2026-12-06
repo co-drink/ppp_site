@@ -26,12 +26,21 @@ export const MATERIAL_SYMBOLS = {
   check: "M382-240 154-468l57-57 171 171 367-367 57 57-424 424Z",
   /** symbols/web/link/materialsymbolsoutlined/link_24px.svg（导入链接行首图标） */
   link: "M440-280H280q-83 0-141.5-58.5T80-480q0-83 58.5-141.5T280-680h160v80H280q-50 0-85 35t-35 85q0 50 35 85t85 35h160v80ZM320-440v-80h320v80H320Zm200 160v-80h160q50 0 85-35t35-85q0-50-35-85t-85-35H520v-80h160q83 0 141.5 58.5T880-480q0 83-58.5 141.5T680-280H520Z",
-  /** symbols/web/explosion/materialsymbolsoutlined/explosion_24px.svg（源卡片「增加当量」图标） */
+  /** symbols/web/explosion/materialsymbolsoutlined/explosion_24px.svg（历史：源卡片「增加当量」图标，现改用 local_fire_department；条目保留待统一清理） */
   explosion:
     "m480-281 59-59h81v-81l59-59-59-59v-81h-81l-59-59-59 59h-81v81l-59 59 59 59v81h81l59 59Zm0 253L346-160H160v-186L28-480l132-134v-186h186l134-132 134 132h186v186l132 134-132 134v186H614L480-28Zm0-112 100-100h140v-140l100-100-100-100v-140H580L480-820 380-720H240v140L140-480l100 100v140h140l100 100Zm0-340Z",
-  /** symbols/web/ac_unit/materialsymbolsoutlined/ac_unit_24px.svg（卡片「冷却」投票图标） */
+  /** symbols/web/ac_unit/materialsymbolsoutlined/ac_unit_24px.svg（历史：卡片「冷却」投票图标，现改用 thumb_down；条目保留待统一清理） */
   ac_unit:
     "M440-80v-166L310-118l-56-56 186-186v-80h-80L174-254l-56-56 128-130H80v-80h166L118-650l56-56 186 186h80v-80L254-786l56-56 130 128v-166h80v166l130-128 56 56-186 186v80h80l186-186 56 56-128 130h166v80H714l128 130-56 56-186-186h-80v80l186 186-56 56-130-128v166h-80Z",
+  /** symbols/web/local_fire_department/materialsymbolsoutlined/local_fire_department_24px.svg（源卡片「增加当量」按钮图标） */
+  local_fire_department:
+    "M240-400q0 52 21 98.5t60 81.5q-1-5-1-9v-9q0-32 12-60t35-51l113-111 113 111q23 23 35 51t12 60v9q0 4-1 9 39-35 60-81.5t21-98.5q0-50-18.5-94.5T648-574q-20 13-42 19.5t-45 6.5q-62 0-107.5-41T401-690q-39 33-69 68.5t-50.5 72Q261-513 250.5-475T240-400Zm240 52-57 56q-11 11-17 25t-6 29q0 32 23.5 55t56.5 23q33 0 56.5-23t23.5-55q0-16-6-29.5T537-292l-57-56Zm0-492v132q0 34 23.5 57t57.5 23q18 0 33.5-7.5T622-658l18-22q74 42 117 117t43 163q0 134-93 227T480-80q-134 0-227-93t-93-227q0-129 86.5-245T480-840Z",
+  /** symbols/web/thumb_up/materialsymbolsoutlined/thumb_up_24px.svg（播放器卡片「点赞」投票图标） */
+  thumb_up:
+    "M720-120H280v-520l280-280 50 50q7 7 11.5 19t4.5 23v14l-44 174h258q32 0 56 24t24 56v80q0 7-2 15t-4 15L794-168q-9 20-30 34t-44 14Zm-360-80h360l120-280v-80H480l54-220-174 174v406Zm0-406v406-406Zm-80-34v80H160v360h120v80H80v-520h200Z",
+  /** symbols/web/thumb_down/materialsymbolsoutlined/thumb_down_24px.svg（播放器卡片「点踩」投票图标） */
+  thumb_down:
+    "M240-840h440v520L400-40l-50-50q-7-7-11.5-19t-4.5-23v-14l44-174H120q-32 0-56-24t-24-56v-80q0-7 2-15t4-15l120-282q9-20 30-34t44-14Zm360 80H240L120-480v80h360l-54 220 174-174v406Zm0 406v-406 406Zm80 34v-80h120v-360H680v-80h200v520H680Z",
   /** symbols/web/download/materialsymbolsoutlined/download_24px.svg（播放器卡片「下载」按钮图标） */
   download:
     "M480-320 280-520l56-58 104 104v-326h80v326l104-104 56 58-200 200ZM240-160q-33 0-56.5-23.5T160-240v-120h80v120h480v-120h80v120q0 33-23.5 56.5T720-160H240Z",
