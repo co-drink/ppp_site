@@ -25,8 +25,8 @@ npm install
 npm run migrate   # 幂等建表（db/schema.sql），连接串取自 DATABASE_URL / ~/.config/ppp/neon.env
 npm run dev       # http://localhost:3100
 npm run build && npm start
-npm run sync-spec # 把 <repo>/docs/PPP.spec.md 同步到 site/content/PPP.spec.md
-npm run check-spec # 校验 content/ 副本与 docs/ 真源一致（不一致退出码 1）
+npm run sync-spec # 跨仓取上游真源（PPP_SPEC_SRC 或 GitHub）→ content/PPP.spec.md
+npm run check-spec # 校验 content/ 副本与上游真源一致（不一致 / 取不到上游均退出码 1）
 ```
 
 > `npm run dev` 与 `npm run build` 共用 `.next/`，**不要同时跑**（build 会覆盖 dev 的产物导致 500）。
@@ -34,14 +34,21 @@ npm run check-spec # 校验 content/ 副本与 docs/ 真源一致（不一致退
 ## 规范正文的真源与副本（`docs/` vs `content/`）
 
 - **规范真源在 `co-drink/ppp` 的 `docs/PPP.spec.md`**，只在那里改；本仓 `scripts/sync-spec.mjs` 不会写过去。
+- **本仓已从 ppp 仓拆出，仓内没有 `../docs`**，故 `sync-spec` **跨仓取源，两级**：
+  1. 环境变量优先：`PPP_SPEC_SRC=/abs/path/PPP.spec.md npm run sync-spec`；
+  2. 其次 GitHub：`raw.githubusercontent.com/co-drink/ppp/main/docs/PPP.spec.md`
+     （raw 404/失败再回退 API `contents`；私有仓用环境变量或 `~/.config/git/co-drink.env`
+     的 `GITHUB_TOKEN` 带 `Authorization: Bearer` —— **token 只在内存读取，不写进本仓任何文件**）。
 - **`content/PPP.spec.md` 是入库的构建副本**：`src/lib/spec.ts` 构建期优先读它，
   本仓因此不依赖 ppp 仓即可独立构建部署。
-- **改了 spec 必须跑 `npm run sync-spec`，并把 `site/content/PPP.spec.md` 与改动一起提交**
+- **改了 spec 必须跑 `npm run sync-spec`，并把 `content/PPP.spec.md` 与改动一起提交**
   （ppp 仓的 `docs/` 改动与本仓 `content/` 改动要同时提交）。
-- 提交前可跑 `npm run check-spec` 自检：副本与真源不一致会打印
+- 提交前可跑 `npm run check-spec` 自检：副本与上游真源不一致会打印
   「spec 已变更，请跑 npm run sync-spec」并以退出码 1 失败。
-- 真源缺失时（例如只拷贝了 `site/`）`sync-spec` **不报错**：打印提示后继续用已提交的
-  `content/` 副本，构建不受影响。
+- **两级都取不到上游时**（断网 / 私有仓无 token / `PPP_SPEC_SRC` 指向不存在的文件）：
+  打印「未取得上游规范，仅保留已提交副本（未同步）」；`sync-spec` 同步模式在
+  `content/` 副本存在时退出 0（**构建不受影响**），而 **`check-spec` 一律退出 1**
+  —— 拿不到上游就是「未知」，不得假绿。
 
 ## 环境变量（`site/.env.local`，已被 git 忽略）
 
