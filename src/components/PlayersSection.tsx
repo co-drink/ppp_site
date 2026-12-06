@@ -1,58 +1,92 @@
-import { PLAYERS } from "@/data/players";
+import Link from "next/link";
+import Icon from "@/components/Icon";
+import PlayerVoteButtons from "@/components/PlayerVoteButtons";
+import { playerDownloadUrl, listPlayers } from "@/lib/players";
+import { getSessionAddress } from "@/lib/session";
 
 /**
- * 「支持 PPP 的播放器」区块（P2，server component）。
+ * 「支持 PPP 的播放器」区块（server component）。
  *
- * 与首页「社区媒体源」并列（≥1024px 左右两列，<1024px 上下堆叠、排在媒体源之后）。
- * `downloadUrl === null` → 禁用态「即将提供」按钮（原生 disabled，不可聚焦/激活；
- * 同时保留 aria-disabled + title 说明）+ 小字备注；
- * 有地址时 → 普通 `<a>` 新窗口打开（target=_blank rel=noopener）。
+ * 数据来自真实数据层 `listPlayers(address)`（players + player_votes 聚合），
+ * **不再用 `src/data/players.ts` 的静态数组**。
+ *
+ * 卡片：名称 + 版本 + 平台 → 主按钮「下载」= `playerDownloadUrl(repoUrl)`
+ * （派生 = repoUrl + '/releases'，新窗口 target=_blank rel=noopener，.btn 自带 min-height 44）
+ * + 可选「国内镜像」弱化入口（仅当 `PLAYER_MIRROR_PREFIX` 非空，即 `mirrorUrl !== null`；
+ * 前缀为空时不渲染任何镜像入口，代码里不写死任何第三方加速域名）
+ * + 三态投票按钮区（加热 / 冷却 / 未选择，计数与自身高亮由服务端算好传给客户端组件）。
+ *
+ * ≥1024px 与首页「社区媒体源」左右两列，<1024px 上下堆叠、排在媒体源之后。
  */
-export default function PlayersSection() {
+export default async function PlayersSection() {
+  const address = await getSessionAddress();
+  const players = await listPlayers(address);
+
   return (
     <section id="players" className="home-players" aria-labelledby="players-title">
       <h2 className="section-title" id="players-title">
         支持 PPP 的播放器
       </h2>
-      <div className="players-list">
-        {PLAYERS.map((p) => {
-          const url = p.downloadUrl;
-          const pending = url === null;
-          const note = p.note ?? (pending ? "内测中" : "");
-          return (
-            <article className="player-card" key={p.id} data-player-id={p.id}>
-              <div className="player-head">
-                <h3 className="player-name">{p.name}</h3>
-                <span className="player-version">v{p.version}</span>
-              </div>
-              <p className="player-meta">支持平台：{p.platforms.join("、")}</p>
-              <div className="player-action">
-                {url === null ? (
-                  <>
-                    <button
-                      type="button"
-                      className="btn player-pending"
-                      disabled
-                      aria-disabled="true"
-                      title="暂无公开下载地址，内测中"
+
+      {players.length === 0 ? (
+        <div className="notice notice-empty" data-testid="players-empty">
+          还没有社区提交的播放器。
+          <Link className="btn" href="/submit?type=player">
+            提交播放器
+          </Link>
+        </div>
+      ) : (
+        <div className="players-list">
+          {players.map((p) => {
+            const downloadUrl = playerDownloadUrl(p.repoUrl);
+            const mirrorUrl = p.mirrorUrl;
+            return (
+              <article className="player-card" key={p.id} data-player-id={p.id}>
+                <div className="player-head">
+                  <h3 className="player-name">{p.name}</h3>
+                  {p.version && <span className="player-version">v{p.version}</span>}
+                </div>
+                <p className="player-meta">
+                  支持平台：{p.platforms.length > 0 ? p.platforms.join("、") : "未注明"}
+                </p>
+
+                <div className="player-action">
+                  <a
+                    className="btn btn-primary player-download"
+                    href={downloadUrl}
+                    target="_blank"
+                    rel="noopener"
+                    data-testid="player-download"
+                  >
+                    <Icon name="download" size={18} />
+                    下载
+                  </a>
+                  {/* 镜像入口只由 PLAYER_MIRROR_PREFIX 决定：空前缀 = mirrorUrl 为 null = 不渲染 */}
+                  {mirrorUrl && (
+                    <a
+                      className="player-mirror"
+                      href={mirrorUrl}
+                      target="_blank"
+                      rel="noopener"
+                      data-testid="player-mirror"
                     >
-                      即将提供
-                    </button>
-                    <p className="player-note">{note}</p>
-                  </>
-                ) : (
-                  <>
-                    <a className="btn" href={url} target="_blank" rel="noopener">
-                      获取播放器
+                      国内镜像
                     </a>
-                    {note && <p className="player-note">{note}</p>}
-                  </>
-                )}
-              </div>
-            </article>
-          );
-        })}
-      </div>
+                  )}
+                </div>
+
+                <PlayerVoteButtons
+                  playerId={p.id}
+                  heat={p.heat}
+                  cool={p.cool}
+                  mine={p.mine}
+                  address={address}
+                />
+              </article>
+            );
+          })}
+        </div>
+      )}
     </section>
   );
 }

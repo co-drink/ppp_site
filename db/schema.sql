@@ -212,3 +212,36 @@ CREATE TABLE IF NOT EXISTS source_stakes (
   PRIMARY KEY (source_id, address)
 );
 CREATE INDEX IF NOT EXISTS idx_source_stakes_address ON source_stakes (address);
+
+-- ── 播放器（社区提交，Kevin 2026-12-06）：players + player_votes ──
+-- 红线：
+--   · 播放器由社区提交，**必须带 GitHub 仓库地址**；卡片下载地址**派生**为
+--     repo_url + '/releases'（见 src/lib/players.ts#playerDownloadUrl），**不落库、不存死链**；
+--   · 热度是**三态投票**（加热 / 冷却 / 未选择），**与 TNT 账本完全无关**：
+--     不扣余额、不写 star_ledger、不碰 trust_weight；媒体源的 TNT 质押链路一字不改。
+CREATE TABLE IF NOT EXISTS players (
+  id serial PRIMARY KEY,
+  slug text NOT NULL UNIQUE,
+  name text NOT NULL,
+  platforms text[] NOT NULL DEFAULT '{}',
+  repo_url text NOT NULL,
+  version text,
+  status text NOT NULL DEFAULT 'active',
+  submitted_by_address text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+-- 同一 GitHub 仓库只收一次（大小写不敏感；uq_players_repo 冲突 = 「已存在」）。
+CREATE UNIQUE INDEX IF NOT EXISTS uq_players_repo ON players (lower(repo_url));
+
+-- 投票表：vote +1 = 加热、-1 = 冷却（CHECK 定死二值）。
+-- **三态由行存在性表达：无行 = 未选择**（同一选项再点 = 删行回未选择，见 setPlayerVote）。
+-- 主键 (address, player_id) = 每地址对每播放器至多一行 → 加热/冷却互斥、并发不产生重复行。
+CREATE TABLE IF NOT EXISTS player_votes (
+  address text NOT NULL,
+  player_id int NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+  vote smallint NOT NULL CHECK (vote IN (-1, 1)),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (address, player_id)
+);
+CREATE INDEX IF NOT EXISTS idx_player_votes_player ON player_votes (player_id);

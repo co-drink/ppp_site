@@ -1,25 +1,68 @@
+import Link from "next/link";
 import { getSessionAddress } from "@/lib/session";
 import { shortAddress } from "@/lib/format";
 import SubmitForm from "@/components/SubmitForm";
+import PlayerSubmitForm from "@/components/PlayerSubmitForm";
 import SignInButton from "@/components/SignInButton";
 
 export const dynamic = "force-dynamic";
 
 export const metadata = { title: "提交新源" };
 
-export default async function SubmitPage() {
+/**
+ * 提交页：`?type=player` → 播放器表单；**缺省（不带 type 或其它值）= 媒体源表单**，
+ * 现有行为不变。页内顶部两个入口切换（服务端 Link，无 JS 也能切）。
+ */
+export default async function SubmitPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ type?: string }>;
+}) {
+  const { type } = await searchParams;
+  const isPlayer = type === "player";
   const address = await getSessionAddress();
 
   return (
     <div>
-      <h1 className="page-title">提交新源</h1>
-      <p className="page-sub">
-        连接钱包后提交；提交成功即直接上线（status=active），无需人工审核。同一地址 24 小时最多提交 3
-        个源。源地址填 https 绝对地址；协议（L0 / PPP 插件 / HPP）、内容类型与描述由服务端读取源文档自动识别，
-        无需手动选择；<strong>评级也由服务端按源文档自动判定</strong>
-        （HPP 源一律 NC-17；PPP 插件与静态源看 <code>mature</code> 声明），提交后不可手改，
-        提交成功页会显示判定结果与来源。
-      </p>
+      <h1 className="page-title">{isPlayer ? "提交播放器" : "提交新源"}</h1>
+
+      <nav className="submit-type-switch" aria-label="提交类型">
+        <Link
+          href="/submit"
+          className="submit-type-tab"
+          aria-current={isPlayer ? undefined : "page"}
+          data-testid="submit-tab-source"
+        >
+          媒体源
+        </Link>
+        <Link
+          href="/submit?type=player"
+          className="submit-type-tab"
+          aria-current={isPlayer ? "page" : undefined}
+          data-testid="submit-tab-player"
+        >
+          播放器
+        </Link>
+      </nav>
+
+      {!isPlayer && (
+        <p className="page-sub">
+          连接钱包后提交；提交成功即直接上线（status=active），无需人工审核。同一地址 24 小时最多提交 3
+          个源。源地址填 https 绝对地址；协议（L0 / PPP 插件 / HPP）、内容类型与描述由服务端读取源文档自动识别，
+          无需手动选择；<strong>评级也由服务端按源文档自动判定</strong>
+          （HPP 源一律 NC-17；PPP 插件与静态源看 <code>mature</code>{" "}
+          声明），提交后不可手改，提交成功页会显示判定结果与来源。
+        </p>
+      )}
+
+      {isPlayer && (
+        <p className="page-sub">
+          播放器由<strong>社区提交</strong>，提交信息<strong>必含 GitHub 仓库地址</strong>
+          （只接受 https 的 <code>https://github.com/&lt;owner&gt;/&lt;repo&gt;</code>
+          ）。仓库必须公开且至少有一条 Release；提交成功即直接上线，同一地址 24 小时最多提交 3
+          个。下载地址不入库，由仓库地址派生（仓库地址 + <code>/releases</code>）。
+        </p>
+      )}
 
       {!address && (
         <div className="notice">
@@ -30,7 +73,7 @@ export default async function SubmitPage() {
 
       {address && <p className="page-sub">以 {shortAddress(address)} 的身份提交。</p>}
 
-      <SubmitForm />
+      {isPlayer ? <PlayerSubmitForm /> : <SubmitForm />}
     </div>
   );
 }

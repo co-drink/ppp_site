@@ -455,6 +455,12 @@ main {
   gap: 8px;
 }
 
+/* Material Symbols 内联图标（src/lib/material-symbols.ts，Apache-2.0，官方 path）：
+   无外链字体/CDN；按钮内 svg 块级化，避免行内基线造成的偏移 */
+.ms-icon {
+  display: block;
+}
+
 /* ---------- P1 卡片「导入链接」行：弱于主按钮的次要信息（明文点击展开才渲染） ---------- */
 .import-uri {
   display: grid;
@@ -475,6 +481,8 @@ main {
   min-width: 0;
   font-size: 13px;
   line-height: 1.5;
+  /* 单行固定高度：占位 \u00a0 → 解码后的地址，行高不跳 */
+  min-height: 1.5em;
   color: var(--muted);
   /* 收起态：单行省略 */
   white-space: nowrap;
@@ -492,22 +500,34 @@ main {
   user-select: text;
   -webkit-user-select: text;
 }
+/* 行首地址图标：弱化次要色，flex 收缩禁止（保证单行省略发生在文字上） */
+.import-uri-icon {
+  flex: 0 0 auto;
+  color: var(--muted);
+  opacity: 0.85;
+}
 .import-uri-actions {
   flex: 0 0 auto;
   display: inline-flex;
   gap: 6px;
 }
 .import-uri-btn {
-  min-height: 44px; /* 触控目标 ≥44 */
-  min-width: 44px;
-  padding: 0 10px;
+  /* 图标按钮：固定 44×44（border-box，含 1px 边框）触控目标，图标居中；
+     不再按文字按钮假设宽度（无文字、无横向 padding）。 */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
   background: transparent;
   border: 1px solid var(--border);
   border-radius: 8px;
   color: var(--muted);
-  font-size: 12.5px;
-  line-height: 1.2;
   cursor: pointer;
+}
+.import-uri-btn .ms-icon {
+  color: inherit;
 }
 .import-uri-btn:hover {
   color: var(--fg);
@@ -537,6 +557,108 @@ main {
   }
   .import-uri-status[data-state="fail"] {
     color: #f87171;
+  }
+}
+
+/* ---------- 纯图标按钮（44×44 触控目标）：卡片「增加当量」与原始地址行的复制 ---------- */
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.icon-btn .ms-icon {
+  color: inherit;
+}
+.icon-btn:hover {
+  color: var(--fg);
+  border-color: color-mix(in srgb, var(--fg) 25%, var(--border));
+}
+.icon-btn:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: 1px;
+}
+
+/* ---------- 卡片「原始地址」行：弱于上面的导入链接行（无展开/收起，不展示完整地址） ---------- */
+.original-url {
+  display: grid;
+  min-width: 0;
+  /* 弱行不铺满整行：地址固定在一段较窄的宽度里（见 .original-url-text 的 ch 上限），
+     「增加当量」图标按钮紧跟其后、同一行不换行（52px = 44px 按钮 + 8px gap） */
+  max-width: calc(100% - 52px);
+  flex: 0 1 auto;
+}
+.original-url-main {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.original-url-label {
+  flex: 0 0 auto;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--muted);
+  white-space: nowrap;
+}
+/* 截断地址：等宽 11px、次要色、单行省略（永远没有展开态）；
+   max-width 用 ch（≈40 字符）压制长地址 ⇒ 一律真截断，且不占满整行 */
+.original-url-text {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 40ch;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 本行的复制按钮再弱一档：无边框、无背景（hover 只提亮图标色） */
+.original-url .icon-btn,
+.original-url .icon-btn:hover {
+  border-color: transparent;
+}
+/* 反馈行：常驻一行（min-height 预留，出现/消失不抖动），role=status + aria-live 播报 */
+.original-url-status {
+  min-height: 1.4em;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+/* 状态色与导入链接行同口径（同一卡片底，实测比值见上方 .import-uri-status 注释）：
+   ok 浅 #15803d on #ffffff = 5.016:1 / 深 #4ade80 on #171a20 = 10.001:1；
+   fail 浅 #dc2626 = 4.829:1 / 深 #f87171 = 6.300:1 */
+.original-url-status[data-state="ok"] {
+  color: #15803d;
+}
+.original-url-status[data-state="fail"] {
+  color: #dc2626;
+}
+@media (prefers-color-scheme: dark) {
+  .original-url-status[data-state="ok"] {
+    color: #4ade80;
+  }
+  .original-url-status[data-state="fail"] {
+    color: #f87171;
+  }
+}
+/* 窄屏：仍保持一行（标签 + 省略地址 + 44px 复制），只收窄间距，不增大触控目标 */
+@media (max-width: 480px) {
+  .original-url-main {
+    gap: 4px;
+  }
+  .original-url-label {
+    font-size: 11px;
   }
 }
 
@@ -1052,6 +1174,10 @@ main {
   padding: 8px 12px;
   margin: 0 0 16px;
 }
+/* 顶部订阅提示行紧贴其下的 .spec-meta（两行合成一块，仅此一行新增样式） */
+.spec-meta.spec-sync {
+  margin-bottom: -8px;
+}
 
 .spec-body {
   background: var(--card);
@@ -1521,4 +1647,160 @@ main {
 .quick-entry:hover {
   text-decoration: none;
   opacity: 0.9;
+}
+
+/* ---------- 播放器卡片（真实数据层 listPlayers）：下载 / 镜像 / 三态投票 ----------
+   投票按钮要放「图标 + 计数」，故不复用纯图标的 .icon-btn，自成一类，尺寸仍是 44×44。
+   自己的选择用 data-mine="true" 高亮：
+     加热 = --orange 底 + #16181d 深字（白字在 #d97706 上仅 3.186:1 ✗；
+           深字 5.574:1 ✓，暗色主题 #fbbf24 上 10.638:1 ✓）
+     冷却 = --accent-solid 底 + --accent-fg 白字（5.148:1 ✓，同 .btn-primary） */
+.player-download .ms-icon {
+  flex: 0 0 auto;
+}
+
+/* 镜像入口：只在 PLAYER_MIRROR_PREFIX 非空时渲染（空 = 不出现任何镜像链接）。
+   弱化文字链，但触控高度仍保持 44。 */
+.player-mirror {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 12.5px;
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.player-mirror:hover {
+  color: var(--fg);
+}
+
+.player-votes {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.player-vote-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.vote-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  /* 计数 ≥3 位（128/9999）不再溢出：自适应宽度 + 两侧 8px 内边距，触控高度仍 44。 */
+  min-width: 44px;
+  width: auto;
+  height: 44px;
+  padding: 0 8px;
+  white-space: nowrap;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+}
+.vote-btn .ms-icon {
+  color: inherit;
+  flex: 0 0 auto;
+  /* 20 → 22px：小尺寸下蘑菇云发糊；仅投票按钮内图标，CSS 覆盖 svg 的 width/height 属性。 */
+  width: 22px;
+  height: 22px;
+}
+.vote-count {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.vote-sep {
+  color: var(--muted);
+  font-size: 13px;
+}
+.vote-btn:hover:not(:disabled) {
+  color: var(--fg);
+  border-color: color-mix(in srgb, var(--fg) 25%, var(--border));
+}
+.vote-btn:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: 1px;
+}
+.vote-btn:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+.vote-btn[data-mine="true"][data-kind="heat"] {
+  background: var(--orange);
+  border-color: var(--orange);
+  color: #16181d;
+}
+.vote-btn[data-mine="true"][data-kind="cool"] {
+  background: var(--accent-solid);
+  border-color: var(--accent-solid);
+  color: var(--accent-fg);
+}
+
+/* 未登录时点投票出现的引导行（内含 SignInButton） */
+.player-vote-signin {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* ---------- /submit 页内切换：媒体源 / 播放器（?type=player） ---------- */
+.submit-type-switch {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0 0 16px;
+}
+.submit-type-tab {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+.submit-type-tab:hover {
+  border-color: var(--accent);
+  color: var(--fg);
+  text-decoration: none;
+}
+.submit-type-tab[aria-current="page"] {
+  background: var(--accent-solid);
+  border-color: var(--accent-solid);
+  color: var(--accent-fg);
+}
+.submit-type-tab[aria-current="page"]:hover {
+  color: var(--accent-fg);
+}
+
+/* 播放器表单：平台多选（fieldset/legend 清掉浏览器默认边框与内边距） */
+.player-platforms {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  gap: 8px;
+}
+.player-platforms-legend {
+  padding: 0;
+  margin-bottom: 2px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.player-platform-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
 }

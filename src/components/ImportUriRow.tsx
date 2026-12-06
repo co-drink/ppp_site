@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { hexDecode } from "@/lib/plain";
 import { copyText } from "@/lib/clipboard";
+import Icon from "@/components/Icon";
 
 type CopyState = "idle" | "ok" | "fail";
 
@@ -10,27 +11,33 @@ type CopyState = "idle" | "ok" | "fail";
  * 卡片底部的弱化「导入链接」行（P1）：
  *
  * - 首页 SSR HTML / RSC payload 里不允许出现 `ppp://` 明文（Kevin 定），
- *   所以收起态只渲染占位文案，**完整地址只在用户点「展开」的那一刻**
- *   由 `hexDecode(code)` 解码写进 state 再渲染——初始 HTML 里没有明文。
- * - 展开后：等宽 11–12px、次要色 var(--muted)、word-break: break-all、可选中；
- * - 复制走 `copyText()`（带 execCommand 兜底），成功/失败都在本行的
- *   `role="status"` 行里可见反馈（aria-live=polite），该行 min-height 预留，
- *   文案出现/消失都不抖动；绝不静默。
+ *   所以服务端只下发 hex 的 `code`；明文在 **`useEffect` 里解码写进 state**
+ *   （只在浏览器跑，SSR 首屏渲染空占位），render 期与 useState 初始值都拿不到明文。
+ * - 收起态：直接显示地址本身，单行省略（`.import-uri-text` nowrap+ellipsis）；
+ *   解码完成前用 ` ` 占位保持行高，**不回退成「导入链接」文案**。
+ * - 展开态：等宽 11–12px、次要色 var(--muted)、word-break: break-all、可选中；
+ *   复制按钮可用。
+ * - 三个按钮（展开/收起/复制）用 Material Symbols 图标（`<Icon>`，内联 path，
+ *   无外链字体/CDN），点击目标 44×44；复制成功后图标临时换成 `check`，
+ *   状态行仍输出「已复制」/「复制失败」（role=status + aria-live=polite，绝不静默）。
  * - 视觉弱于主按钮「导入到播放器」：小字 + 次要色 + 极浅虚线分隔，主按钮仍是唯一主按钮。
  */
 export default function ImportUriRow({
   code,
-  label = "导入链接",
 }: {
   /** hex 编码的导入链接（与 ImportPlayerButton 的 `code` 一致，避免明文进 HTML）。 */
   code: string;
-  label?: string;
 }) {
   const [expanded, setExpanded] = useState(false);
-  /** 明文只在点击「展开」后写入；state 里存的始终是浏览器端解码结果。 */
+  /** 明文只由 useEffect 在浏览器端解码写入（SSR 首屏为空串 → 不进 HTML/RSC）。 */
   const [plain, setPlain] = useState("");
   const [state, setState] = useState<CopyState>("idle");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // 只在浏览器跑：挂载后解码一次，收起态就能显示地址本身。
+  useEffect(() => {
+    setPlain(hexDecode(code));
+  }, [code]);
 
   useEffect(() => {
     return () => {
@@ -39,7 +46,6 @@ export default function ImportUriRow({
   }, []);
 
   function toggle() {
-    if (!expanded) setPlain(hexDecode(code)); // 展开这一刻才解码
     setExpanded((v) => !v);
     setState("idle");
   }
@@ -55,12 +61,14 @@ export default function ImportUriRow({
   return (
     <div className="import-uri" data-testid="import-uri-row" data-expanded={expanded}>
       <div className="import-uri-main">
+        {/* 行首图标：让「这是一条地址」在收起/展开两态都可见（行内 svg 计数收起 2 / 展开 3）。 */}
+        <Icon name="link" size={16} className="import-uri-icon" />
         <span
           className={expanded ? "import-uri-text import-uri-text-full" : "import-uri-text"}
           data-testid="import-uri-text"
         >
-          {/* 收起态只写「导入链接」（窄卡片里长句会被省略号截断）；提示语由「展开」按钮 + aria-label 承担 */}
-          {expanded ? plain : label}
+          {/* 收起态：地址本身单行省略；解码完成前用 \u00a0 占位保持行高，不显示「导入链接」文案 */}
+          {plain || "\u00a0"}
         </span>
         <span className="import-uri-actions">
           <button
@@ -69,18 +77,21 @@ export default function ImportUriRow({
             onClick={toggle}
             aria-expanded={expanded}
             aria-label={expanded ? "收起导入链接" : "展开查看完整地址"}
+            title={expanded ? "收起导入链接" : "展开查看完整地址"}
             data-testid="import-uri-toggle"
           >
-            {expanded ? "收起" : "展开"}
+            <Icon name={expanded ? "expand_less" : "expand_more"} size={20} />
           </button>
           {expanded && (
             <button
               type="button"
               className="import-uri-btn"
               onClick={() => void onCopy()}
+              aria-label="复制导入链接"
+              title="复制导入链接"
               data-testid="import-uri-copy"
             >
-              复制
+              <Icon name={state === "ok" ? "check" : "content_copy"} size={20} />
             </button>
           )}
         </span>

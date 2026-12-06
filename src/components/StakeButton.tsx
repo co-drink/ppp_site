@@ -3,9 +3,12 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import SignInButton from "@/components/SignInButton";
+import Icon from "@/components/Icon";
 
 /**
- * 源卡片上的「🔥 加热」入口（内部仍是 stake/unstake 语义，只改用户可见口径）：
+ * 源卡片上的「增加当量」入口（内部仍是 stake/unstake 语义，只改用户可见口径）：
+ *   卡片上是一个**纯图标按钮**（Material Symbols `explosion`，无可见文字，
+ *   aria-label / title = 「增加当量」）。
  *   未登录 → 引导连接钱包；已登录 → 弹窗输入数量（显示可用余额）→ 提交后刷新列表，
  *   让按 trust_weight 的排序变化立刻可见。
  */
@@ -94,14 +97,21 @@ export default function StakeButton({
 
   return (
     <>
-      <button className="btn" type="button" onClick={() => void openDialog()}>
-        🔥 加热
+      <button
+        className="icon-btn"
+        type="button"
+        onClick={() => void openDialog()}
+        aria-label="增加当量"
+        title="增加当量"
+        data-testid="source-heat-btn"
+      >
+        <Icon name="explosion" size={20} />
       </button>
 
       {open && (
         <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={() => setOpen(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h3>🔥 加热「{sourceName}」</h3>
+            <h3>增加当量 ·「{sourceName}」</h3>
             <p className="chain-hint">
               可用余额：
               <strong data-testid="stake-available">
@@ -137,7 +147,7 @@ export default function StakeButton({
                 disabled={busy || !amount}
                 onClick={() => void submit()}
               >
-                {busy ? "提交中…" : "确认加热"}
+                {busy ? "提交中…" : "确认增加"}
               </button>
             </div>
           </div>

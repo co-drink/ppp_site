@@ -118,6 +118,8 @@ const TABLES = [
   "star_ledger",
   "star_deposits",
   "source_stakes",
+  "players",
+  "player_votes",
 ];
 
 const url = loadDatabaseUrl();
@@ -252,6 +254,27 @@ if (!idx.rows.length) throw new Error("uq_sources_url_norm 索引缺失");
 console.log(
   `sources.url_norm 列：存在；本次回填 ${backfilled} 行；uq_sources_url_norm 唯一索引：存在`
 );
+
+// ── 播放器种子（幂等，Kevin 2026-12-06）：LunaBox 首条社区播放器。──
+// ON CONFLICT DO NOTHING（无冲突目标 = 任何唯一键都不覆盖已有行）：连跑两次 npm run migrate
+// 只插一次，已有人工修改过的行**一字不改**；下载地址不入库（派生 = repo_url + '/releases'）。
+await client.query(
+  `insert into players (slug, name, platforms, repo_url, version, status)
+   values ('lunabox', 'LunaBox', array['macOS','Android','iOS'],
+           'https://github.com/cloud-cottage/lunabox', '1.0.0', 'active')
+   on conflict do nothing`
+);
+const lunabox = await client.query(
+  "select id, slug, name, platforms, repo_url, version, status from players where slug = 'lunabox'"
+);
+if (!lunabox.rows.length) throw new Error("players 种子缺失：lunabox 未写入");
+{
+  const r = lunabox.rows[0];
+  console.log(
+    `players 种子：lunabox 已就位（id=${r.id} name=${r.name} platforms={${r.platforms.join(",")}} ` +
+      `repo_url=${r.repo_url} version=${r.version} status=${r.status}；ON CONFLICT 不覆盖已有行）`
+  );
+}
 
 for (const t of TABLES) {
   console.log(`表 ${t}: ${existing.has(t) ? "已存在（幂等跳过建表，索引/列改名已确保存在）" : "已创建"}`);

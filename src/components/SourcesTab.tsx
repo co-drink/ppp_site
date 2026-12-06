@@ -4,9 +4,9 @@ import { buildSourceImportUri } from "@/lib/source-hash";
 import { query } from "@/lib/db";
 import { getSessionAddress } from "@/lib/session";
 import { hexEncode, plainIntro } from "@/lib/plain";
-import CopyButton from "@/components/CopyButton";
 import ImportPlayerButton from "@/components/ImportPlayerButton";
 import ImportUriRow from "@/components/ImportUriRow";
+import OriginalUrlRow from "@/components/OriginalUrlRow";
 import StakeButton from "@/components/StakeButton";
 
 type SourceRow = {
@@ -30,7 +30,7 @@ type SourceRow = {
  * 首页源列表（普通用户向）。
  *
  * 只回答三件事：这是什么源（名称 + 一句通俗介绍）/ 能不能看（仅成人提示）/ 怎么用
- * （「导入到播放器」主按钮 + 弱化复制按钮）。协议、哈希、源地址等工程细节一律不出现：
+ * （「导入到播放器」主按钮 + 导入链接行 + 更弱的「原始地址」行）。协议、哈希、源地址等工程细节一律不出现：
  * 复制值以 hex 形式放在 DOM 属性里，导入链接由浏览器端解码后交给播放器。
  */
 export default async function SourcesTab() {
@@ -74,7 +74,8 @@ export default async function SourcesTab() {
             {/* P1：导入链接（弱视觉，收起态；明文只在浏览器里点「展开」后才解码渲染） */}
             <ImportUriRow code={hexEncode(importUri)} />
             <div className="card-actions">
-              <CopyButton code={hexEncode(s.url)} label="复制源地址" />
+              {/* 原始地址行：单行省略、无展开、纯图标复制（弱于上面的导入链接行） */}
+              <OriginalUrlRow code={hexEncode(s.url)} />
               <StakeButton sourceId={s.id} sourceName={s.name} address={address} />
             </div>
           </article>
