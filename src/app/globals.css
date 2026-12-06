@@ -1,10 +1,20 @@
+/* ---------- P4 品牌色（对比度为 node 实测 WCAG 相对亮度比值，非口算） ----------
+   #0071BB 对白字 5.148:1 ⇒ 主按钮可用（≥4.5）
+   #005FA3 对白字 6.633:1 ⇒ hover/active 可用
+   #0060B6 对白字 6.271:1、#0480BE 对白字 4.342:1 ⇒ #0480BE 只能做图形或
+   ≥19px 粗体文字（品牌渐变/磁贴用它），**不得**做小字按钮底色 */
 :root {
   --bg: #f7f8fa;
   --fg: #16181d;
   --muted: #5c6470;
   --card: #ffffff;
   --border: #e2e5ea;
-  --accent: #2563eb;
+  /* 主色：文字 / 链接 / 描边 */
+  --accent: #0071BB;
+  /* 实心底色（主按钮等 background+--accent-fg 组合）；浅色下与 --accent 同值 */
+  --accent-solid: #0071BB;
+  /* hover / active */
+  --accent-hover: #005FA3;
   --accent-fg: #ffffff;
   --green: #16a34a;
   --green-bg: #e7f7ee;
@@ -22,8 +32,15 @@
     --muted: #9aa2ad;
     --card: #171a20;
     --border: #2a2f38;
-    --accent: #60a5fa;
-    --accent-fg: #0b1020;
+    /* 暗底上 #0071BB 当文字只有 3.642:1（#171a20 上 3.385:1），不合格；
+       故暗色的 --accent 提亮一档到 #4DA6F0：对 #101216 实测 7.167:1、
+       对卡片 #171a20 6.662:1、对 #1d212a 6.160:1，链接/文字全部 ≥4.5。
+       实心底（主按钮）仍走 --accent-solid #0071BB + 纯白字 = 5.148:1 ≥4.5，
+       hover 换 #005FA3 = 6.633:1；因此主按钮白字在暗色下同样达标。 */
+    --accent: #4DA6F0;
+    --accent-solid: #0071BB;
+    --accent-hover: #005FA3;
+    --accent-fg: #ffffff;
     --green: #4ade80;
     --green-bg: #10291a;
     --orange: #fbbf24;
@@ -239,13 +256,16 @@ main {
   opacity: 0.55;
   cursor: not-allowed;
 }
+/* 实心底：background 用 --accent-solid（暗色下仍是 #0071BB），白字 5.148:1 ≥4.5 */
 .btn-primary {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-solid);
+  border-color: var(--accent-solid);
   color: var(--accent-fg);
 }
 .btn-primary:hover {
-  filter: brightness(1.06);
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+  color: var(--accent-fg);
 }
 .btn-danger {
   color: #dc2626;
@@ -435,6 +455,91 @@ main {
   gap: 8px;
 }
 
+/* ---------- P1 卡片「导入链接」行：弱于主按钮的次要信息（明文点击展开才渲染） ---------- */
+.import-uri {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  /* 极浅虚线分隔：不用实线边框，视觉弱于主按钮 */
+  border-top: 1px dashed color-mix(in srgb, var(--border) 65%, transparent);
+  padding-top: 6px;
+}
+.import-uri-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.import-uri-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+  /* 收起态：单行省略 */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 展开态：完整地址，等宽 11–12px、次要色、自动折行、可选中 */
+.import-uri-text-full {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  font-size: 12px;
+  line-height: 1.55;
+  white-space: normal;
+  word-break: break-all;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.import-uri-actions {
+  flex: 0 0 auto;
+  display: inline-flex;
+  gap: 6px;
+}
+.import-uri-btn {
+  min-height: 44px; /* 触控目标 ≥44 */
+  min-width: 44px;
+  padding: 0 10px;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.2;
+  cursor: pointer;
+}
+.import-uri-btn:hover {
+  color: var(--fg);
+  border-color: color-mix(in srgb, var(--fg) 25%, var(--border));
+}
+/* 反馈行：常驻一行（min-height 预留，出现/消失不抖动），role=status + aria-live 播报 */
+.import-uri-status {
+  min-height: 1.5em;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+/* 状态色对卡片实底（浅 #ffffff / 深 #171a20）均 ≥4.5:1，node 实测 WCAG 比值：
+   ok   浅 #15803d on #ffffff = 5.016:1（改前 var(--green) #16a34a 仅 3.296:1 ✗）
+   fail 浅 #dc2626 on #ffffff = 4.829:1 ✓（保持不变） */
+.import-uri-status[data-state="ok"] {
+  color: #15803d;
+}
+.import-uri-status[data-state="fail"] {
+  color: #dc2626;
+}
+/* 深色主题：卡片 #171a20。fail 改前 #dc2626 仅 3.608:1 ✗ → #f87171 = 6.300:1 ✓；
+   ok #4ade80 = 10.001:1 ✓（维持 var(--green) 深色值） */
+@media (prefers-color-scheme: dark) {
+  .import-uri-status[data-state="ok"] {
+    color: #4ade80;
+  }
+  .import-uri-status[data-state="fail"] {
+    color: #f87171;
+  }
+}
+
 /* /submit：导入链接实时预览（预留高度，出现/消失不抖动） */
 .url-preview {
   min-height: 1.5em;
@@ -588,6 +693,96 @@ main {
   font-size: 18px;
   font-weight: 700;
   margin: 0 0 10px;
+}
+
+/* ---------- P2 首页两栏：社区媒体源（左）+ 支持 PPP 的播放器（右） ----------
+   移动优先：默认单列上下堆叠（播放器在媒体源之后）；≥1024px 左右并列。
+   两栏都 minmax(0, …) + min-width:0，保证不横向溢出。 */
+.home-cols {
+  display: grid;
+  gap: 22px;
+  min-width: 0;
+}
+.home-players {
+  scroll-margin-top: calc(var(--header-h) + 12px);
+  min-width: 0;
+}
+.players-list {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.player-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 16px;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.player-card:hover {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+}
+.player-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.player-name {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.player-version {
+  font-size: 12.5px;
+  color: var(--muted);
+  background: var(--code-bg);
+  border-radius: 999px;
+  padding: 1px 9px;
+  white-space: nowrap;
+}
+.player-meta {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.player-action {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+.player-note {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+/* downloadUrl === null：禁用态「即将提供」（.btn 自带 min-height 44 触控达标）。
+   选择器提到 .btn.player-pending：原生 disabled 后 .btn:disabled{opacity:.55} 会命中，
+   这里保持改前的 opacity .6，视觉样式不变。 */
+.btn.player-pending {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.player-pending:hover {
+  border-color: var(--border);
+  color: var(--fg);
+}
+
+@media (min-width: 1024px) {
+  /* 媒体源列更宽（源卡片内部仍是两列），播放器列按视觉平衡收窄；两者并排不溢出 */
+  .home-cols {
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+    gap: 24px;
+    align-items: start;
+  }
 }
 
 /* 平板/桌面：左文案 + 右要点 两栏 */
@@ -749,9 +944,17 @@ main {
   outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
   outline-offset: 1px;
 }
+/* 表单错误：浅色 #dc2626 实测 on #ffffff 4.829:1、on #f7f8fa 4.545:1 ✓ 保持不变。
+   深色页面底 #101216 上 #dc2626 仅 3.882:1 ✗（/wallet「收款地址未配置」即此场景）
+   → 深色提亮到 #f87171：on #101216 = 6.778:1、on 卡片 #171a20 = 6.300:1 ✓ */
 .form-error {
   color: #dc2626;
   font-size: 13px;
+}
+@media (prefers-color-scheme: dark) {
+  .form-error {
+    color: #f87171;
+  }
 }
 .form-ok {
   color: var(--green);
@@ -1304,10 +1507,10 @@ main {
   color: var(--muted);
   margin: 4px 0 0;
 }
-/* 入口链接（/spec 顶部、首页） */
+/* 入口链接（/spec 顶部、首页）：14px/600 小字 + 白字 ⇒ 底色必须走 --accent-solid（5.148:1） */
 .quick-entry {
   display: inline-block;
-  background: var(--accent);
+  background: var(--accent-solid);
   color: var(--accent-fg);
   font-weight: 600;
   font-size: 14px;

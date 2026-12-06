@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import SignInButton from "@/components/SignInButton";
 
 /**
- * 源卡片上的「质押 Star」入口：
+ * 源卡片上的「🔥 加热」入口（内部仍是 stake/unstake 语义，只改用户可见口径）：
  *   未登录 → 引导连接钱包；已登录 → 弹窗输入数量（显示可用余额）→ 提交后刷新列表，
  *   让按 trust_weight 的排序变化立刻可见。
  */
@@ -27,7 +27,7 @@ export default function StakeButton({
   const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
 
   const ERROR_TEXT: Record<string, string> = {
-    INSUFFICIENT_BALANCE: "可用 Star 不足",
+    INSUFFICIENT_BALANCE: "可用 TNT 不足",
     UNAUTHENTICATED: "请先连接钱包",
     SOURCE_NOT_FOUND: "源不存在",
     INVALID_AMOUNT: "金额必须是正数且最多 6 位小数",
@@ -66,12 +66,12 @@ export default function StakeButton({
         trustWeight?: number;
       };
       if (!res.ok) {
-        setMsg({ kind: "err", text: ERROR_TEXT[json?.error ?? ""] ?? `质押失败（${json?.error ?? res.status}）` });
+        setMsg({ kind: "err", text: ERROR_TEXT[json?.error ?? ""] ?? `加热失败（${json?.error ?? res.status}）` });
         return;
       }
       setMsg({
         kind: "ok",
-        text: `已质押 ${amount} Star 到「${sourceName}」，该源 trust_weight = ${json.trustWeight}`,
+        text: `已为「${sourceName}」提高了 ${amount} Mt TNT 当量的辐射值。`,
       });
       setAvailable(typeof json.available === "number" ? json.available : null);
       setAmount("");
@@ -86,8 +86,8 @@ export default function StakeButton({
   if (askLogin) {
     return (
       <span className="auth-bar">
-        <SignInButton label="连接钱包后质押" />
-        <span className="auth-note">质押 Star 需要先连接钱包</span>
+        <SignInButton label="连接钱包后加热" />
+        <span className="auth-note">加热需要先连接钱包</span>
       </span>
     );
   }
@@ -95,23 +95,24 @@ export default function StakeButton({
   return (
     <>
       <button className="btn" type="button" onClick={() => void openDialog()}>
-        ★ 质押 Star
+        🔥 加热
       </button>
 
       {open && (
         <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={() => setOpen(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h3>质押 Star 到「{sourceName}」</h3>
+            <h3>🔥 加热「{sourceName}」</h3>
             <p className="chain-hint">
               可用余额：
               <strong data-testid="stake-available">
-                {available === null ? "读取中…" : `${available} Star`}
+                {available === null ? "读取中…" : `${available} Mt TNT`}
               </strong>
               <br />
-              质押后随时可撤回，Star 不消耗。
+              加热后随时可冷却，TNT 不消耗。
             </p>
+            <p className="chain-hint">该内容热度正在升高，吸热导致趋于剧烈。</p>
             <div className="field">
-              <label htmlFor={`stake-amount-${sourceId}`}>数量</label>
+              <label htmlFor={`stake-amount-${sourceId}`}>数量（Mt TNT）</label>
               <input
                 id={`stake-amount-${sourceId}`}
                 type="text"
@@ -136,7 +137,7 @@ export default function StakeButton({
                 disabled={busy || !amount}
                 onClick={() => void submit()}
               >
-                {busy ? "提交中…" : "确认质押"}
+                {busy ? "提交中…" : "确认加热"}
               </button>
             </div>
           </div>

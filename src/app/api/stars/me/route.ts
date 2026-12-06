@@ -54,7 +54,8 @@ export async function GET() {
       deposits: deposits.map((d) => ({
         txHash: d.tx_hash,
         usdcAmount: Number(d.usdc_amount),
-        stars: Number(d.stars),
+        stars: Number(d.stars), // 旧字段，保留不删（不破坏旧调用方）
+        tnt: Number(d.stars), // 与 stars 同值的 TNT 口径新字段
         blockNumber: d.block_number === null ? null : Number(d.block_number),
         logIndex: d.log_index ?? null,
         createdAt: d.created_at,

@@ -6,6 +6,7 @@ import { getSessionAddress } from "@/lib/session";
 import { hexEncode, plainIntro } from "@/lib/plain";
 import CopyButton from "@/components/CopyButton";
 import ImportPlayerButton from "@/components/ImportPlayerButton";
+import ImportUriRow from "@/components/ImportUriRow";
 import StakeButton from "@/components/StakeButton";
 
 type SourceRow = {
@@ -70,6 +71,8 @@ export default async function SourcesTab() {
             <div className="card-primary">
               <ImportPlayerButton code={hexEncode(importUri)} />
             </div>
+            {/* P1：导入链接（弱视觉，收起态；明文只在浏览器里点「展开」后才解码渲染） */}
+            <ImportUriRow code={hexEncode(importUri)} />
             <div className="card-actions">
               <CopyButton code={hexEncode(s.url)} label="复制源地址" />
               <StakeButton sourceId={s.id} sourceName={s.name} address={address} />

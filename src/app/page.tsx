@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { permanentRedirect } from "next/navigation";
 import SourcesTab from "@/components/SourcesTab";
+import PlayersSection from "@/components/PlayersSection";
 
 export const dynamic = "force-dynamic";
 
@@ -79,10 +80,15 @@ export default async function HomePage({
         </div>
       </section>
 
-      <section id="sources" className="home-sources" aria-label="社区媒体源列表">
-        <h2 className="section-title">社区媒体源</h2>
-        <SourcesTab />
-      </section>
+      {/* P2：媒体源（左）+ 支持 PPP 的播放器（右），≥1024px 并列，以下上下堆叠 */}
+      <div className="home-cols">
+        <section id="sources" className="home-sources" aria-label="社区媒体源列表">
+          <h2 className="section-title">社区媒体源</h2>
+          <SourcesTab />
+        </section>
+
+        <PlayersSection />
+      </div>
     </div>
   );
 }

@@ -143,6 +143,7 @@ ALTER TABLE sources ADD COLUMN IF NOT EXISTS trust_weight numeric(20,6) NOT NULL
 
 -- 2) 账本：delta > 0 入账、< 0 质押流出；available = sum(delta)。
 --    unique(kind, ref) 部分唯一索引 = 幂等防双花的关键（deposit 的 ref = tx_hash）。
+--    内部表名保留 star_ledger；用户可见口径统一为 TNT / Mt。
 CREATE TABLE IF NOT EXISTS star_ledger (
   id bigserial PRIMARY KEY,
   address text NOT NULL,

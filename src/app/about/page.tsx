@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { buildImportUri } from "@/lib/ppp-uri";
+import BrandLogo from "@/components/BrandLogo";
 
 export const metadata = { title: "关于" };
 
@@ -8,7 +9,7 @@ export default function AboutPage() {
   return (
     <div>
       <div className="about-head">
-        <img src="/ppp-icon.svg" alt="PPP" width={64} height={64} className="about-logo" />
+        <BrandLogo className="about-logo" />
         <div>
           <h1 className="page-title">关于 PPP</h1>
           <p className="about-tagline">

@@ -204,7 +204,7 @@ export async function stakeStars(
       );
       const availableMicro = toMicro(bal[0]?.v ?? "0");
       if (availableMicro < micro) {
-        throw new StarsError("INSUFFICIENT_BALANCE", 400, "可用 Star 不足", {
+        throw new StarsError("INSUFFICIENT_BALANCE", 400, "可用 TNT 不足", {
           available: Number(fromMicro(availableMicro)),
           requested: Number(amount),
         });
@@ -260,7 +260,7 @@ export async function unstakeStars(
       );
       const heldMicro = toMicro(held[0]?.v ?? "0");
       if (heldMicro < micro) {
-        throw new StarsError("INSUFFICIENT_STAKE", 400, "该源上的已质押 Star 不足", {
+        throw new StarsError("INSUFFICIENT_STAKE", 400, "该源上已加热的 TNT 不足", {
           staked: Number(fromMicro(heldMicro)),
           requested: Number(amount),
         });
