@@ -473,15 +473,153 @@ main {
   overflow-wrap: anywhere;
 }
 
-/* 首页头部：一句说明 + 「我也要提交」入口 */
-.home-head {
-  margin-bottom: 18px;
+/* ---------- 首页 HERO：普通用户向的一屏价值介绍（移动优先） ---------- */
+.hero {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  gap: 16px;
+  margin-bottom: 20px;
+  padding: 20px 18px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  /* 纯 CSS 渐变背景，不引外部图片 */
+  background:
+    radial-gradient(
+      120% 100% at 0% 0%,
+      color-mix(in srgb, var(--accent) 18%, transparent),
+      transparent 55%
+    ),
+    radial-gradient(
+      80% 90% at 100% 0%,
+      color-mix(in srgb, var(--green) 14%, transparent),
+      transparent 60%
+    ),
+    var(--card);
 }
-.home-head .page-sub {
-  margin-bottom: 12px;
+.hero-title {
+  margin: 0 0 8px;
+  font-size: 26px; /* 390px 下收一号，标题最多折两行 */
+  line-height: 1.28;
+  font-weight: 700;
+  letter-spacing: -0.01em;
 }
-.home-cta {
-  display: inline-flex;
+.hero-sub {
+  margin: 0 0 16px;
+  color: var(--muted);
+  font-size: 15px;
+  max-width: 46ch;
+}
+.hero-cta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.hero-cta .btn {
+  flex: 1 1 132px; /* 390px 两颗并排不溢出，更窄则自动换行 */
+}
+.hero-groups {
+  display: grid;
+  gap: 10px;
+}
+.hero-group {
+  margin: 0;
+  padding: 12px 12px 10px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+}
+/* 组标题：小号、字重轻，绝不压过 H1 */
+.hero-group-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+.hero-group-title::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex: 0 0 auto;
+}
+.hero-group:first-child .hero-group-title::before {
+  background: var(--green);
+}
+.hero-points {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hero-point {
+  margin: 0;
+}
+.hero-point-title {
+  margin: 0 0 1px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.hero-point-title::before {
+  content: "✓ ";
+  color: var(--green);
+}
+.hero-point-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+/* 源列表：锚点滚动时避开吸顶导航 */
+.home-sources {
+  scroll-margin-top: calc(var(--header-h) + 12px);
+}
+.section-title {
+  font-size: 18px;
+  font-weight: 700;
+  margin: 0 0 10px;
+}
+
+/* 平板/桌面：左文案 + 右要点 两栏 */
+@media (min-width: 800px) {
+  .hero {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    gap: 28px;
+    align-items: center;
+    padding: 30px 32px;
+  }
+  .hero-title {
+    font-size: 34px;
+  }
+  .hero-sub {
+    font-size: 16px;
+    margin-bottom: 20px;
+  }
+  .hero-cta .btn {
+    flex: 0 0 auto;
+    min-width: 140px;
+  }
+  .hero-groups {
+    gap: 12px;
+  }
+  .hero-group {
+    padding: 14px 14px 12px;
+  }
+}
+
+/* 宽屏：两组左右并排 */
+@media (min-width: 1024px) {
+  .hero-groups {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
 }
 
 /* 空列表 */
