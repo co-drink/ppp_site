@@ -1,0 +1,32 @@
+import { fmtAgo, isZeroAddress, shortAddress, type TimeInput } from "@/lib/format";
+
+/**
+ * 卡片元信息行（媒体源卡片 / 播放器卡片共用）：`发布者 {掩码地址} · {相对时间}`。
+ *
+ * - 地址用 `shortAddress()` 掩码（`0x1234…abcd`）；`title` 给完整地址便于核对。
+ * - 无地址时不编造：由调用方给 `fallback` 文案（媒体源「匿名提交」/ 播放器「团队录入」），
+ *   此时**不渲染 title**。
+ * - 全零地址（`0x000…000`，seed 库真值，非 NULL）同样视为「未提供」⇒ 走 fallback，
+ *   不给用户看 `发布者 0x0000…0000`。
+ * - 视觉：12px + `var(--muted)` 小字，弱于卡片主按钮；允许折行。
+ */
+export default function PublisherMeta({
+  address,
+  at,
+  fallback,
+}: {
+  /** 完整提交人地址（空 / 全零 `0x000…000` 均不给 title）。 */
+  address: string | null | undefined;
+  /** 发布时间（`created_at`：string / Date / 时间戳均可）。 */
+  at: TimeInput;
+  /** 无地址时的占位文案，不编造地址。 */
+  fallback: string;
+}) {
+  const masked = isZeroAddress(address) ? null : shortAddress(address);
+  const full = masked && address ? address.trim() : null;
+  return (
+    <p className="card-publisher" data-testid="card-publisher" title={full ?? undefined}>
+      发布者 {masked ?? fallback} · {fmtAgo(at)}
+    </p>
+  );
+}

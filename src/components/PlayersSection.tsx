@@ -1,6 +1,7 @@
 import Link from "next/link";
 import Icon from "@/components/Icon";
 import PlayerVoteButtons from "@/components/PlayerVoteButtons";
+import PublisherMeta from "@/components/PublisherMeta";
 import { playerDownloadUrl, listPlayers } from "@/lib/players";
 import { getSessionAddress } from "@/lib/session";
 
@@ -16,7 +17,10 @@ import { getSessionAddress } from "@/lib/session";
  * 前缀为空时不渲染任何镜像入口，代码里不写死任何第三方加速域名）
  * + 三态投票按钮区（加热 / 冷却 / 未选择，计数与自身高亮由服务端算好传给客户端组件）。
  *
- * ≥1024px 与首页「社区媒体源」左右两列，<1024px 上下堆叠、排在媒体源之后。
+ * 卡片底部元信息行 `发布者 {掩码地址|团队录入} · {相对时间}`（弱化小字，见 `PublisherMeta`；
+ * seed 数据无提交人 ⇒ 写「团队录入」，不编造地址）。
+ *
+ * 与首页「社区媒体源」上下堆叠、播放器在上（Kevin 2026-12-06 定：卡片一律单列满宽，不再左右并列）。
  */
 export default async function PlayersSection() {
   const address = await getSessionAddress();
@@ -81,6 +85,13 @@ export default async function PlayersSection() {
                   cool={p.cool}
                   mine={p.mine}
                   address={address}
+                />
+
+                {/* 元信息行：发布者（掩码地址；无地址写「团队录入」）· 相对时间 —— 弱于下载/投票 */}
+                <PublisherMeta
+                  address={p.submittedByAddress}
+                  at={p.createdAt}
+                  fallback="团队录入"
                 />
               </article>
             );

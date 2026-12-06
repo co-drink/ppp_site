@@ -7,6 +7,7 @@ import { hexEncode, plainIntro } from "@/lib/plain";
 import ImportPlayerButton from "@/components/ImportPlayerButton";
 import ImportUriRow from "@/components/ImportUriRow";
 import OriginalUrlRow from "@/components/OriginalUrlRow";
+import PublisherMeta from "@/components/PublisherMeta";
 import StakeButton from "@/components/StakeButton";
 
 type SourceRow = {
@@ -32,6 +33,8 @@ type SourceRow = {
  * 只回答三件事：这是什么源（名称 + 一句通俗介绍）/ 能不能看（仅成人提示）/ 怎么用
  * （「导入到播放器」主按钮 + 导入链接行 + 更弱的「原始地址」行）。协议、哈希、源地址等工程细节一律不出现：
  * 复制值以 hex 形式放在 DOM 属性里，导入链接由浏览器端解码后交给播放器。
+ *
+ * 卡片底部另有元信息行 `发布者 {掩码地址|匿名提交} · {相对时间}`（弱化小字，见 `PublisherMeta`）。
  */
 export default async function SourcesTab() {
   const rows = await query<SourceRow>(
@@ -78,6 +81,12 @@ export default async function SourcesTab() {
               <OriginalUrlRow code={hexEncode(s.url)} />
               <StakeButton sourceId={s.id} sourceName={s.name} address={address} />
             </div>
+            {/* 元信息行：发布者（掩码地址；无地址写「匿名提交」）· 相对时间 —— 弱于主按钮 */}
+            <PublisherMeta
+              address={s.submitted_by_address}
+              at={s.created_at}
+              fallback="匿名提交"
+            />
           </article>
         );
       })}

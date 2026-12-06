@@ -80,14 +80,15 @@ export default async function HomePage({
         </div>
       </section>
 
-      {/* P2：媒体源（左）+ 支持 PPP 的播放器（右），≥1024px 并列，以下上下堆叠 */}
+      {/* 首页两容器上下堆叠、均满宽：先播放器（支持 PPP 的播放器）→ 再媒体源（社区媒体源）。
+          卡片一律单列满宽（Kevin 2026-12-06 定，覆盖旧「≥1024px 左右并列」口径）。 */}
       <div className="home-cols">
+        <PlayersSection />
+
         <section id="sources" className="home-sources" aria-label="社区媒体源列表">
           <h2 className="section-title">社区媒体源</h2>
           <SourcesTab />
         </section>
-
-        <PlayersSection />
       </div>
     </div>
   );

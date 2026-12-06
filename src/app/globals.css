@@ -322,7 +322,7 @@ main {
   max-width: 52ch;
 }
 
-/* ---------- 源卡片（手机单列；≥1024px 两列） ---------- */
+/* ---------- 源卡片（始终单列满宽：Kevin 2026-12-06 定，所有卡片占一整行） ---------- */
 .card-list {
   display: grid;
   gap: 12px;
@@ -453,6 +453,16 @@ main {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+
+/* 卡片元信息行：`发布者 {掩码地址} · {相对时间}`（PublisherMeta）。
+   弱化小字：12px + 次要色，可折行；视觉必须弱于卡片主按钮。 */
+.card-publisher {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+  overflow-wrap: anywhere;
 }
 
 /* Material Symbols 内联图标（src/lib/material-symbols.ts，Apache-2.0，官方 path）：
@@ -817,11 +827,12 @@ main {
   margin: 0 0 10px;
 }
 
-/* ---------- P2 首页两栏：社区媒体源（左）+ 支持 PPP 的播放器（右） ----------
-   移动优先：默认单列上下堆叠（播放器在媒体源之后）；≥1024px 左右并列。
-   两栏都 minmax(0, …) + min-width:0，保证不横向溢出。 */
+/* ---------- 首页两容器：支持 PPP 的播放器（上）+ 社区媒体源（下） ----------
+   Kevin 2026-12-06 定：两容器上下堆叠、均满宽，不再 ≥1024px 左右并列；
+   minmax(0, 1fr) + min-width:0 保证任何宽度都不横向溢出。 */
 .home-cols {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 22px;
   min-width: 0;
 }
@@ -898,15 +909,6 @@ main {
   color: var(--fg);
 }
 
-@media (min-width: 1024px) {
-  /* 媒体源列更宽（源卡片内部仍是两列），播放器列按视觉平衡收窄；两者并排不溢出 */
-  .home-cols {
-    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
-    gap: 24px;
-    align-items: start;
-  }
-}
-
 /* 平板/桌面：左文案 + 右要点 两栏 */
 @media (min-width: 800px) {
   .hero {
@@ -949,10 +951,7 @@ main {
 }
 
 @media (min-width: 1024px) {
-  .card-list-sources {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px;
-  }
+  /* 源卡片保持单列满宽（不再双列），只放大内边距 */
   .card {
     padding: 18px 20px;
   }
