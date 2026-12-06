@@ -3,6 +3,9 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { shortAddress } from "@/lib/format";
+import SourceEditor from "./SourceEditor";
+import AdminSourcesSection from "./AdminSourcesSection";
+import AdminPlayersSection from "./AdminPlayersSection";
 
 type PendingSource = {
   id: number;
@@ -216,10 +219,16 @@ export default function AdminPanel({
               <button className="btn" type="button" onClick={() => decide(s.id, "reject")}>
                 拒绝
               </button>
+              {/* 待审行同样可「编辑 + 保存并重新发布」（重新发布会直接置为 active） */}
+              <SourceEditor source={s} onChanged={() => router.refresh()} />
             </div>
           ))
         )}
       </section>
+
+      <AdminSourcesSection />
+
+      <AdminPlayersSection />
 
       <section className="admin-section">
         <h2>讨论帖（{posts.length}）</h2>

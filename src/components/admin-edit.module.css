@@ -1,0 +1,278 @@
+/**
+ * /admin 面板「编辑 + 保存并重新发布」专用样式（CSS Module）。
+ * 与 globals.css 完全隔离：这里只定义自己的类，需要复用既有全局类时用 :global(...) 引用。
+ * 依赖的全局变量来自 :root（--bg / --fg / --muted / --card / --border / --accent …）。
+ */
+
+/* ── 行内编辑面板：在 .admin-row（flex + wrap）里独占一整行 ── */
+.editor {
+  flex: 1 1 100%;
+  min-width: 0;
+  margin-top: 6px;
+  background: var(--bg);
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+  padding: 12px;
+}
+
+.editorTitle {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+}
+
+/* 表单字段间距沿用全局 .field，这里只补面板自己的布局 */
+.form {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.grid2 {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+@media (max-width: 640px) {
+  .grid2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 面板内的 textarea 收矮一点（全局 .field textarea 是 130px，行内编辑太占屏） */
+.editor :global(.field) textarea {
+  min-height: 84px;
+}
+
+/* ── 按钮行：≥44px 触控，390 宽不换行溢出 ── */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.actions > * {
+  min-width: 0;
+}
+
+/* 《保存并重新发布》带副标「重新抓取并生成新链接」 */
+.republish {
+  flex-direction: column;
+  gap: 0;
+  padding-top: 6px;
+  padding-bottom: 6px;
+  line-height: 1.25;
+  white-space: normal;
+  text-align: center;
+}
+
+.sub {
+  font-size: 11.5px;
+  font-weight: 400;
+  opacity: 0.9;
+}
+
+.editBtn {
+  flex: 0 0 auto;
+}
+
+/* ── 反馈：错误 / 成功 / 黄色警告 ── */
+.error {
+  color: #dc2626;
+  background: color-mix(in srgb, #dc2626 8%, var(--card));
+  border: 1px solid color-mix(in srgb, #dc2626 35%, var(--border));
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-color-scheme: dark) {
+  .error {
+    color: #f87171;
+  }
+}
+
+.ok {
+  color: var(--green);
+  background: var(--green-bg);
+  border: 1px solid color-mix(in srgb, var(--green) 35%, var(--border));
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.warn {
+  color: var(--orange);
+  background: var(--orange-bg);
+  border: 1px solid color-mix(in srgb, var(--orange) 45%, var(--border));
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+/* ── 重新发布结果：新导入链 + sha256 前 8 位 + rate ── */
+.result {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+  display: grid;
+  gap: 8px;
+}
+
+.resultTitle {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--fg);
+}
+
+.uriRow {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.uri {
+  flex: 1 1 220px;
+  min-width: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  font-size: 12.5px;
+  color: var(--muted);
+  min-width: 0;
+}
+
+.meta code {
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 1px 6px;
+  font-size: 12px;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+
+/* ── 列表行辅助 ── */
+.rowHead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: baseline;
+  min-width: 0;
+}
+
+.url {
+  color: var(--muted);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+.badge {
+  display: inline-block;
+  font-size: 12px;
+  line-height: 1.5;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.badgeActive {
+  color: var(--green);
+  background: var(--green-bg);
+  border-color: color-mix(in srgb, var(--green) 40%, var(--border));
+}
+
+.badgeHidden {
+  color: var(--orange);
+  background: var(--orange-bg);
+  border-color: color-mix(in srgb, var(--orange) 40%, var(--border));
+}
+
+/* ── 播放器编辑：平台多选 / 状态单选 ── */
+.choiceGroup {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  padding: 8px 10px;
+  margin: 0;
+  min-width: 0;
+}
+
+.legend {
+  font-size: 13px;
+  color: var(--muted);
+  padding: 0 4px;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  min-width: 0;
+}
+
+.choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px; /* 触控目标 ≥44 */
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  font-size: 14px;
+  color: var(--fg);
+  cursor: pointer;
+}
+
+.choice:hover {
+  border-color: var(--accent);
+}
+
+.choice input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent-solid);
+}
+
+.choiceOn {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--card));
+}
+
+.choice:has(input:focus-visible) {
+  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: 1px;
+}
+
+/* ── 加载 / 空态 ── */
+.loading {
+  color: var(--muted);
+  font-size: 14px;
+  padding: 8px 0;
+}
