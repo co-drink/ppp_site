@@ -7,9 +7,10 @@ import { shortAddress } from "@/lib/format";
 type PendingSource = {
   id: number;
   name: string;
-  protocol: string;
+  /** 自动识别结果；NULL = 自动识别失败。 */
+  protocol: string | null;
   url: string;
-  content_type: string;
+  content_type: string | null;
   description: string | null;
   risk_level: string;
   submitted_by_address: string | null;
@@ -195,8 +196,15 @@ export default function AdminPanel({
               <div className="grow">
                 <strong>{s.name}</strong>{" "}
                 <span className="muted">
-                  {s.protocol === "l0" ? "PPP L0" : "HPP"} · {s.content_type} · {s.risk_level} ·{" "}
-                  {shortAddress(s.submitted_by_address) ?? "匿名"} · {fmt(s.created_at)}
+                  {[
+                    s.protocol ? (s.protocol === "l0" ? "PPP L0" : "HPP") : "自动识别",
+                    s.content_type, // 识别不出来就不显示这一段
+                    s.risk_level,
+                    shortAddress(s.submitted_by_address) ?? "匿名",
+                    fmt(s.created_at),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </span>
                 <div className="muted" style={{ wordBreak: "break-all" }}>
                   {s.url}

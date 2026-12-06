@@ -23,9 +23,10 @@ const HEADERS: Record<string, string> = {
 
 type Row = {
   name: string;
-  protocol: string;
+  /** 自动识别结果；NULL = 自动识别失败（清单里直接省略该字段，不输出 null）。 */
+  protocol: string | null;
   url: string;
-  content_type: string;
+  content_type: string | null;
   description: string | null;
   trust_weight: string;
   sha256: string | null;
@@ -50,8 +51,9 @@ export async function GET() {
         return {
           peerId: null,
           name: r.name,
-          // 库内 `l0` = L0 静态档 → 清单口径 `ppp-static`；`hpp` 原样（§2.3 只认 hpp/ppp/ppp-static）
-          protocol: r.protocol === "hpp" ? "hpp" : "ppp-static",
+          // 库内 `l0` = L0 静态档 → 清单口径 `ppp-static`；`hpp` 原样（§2.3 只认 hpp/ppp/ppp-static）。
+          // 自动识别失败（NULL）→ **字段省略**，绝不输出 `null` 字样。
+          ...(r.protocol ? { protocol: r.protocol === "hpp" ? "hpp" : "ppp-static" } : {}),
           url: r.url,
           srcPpp: null, // 未拉取源文档 → 无法确定（§3.10）
           sha256,
@@ -60,7 +62,7 @@ export async function GET() {
           ratingLabel: rateLabel(rate),
           mature: matureFromRate(rate), // 派生视图，唯一真相源是 rate
           trustWeight: Number(r.trust_weight ?? 0),
-          contentType: r.content_type,
+          ...(r.content_type ? { contentType: r.content_type } : {}),
           description: r.description ?? "",
         };
       }),

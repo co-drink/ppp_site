@@ -11,9 +11,10 @@ import StakeButton from "@/components/StakeButton";
 type SourceRow = {
   id: number;
   name: string;
-  protocol: string;
+  /** 自动识别结果；NULL = 自动识别失败（徽标显示「自动识别」）。 */
+  protocol: string | null;
   url: string;
-  content_type: string;
+  content_type: string | null;
   description: string | null;
   risk_level: string;
   submitted_by_address: string | null;
@@ -70,8 +71,11 @@ export default async function SourcesTab() {
                 <h3>
                   <Link href={`/sources/${s.id}`}>{s.name}</Link>
                 </h3>
-                <span className="badge badge-proto">{PROTOCOL_LABEL[s.protocol] ?? s.protocol}</span>
-                <span className="badge">{s.content_type}</span>
+                <span className="badge badge-proto">
+                  {s.protocol ? PROTOCOL_LABEL[s.protocol] ?? s.protocol : "自动识别"}
+                </span>
+                {/* 内容类型识别不出来就不显示（绝不渲染 null 字样） */}
+                {s.content_type && <span className="badge">{s.content_type}</span>}
                 <span
                   className={`badge badge-rating badge-rating-${ratingCssClass(rate)}`}
                   data-testid="source-rating-badge"
@@ -99,6 +103,8 @@ export default async function SourcesTab() {
                 <code className="url-sub">{s.url}</code>
                 <CopyButton value={s.url} label="复制订阅地址" />
               </div>
+              {/* 描述摘自源文档：没有就不显示这一行（不渲染「（无描述）」/ 空白块） */}
+              {s.description && <div className="card-desc">{s.description}</div>}
               <div className="card-meta">
                 <span>提交者 {shortAddress(s.submitted_by_address) ?? "—"}</span>
                 <span>{fmtTime(s.created_at)}</span>

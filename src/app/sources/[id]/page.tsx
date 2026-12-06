@@ -14,9 +14,10 @@ export const metadata = { title: "源详情" };
 type SourceRow = {
   id: number;
   name: string;
-  protocol: string;
+  /** 自动识别结果；NULL = 自动识别失败（徽标显示「自动识别」）。 */
+  protocol: string | null;
   url: string;
-  content_type: string;
+  content_type: string | null;
   description: string | null;
   risk_level: string;
   status: string;
@@ -59,8 +60,11 @@ export default async function SourceDetail({
       </p>
       <h1 className="page-title">{s.name}</h1>
       <div className="card-meta" style={{ marginBottom: 14 }}>
-        <span className="badge badge-proto">{PROTOCOL_LABEL[s.protocol] ?? s.protocol}</span>
-        <span className="badge">{s.content_type}</span>
+        <span className="badge badge-proto">
+          {s.protocol ? PROTOCOL_LABEL[s.protocol] ?? s.protocol : "自动识别"}
+        </span>
+        {/* 内容类型识别不出来就不显示（绝不渲染 null 字样） */}
+        {s.content_type && <span className="badge">{s.content_type}</span>}
         <span
           className={`badge badge-rating badge-rating-${cssClass}`}
           data-testid="source-rating-badge"
@@ -89,7 +93,8 @@ export default async function SourceDetail({
           <code className="url-sub">{s.url}</code>
           <CopyButton value={s.url} label="复制订阅地址" />
         </div>
-        <div className="card-desc">{s.description || "（无描述）"}</div>
+        {/* 描述摘自源文档：没有就不渲染这一块（不写占位串、不渲染 null） */}
+        {s.description && <div className="card-desc">{s.description}</div>}
       </div>
 
       <p className="page-sub" style={{ marginTop: 16 }}>

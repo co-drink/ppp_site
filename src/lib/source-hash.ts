@@ -35,6 +35,11 @@ export type SourceHashResult = {
   sha256: string | null;
   /** 短失败原因；成功为 null */
   reason: string | null;
+  /**
+   * 抓到的**响应正文**（utf-8，同一份用于算 sha256 的字节）。
+   * 协议 / 内容类型自动识别复用这一份，**禁止二次抓取**；失败为 null。
+   */
+  body: string | null;
 };
 
 type Addr = { address: string; family: number };
@@ -284,8 +289,11 @@ async function openResponse(
   fail(`连接失败${code ? `(${code})` : ""}`);
 }
 
-/** 流式读取并增量哈希：累计 > 1 MiB 立即断开。 */
-function hashBody(res: IncomingMessage): Promise<string> {
+/**
+ * 流式读取并增量哈希：累计 > 1 MiB 立即断开。
+ * 同时把**原始字节**攒下来当 `body` 返回 —— 哈希与自动识别共用这一次抓取。
+ */
+function readBody(res: IncomingMessage): Promise<{ sha256: string; body: string }> {
   return new Promise((resolve, reject) => {
     const rawCl = res.headers["content-length"];
     const declared = typeof rawCl === "string" ? Number(rawCl) : Number.NaN;
@@ -295,6 +303,7 @@ function hashBody(res: IncomingMessage): Promise<string> {
       return;
     }
     const hash = createHash("sha256");
+    const chunks: Buffer[] = [];
     let size = 0;
     let settled = false;
     const done = (fn: () => void) => {
@@ -311,8 +320,13 @@ function hashBody(res: IncomingMessage): Promise<string> {
         return;
       }
       hash.update(chunk);
+      chunks.push(chunk);
     });
-    res.on("end", () => done(() => resolve(hash.digest("hex"))));
+    res.on("end", () =>
+      done(() =>
+        resolve({ sha256: hash.digest("hex"), body: Buffer.concat(chunks).toString("utf8") })
+      )
+    );
     res.on("aborted", () => done(() => reject(hashErr("响应中断"))));
     res.on("error", (err) => done(() => reject(err)));
   });
@@ -322,7 +336,10 @@ function hashBody(res: IncomingMessage): Promise<string> {
  * 抓一个源并算哈希：https-only、**手动**处理重定向（最多 2 跳、每跳重新校验）、
  * 非 2xx / 超限 / 被拒一律抛带短原因的错误。
  */
-async function fetchHash(rawUrl: string, signal: AbortSignal): Promise<string> {
+async function fetchHash(
+  rawUrl: string,
+  signal: AbortSignal
+): Promise<{ sha256: string; body: string }> {
   let current: URL | null = null;
   try {
     current = new URL(rawUrl);
@@ -359,13 +376,14 @@ async function fetchHash(rawUrl: string, signal: AbortSignal): Promise<string> {
       res.destroy();
       fail(`HTTP ${status}`);
     }
-    return await hashBody(res);
+    return await readBody(res);
   }
 }
 
 /**
- * 计算源文档 SHA-256。**任何失败都不抛**：返回 `{ sha256: null, reason }`。
+ * 计算源文档 SHA-256。**任何失败都不抛**：返回 `{ sha256: null, reason, body: null }`。
  * 整体 8s 硬超时（含 DNS / 重定向 / 读体），保证提交接口不会被慢抓取拖住。
+ * 成功时 `body` = 这次抓取的正文（识别协议 / 内容类型直接用它，**不再发第二次请求**）。
  */
 export async function computeSourceSha256(rawUrl: string): Promise<SourceHashResult> {
   const controller = new AbortController();
@@ -373,9 +391,10 @@ export async function computeSourceSha256(rawUrl: string): Promise<SourceHashRes
   try {
     const work = (async (): Promise<SourceHashResult> => {
       try {
-        return { sha256: await fetchHash(rawUrl, controller.signal), reason: null };
+        const r = await fetchHash(rawUrl, controller.signal);
+        return { sha256: r.sha256, reason: null, body: r.body };
       } catch (err) {
-        return { sha256: null, reason: reasonOf(err) };
+        return { sha256: null, reason: reasonOf(err), body: null };
       }
     })();
     // DNS 不可中止：与超时信号赛跑；被放弃的 work 已 catch 成结果，不会产生未处理拒绝
@@ -384,7 +403,7 @@ export async function computeSourceSha256(rawUrl: string): Promise<SourceHashRes
       new Promise<SourceHashResult>((resolve) => {
         controller.signal.addEventListener(
           "abort",
-          () => resolve({ sha256: null, reason: `抓取超时(${TIMEOUT_MS / 1000}s)` }),
+          () => resolve({ sha256: null, reason: `抓取超时(${TIMEOUT_MS / 1000}s)`, body: null }),
           { once: true }
         );
       }),

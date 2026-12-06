@@ -912,6 +912,20 @@ main {
   width: auto;
   accent-color: var(--orange);
 }
+/* 评级说明：默认 NC-17 的理由（评级选项下方固定文案）。 */
+.rating-note {
+  margin-top: 10px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+/* 协议 / 内容类型 / 描述由服务端自动识别的表单提示。 */
+.field-hint {
+  margin-top: 6px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--muted);
+}
 
 /* 成人标记勾选行：checkbox 不吃 `.field input { width: 100% }` 的整行拉伸；NC-17 时强调。 */
 .field-check {

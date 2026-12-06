@@ -1,11 +1,14 @@
 -- PPP site schema (idempotent). Driver: pg / Neon Postgres.
 
+-- `protocol` / `content_type` 自 2026-12-06 起由**服务端按源文档自动识别**：
+-- 判不出已知形态就写 NULL（不阻塞提交），故两列**可空**；`protocol` 的 CHECK 保留
+-- （NULL 天然通过 CHECK）。老库由下面的幂等 DO 块 DROP NOT NULL，新库建表即为可空。
 CREATE TABLE IF NOT EXISTS sources (
   id serial PRIMARY KEY,
   name text NOT NULL,
-  protocol text NOT NULL CHECK (protocol IN ('l0','hpp')),
+  protocol text CHECK (protocol IN ('l0','hpp')),
   url text NOT NULL,
-  content_type text NOT NULL,
+  content_type text,
   description text,
   risk_level text NOT NULL DEFAULT 'safe',
   status text NOT NULL DEFAULT 'pending',
@@ -51,6 +54,27 @@ CREATE TABLE IF NOT EXISTS users (
   created_at timestamptz NOT NULL DEFAULT now(),
   last_seen_at timestamptz
 );
+
+-- ── 自动识别迁移（幂等）：sources.protocol / sources.content_type 放宽为可空。──
+-- 已有数据**一行不改**（只动列属性，不 UPDATE）；连跑两次 npm run migrate 输出一致。
+DO $ppp_nullable$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'sources'
+      AND column_name = 'protocol' AND is_nullable = 'NO'
+  ) THEN
+    ALTER TABLE sources ALTER COLUMN protocol DROP NOT NULL;
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'sources'
+      AND column_name = 'content_type' AND is_nullable = 'NO'
+  ) THEN
+    ALTER TABLE sources ALTER COLUMN content_type DROP NOT NULL;
+  END IF;
+END
+$ppp_nullable$;
 
 CREATE INDEX IF NOT EXISTS idx_sources_status_created ON sources (status, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_posts_created ON posts (created_at DESC);

@@ -147,6 +147,24 @@ const shaCol = await client.query(
 if (!shaCol.rows.length) throw new Error("sources.sha256 缺失");
 console.log("sources.sha256 列：存在（ALTER IF NOT EXISTS 幂等执行）");
 
+// ── 自动识别（2026-12-06）：sources.protocol / sources.content_type 放宽为可空。──
+// 只读 information_schema 打印，不改任何数据；连跑两次 npm run migrate 输出逐字一致。
+const autoCols = await client.query(
+  "select column_name, is_nullable from information_schema.columns " +
+    "where table_schema = 'public' and table_name = 'sources' " +
+    "and column_name in ('protocol', 'content_type') order by column_name"
+);
+for (const r of autoCols.rows) {
+  console.log(
+    `sources.${r.column_name} 列：${r.is_nullable === "YES" ? "可空（NULL = 自动识别失败）" : "NOT NULL（未放宽！）"}`
+  );
+}
+const protoCheck = await client.query(
+  "select pg_get_constraintdef(oid) as def from pg_constraint " +
+    "where conrelid = 'sources'::regclass and contype = 'c' and pg_get_constraintdef(oid) like '%protocol%'"
+);
+for (const r of protoCheck.rows) console.log(`sources.protocol CHECK：保留（${r.def}）`);
+
 // ── 成人标记（v0.8 §3.10）：sources.mature —— 列已存在，**v1.0 起 deprecated（保留但不再写入）**。
 //    成人标记改为 `rating_class = 'nc17'` 派生；这里只做存在性校验 + 打印，再跑一次不报错。──
 const matureCol = await client.query(

@@ -11,9 +11,10 @@ export const metadata = { title: "管理" };
 type PendingRow = {
   id: number;
   name: string;
-  protocol: string;
+  /** 自动识别结果；NULL = 自动识别失败。 */
+  protocol: string | null;
   url: string;
-  content_type: string;
+  content_type: string | null;
   description: string | null;
   risk_level: string;
   submitted_by_address: string | null;

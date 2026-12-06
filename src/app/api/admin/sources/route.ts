@@ -1,7 +1,7 @@
 import { query } from "@/lib/db";
 import { getSession, isAdmin } from "@/lib/session";
 import { checkRateLimit } from "@/lib/ratelimit";
-import { validateSource, jsonError, jsonOk } from "@/lib/validate";
+import { asString, validateSource, jsonError, jsonOk } from "@/lib/validate";
 import { duplicateSourceResponse, matureFromRate, rateLabel } from "@/lib/ppp-uri";
 import { normalizeSourceUrl } from "@/lib/url-norm";
 
@@ -51,6 +51,15 @@ export async function POST(req: Request) {
   const v = validateSource(body);
   if (v.errors.length) return jsonError(v.errors.join("；"), 400);
 
+  // 管理员直录仍由人工给名称 / 协议 / 内容类型 / 描述 —— 自动识别只作用于用户提交
+  // （POST /api/sources），这里沿用人工口径，缺失一律 400（与旧校验同强度）。
+  const input = (body ?? {}) as Record<string, unknown>;
+  if (!v.value.name) return jsonError("名称必填且不超过 80 字", 400);
+  if (!v.value.protocol || !v.value.content_type) {
+    return jsonError("协议必须是 l0 或 hpp；内容类型必须是 live / vod / mixed", 400);
+  }
+  const description = asString(input.description).trim().slice(0, 5000);
+
   const rl = checkRateLimit(guard.address);
   if (!rl.ok) {
     return jsonError(`操作过于频繁，请 ${rl.retryAfterSec} 秒后再试`, 429, {
@@ -69,7 +78,7 @@ export async function POST(req: Request) {
         v.value.url,
         urlNorm,
         v.value.content_type,
-        v.value.description,
+        description,
         v.value.risk_level,
         guard.address,
         v.value.rate,

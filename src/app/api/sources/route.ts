@@ -3,6 +3,7 @@ import { requireSession } from "@/lib/session";
 import { checkRateLimit, checkSubmitLimit } from "@/lib/ratelimit";
 import { validateSource, jsonError, jsonOk } from "@/lib/validate";
 import { buildSourceImportUri, computeSourceSha256 } from "@/lib/source-hash";
+import { detectSource } from "@/lib/source-detect";
 import { duplicateSourceResponse, matureFromRate, rateLabel } from "@/lib/ppp-uri";
 import { normalizeSourceUrl } from "@/lib/url-norm";
 
@@ -11,9 +12,10 @@ export const dynamic = "force-dynamic";
 type SourceRow = {
   id: number;
   name: string;
-  protocol: string;
+  /** 自动识别结果；识别失败（拒定不了已知形态）为 NULL。 */
+  protocol: string | null;
   url: string;
-  content_type: string;
+  content_type: string | null;
   description: string | null;
   risk_level: string;
   submitted_by_address: string | null;
@@ -44,11 +46,14 @@ async function duplicateFromDb(urlNorm: string): Promise<Response> {
  * `ratingLabel` / `mature` 都是 `rate` 的派生视图，`importUri` 的字母 = `rate`。
  */
 function toSourceEntry(r: SourceRow): Record<string, unknown> {
-  const { trust_weight, sha256, rate: rawRate, ...rest } = r;
+  const { trust_weight, sha256, rate: rawRate, protocol, content_type, ...rest } = r;
   const hash = typeof sha256 === "string" && HEX64_RE.test(sha256) ? sha256 : null;
   const rate = typeof rawRate === "string" && rawRate ? rawRate : null;
   return {
     ...rest,
+    // 自动识别失败（NULL）→ 字段直接省略，绝不输出 `null` 字样。
+    ...(protocol ? { protocol } : {}),
+    ...(content_type ? { content_type } : {}),
     trustWeight: Number(trust_weight ?? 0),
     mature: matureFromRate(rate), // 派生：唯一真相源是 rate
     rate,
@@ -80,7 +85,14 @@ export async function GET() {
  * 评级：请求体 `rate` 接受评级字母（a–x）或五选一类（`rating_class` 仅作旧客户端别名）；
  * 入库只写 `sources.rate`（字母由「类 + 源 URL」确定性推出），`rating_class` 不再写入。
  *
- * 入库前新增一步 `computeSourceSha256(url)`：https-only + SSRF 防护 + 手动重定向
+ * **协议 / 内容类型 / 描述 = 服务端自动识别**（Kevin 2026-12-06）：
+ * 客户端**不再需要**传 `protocol` / `content_type` / `description`，传了也一律不采信
+ * （识别结果与文档摘录优先，绝不让客户端覆盖）。识别用的是下面这次抓取**已经拿到的
+ * 响应体**，**不二次抓取**；判不出 → `protocol` / `content_type` 写 NULL（不阻塞提交），
+ * `description` 只在文档里真有才写（**绝不写占位串**）。
+ * `name` 用户填了就用用户的，没填用文档里的 `peer.name / name / plugins[0].name` 兜底。
+ *
+ * 入库前一步 `computeSourceSha256(url)`：https-only + SSRF 防护 + 手动重定向
  * （最多 2 跳、每跳重校验）+ 1 MiB 流式上限 + 8s 超时。
  * **失败不阻塞提交**：抓取失败 / 超限 / 被拒 → 源照常创建，`sha256 = null`，
  * 响应附 `hashComputed: false` 与 `hashReason: '<短原因>'`；成功则 `hashComputed: true`。
@@ -133,17 +145,28 @@ export async function POST(req: Request) {
   // 服务端算哈希（内部 8s 硬超时，整条提交链路远低于 ~10s）；失败不阻塞
   const hash = await computeSourceSha256(v.value.url);
 
+  // 自动识别：复用上面**同一次抓取**的响应体（不二次抓取）。
+  // 判不出 → protocol / content_type = NULL；description / name 只在文档里真有才拿得到。
+  const detected = detectSource(hash.body);
+
+  // 名称：用户填了就尊重用户；没填用源文档兜底；都没有 → 400（不写空名）。
+  const name = v.value.name || detected.name || "";
+  if (!name) return jsonError("名称必填（源文档里也没有可用名称）", 400);
+
+  // 描述：**只取源文档**，客户端传来的 description 一律忽略，取不到就是 NULL（不写占位串）。
+  const description = detected.description;
+
   try {
     const rows = await query<{ id: number }>(
       `insert into sources (name, protocol, url, url_norm, content_type, description, risk_level, status, submitted_by_address, approved_at, sha256, rate)
        values ($1, $2, $3, $4, $5, $6, $7, 'active', $8, now(), $9, $10) returning id`,
       [
-        v.value.name,
-        v.value.protocol,
+        name,
+        detected.protocol,
         v.value.url,
         urlNorm,
-        v.value.content_type,
-        v.value.description,
+        detected.content_type,
+        description,
         v.value.risk_level,
         address,
         hash.sha256,
@@ -163,6 +186,11 @@ export async function POST(req: Request) {
         message: "已提交并直接上线",
         hashComputed: hash.sha256 !== null,
         hashReason: hash.reason,
+        // 服务端自动识别结果（protocol / content_type 判不出为 null → 页面显示「自动识别失败」）
+        protocol: detected.protocol,
+        content_type: detected.content_type,
+        description,
+        autoDetected: detected.protocol !== null,
       },
       201
     );
