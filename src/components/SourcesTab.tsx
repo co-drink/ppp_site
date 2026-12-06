@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { buildImportUri, rateClass, ratingBadge } from "@/lib/ppp-uri";
+import { autoRateSummaryOfRow } from "@/lib/auto-rate";
 import { buildSourceImportUri } from "@/lib/source-hash";
 import { query } from "@/lib/db";
 import { getSessionAddress } from "@/lib/session";
@@ -25,7 +26,7 @@ type SourceRow = {
   rate: string | null;
 };
 
-const PROTOCOL_LABEL: Record<string, string> = { l0: "PPP L0", hpp: "HPP" };
+const PROTOCOL_LABEL: Record<string, string> = { l0: "PPP L0", ppp: "PPP 插件", hpp: "HPP" };
 
 /** 权重展示：去掉 numeric 落回来的尾随 0（1.500000 → 1.5）。 */
 export function fmtTrustWeight(v: string | number): string {
@@ -65,6 +66,8 @@ export default async function SourcesTab() {
           // v1.0.4：评级只有一个字段 `rate`（字母）——深链首段字母、类名都从它来。
           const rate = typeof s.rate === "string" && s.rate ? s.rate : null;
           const importUri = buildSourceImportUri(s.url, s.sha256, rate);
+          // v1.0.5：评级由服务端判定 —— 判定来源文案由 protocol + rate 反推（口径不一致的历史行不显示）。
+          const ratingSource = autoRateSummaryOfRow(s.protocol, rate);
           return (
             <article className="card" key={s.id} data-source-id={s.id}>
               <div className="card-head">
@@ -91,6 +94,12 @@ export default async function SourcesTab() {
                   ★ {fmtTrustWeight(s.trust_weight)}
                 </span>
               </div>
+              {/* v1.0.5：评级由服务端按源文档判定 —— 显示判定结果与来源 */}
+              {ratingSource && (
+                <div className="card-desc card-rating-source" data-testid="source-rating-source">
+                  {ratingSource}
+                </div>
+              )}
               <div className="url-row" data-testid="ppp-deeplink-row">
                 <code data-testid="ppp-deeplink">{importUri}</code>
                 <ImportPlayerButton

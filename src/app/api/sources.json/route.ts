@@ -51,9 +51,11 @@ export async function GET() {
         return {
           peerId: null,
           name: r.name,
-          // 库内 `l0` = L0 静态档 → 清单口径 `ppp-static`；`hpp` 原样（§2.3 只认 hpp/ppp/ppp-static）。
-          // 自动识别失败（NULL）→ **字段省略**，绝不输出 `null` 字样。
-          ...(r.protocol ? { protocol: r.protocol === "hpp" ? "hpp" : "ppp-static" } : {}),
+          // 库内 `l0` = L0 静态档 → 清单口径 `ppp-static`；`ppp` = PPP 原生插件 → `ppp`；
+          // `hpp` 原样（§2.3 只认 hpp/ppp/ppp-static）。自动识别失败（NULL）→ **字段省略**。
+          ...(r.protocol
+            ? { protocol: r.protocol === "hpp" ? "hpp" : r.protocol === "ppp" ? "ppp" : "ppp-static" }
+            : {}),
           url: r.url,
           srcPpp: null, // 未拉取源文档 → 无法确定（§3.10）
           sha256,

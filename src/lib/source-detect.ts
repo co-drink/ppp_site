@@ -1,35 +1,42 @@
 /**
- * 源文档 → `{ protocol, content_type, description, name }` **服务端自动识别**。
+ * 源文档 → `{ protocol, content_type, description, name, mature }` **服务端自动识别**。
  *
  * 硬口径：
  *  - 输入 = `computeSourceSha256()` **同一次抓取**拿到的响应体（`body`）。
  *    本文件**零网络请求**、绝不二次抓取；
- *  - body 为空 / 不是合法 JSON / 不是对象 → 四项全 `null`（**不阻塞提交**，
+ *  - body 为空 / 不是合法 JSON / 不是对象 → 各项全 `null`（**不阻塞提交**，
  *    页面显示「自动识别失败」）；
  *  - `description` 取不到就 `null`，**绝不写「暂无描述 / 无」这类占位串**。
  *
  * 字段路径（Kevin 2026-12-06 按三份现网真实文档核实后写死，勿再猜）：
- *  - `protocol`：`plugins[]`（元素含 `url` / `protocol`）→ `hpp`；
+ *  - `protocol`：`plugins[]`（元素含 `url` / `protocol`）→ 读 `plugins[0].protocol`：
+ *    `"ppp"` → `ppp`（PPP 原生插件）；`"hpp"` / **缺失**（规范缺省 hpp）→ `hpp`；
  *    否则 `items[]` / `channels[]` / `lives[]` / `peer` → `l0`；都不满足 → `null`。
  *  - `content_type`：`plugins[0].contentType` → `peer.contentType` → 按 `items[].type`
  *    推断（live-ish → live，含 `episodes` / `playlists` 点播形 → vod）→ 结构兜底
  *    （`urls` / `streams` / `epg` 直播型 → live，`episodes` / `playlists` → vod）→
  *    `hpp` 兜底 `mixed`、`l0` 兜底 `null`。
+ *  - `mature`（评级判定依据，见 `auto-rate.ts`）：`ppp` 读 `meta.mature`，`l0` 读
+ *    `peer.mature`，`hpp` 不看（恒 NC-17）→ 非布尔 / 缺失记 `null`（= 未声明）。
  *  - `description`：`peer.description` → 顶层 `description` → `desc` → `summary`
  *    （顶层与 `meta.*` 下都找）→ `plugins[0].description` → `null`。
  *  - `name`：只在用户没填名称时兜底：`peer.name` → 顶层 `name` → `plugins[0].name`。
  *
  * 三份实测文档（2026-12-06，jsDelivr 现网）：fanmingming `dist/tv.json`（`peer.contentType=live`、
- * `peer.description`）、bilibili `manifest.json`（顶层 `description`、`plugins[0].contentType=vod`）、
- * hghub `manifest.json`（顶层 `description`、`plugins[0]` 无 `contentType` → `mixed`）。
- * **三份都没有 `mature`、没有任何评级字段** —— 本文件不读评级，评级只来自用户选择的 `rate`。
+ * `peer.description`、**无 `peer.mature`**）、bilibili `manifest.json`（顶层 `description`、
+ * `plugins[0].contentType=vod`）、hghub `manifest.json`（顶层 `description`、`plugins[0]`
+ * 无 `contentType` → `mixed`、**无 `protocol` 字段 → 缺省 hpp**）。
  */
 
+export type SourceProtocol = "l0" | "ppp" | "hpp";
+
 export type DetectedSource = {
-  protocol: "l0" | "hpp" | null;
+  protocol: SourceProtocol | null;
   content_type: "live" | "vod" | "mixed" | null;
   description: string | null;
   name: string | null;
+  /** 文档自述的成人标记：`ppp` 取 `meta.mature`、`l0` 取 `peer.mature`；未声明 / 不适用 → null。 */
+  mature: boolean | null;
 };
 
 export const EMPTY_DETECTION: DetectedSource = {
@@ -37,6 +44,7 @@ export const EMPTY_DETECTION: DetectedSource = {
   content_type: null,
   description: null,
   name: null,
+  mature: null,
 };
 
 /** `description` 的长度上限（沿用旧表单的 5000 字上限）。 */
@@ -57,13 +65,14 @@ function str(v: unknown): string | null {
 
 /* ─────────────────────────── protocol ─────────────────────────── */
 
-function detectProtocol(doc: Record<string, unknown>): "l0" | "hpp" | null {
+function detectProtocol(doc: Record<string, unknown>): SourceProtocol | null {
   const plugins = doc.plugins;
-  if (
-    Array.isArray(plugins) &&
-    plugins.some((p) => isObj(p) && ("url" in p || "protocol" in p))
-  ) {
-    return "hpp";
+  if (Array.isArray(plugins)) {
+    const first = plugins.find((p) => isObj(p) && ("url" in p || "protocol" in p));
+    if (isObj(first)) {
+      // `plugins[0].protocol === "ppp"` → PPP 原生插件；`hpp` / 缺失（规范缺省 hpp）/ 其它 → hpp。
+      return str(first.protocol)?.toLowerCase() === "ppp" ? "ppp" : "hpp";
+    }
   }
   if (
     Array.isArray(doc.items) ||
@@ -74,6 +83,24 @@ function detectProtocol(doc: Record<string, unknown>): "l0" | "hpp" | null {
     return "l0";
   }
   return null;
+}
+
+/**
+ * 文档自述的成人标记（评级判定用）：
+ *  - `ppp`（PPP 原生插件）→ `meta.mature`；
+ *  - `l0`（静态 JSON）→ `peer.mature`；
+ *  - `hpp` 不看（HPP 恒 NC-17，即使 `meta.mature === false` 也不放宽）。
+ * 非布尔 / 缺失 → `null`（= 未声明）。
+ */
+function detectMature(doc: Record<string, unknown>, protocol: SourceProtocol | null): boolean | null {
+  const holder =
+    protocol === "ppp"
+      ? (isObj(doc.meta) ? doc.meta : null)
+      : protocol === "l0"
+        ? (isObj(doc.peer) ? doc.peer : null)
+        : null;
+  if (!holder) return null;
+  return typeof holder.mature === "boolean" ? holder.mature : null;
 }
 
 /* ─────────────────────────── content_type ─────────────────────────── */
@@ -128,7 +155,7 @@ function inferContentType(doc: Record<string, unknown>): "live" | "vod" | "mixed
 function detectContentType(
   doc: Record<string, unknown>,
   plugins: unknown[],
-  protocol: "l0" | "hpp" | null
+  protocol: SourceProtocol | null
 ): "live" | "vod" | "mixed" | null {
   const first = isObj(plugins[0]) ? plugins[0] : null;
   const fromPlugin = first ? str(first.contentType)?.toLowerCase() : null;
@@ -207,5 +234,6 @@ export function detectSource(body: string | null | undefined): DetectedSource {
     content_type: detectContentType(doc, plugins, protocol),
     description: detectDescription(doc, plugins),
     name: detectName(doc, plugins),
+    mature: detectMature(doc, protocol),
   };
 }

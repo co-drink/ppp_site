@@ -15,9 +15,10 @@ export default async function SubmitPage() {
       <h1 className="page-title">提交新源</h1>
       <p className="page-sub">
         连接钱包后提交；提交成功即直接上线（status=active），无需人工审核。同一地址 24 小时最多提交 3
-        个源。源地址填 https 绝对地址；协议（L0 / HPP）、内容类型与描述由服务端读取源文档自动识别，
-        无需手动选择；内容评级默认 NC-17（可主动改选），输入框下方会实时显示「导入链接：ppp://&lt;导入字母&gt;?src=…」，
-        点「导入本地播放器中」即可交给本地播放器。
+        个源。源地址填 https 绝对地址；协议（L0 / PPP 插件 / HPP）、内容类型与描述由服务端读取源文档自动识别，
+        无需手动选择；<strong>评级也由服务端按源文档自动判定</strong>
+        （HPP 源一律 NC-17；PPP 插件与静态源看 <code>mature</code> 声明），提交后不可手改，
+        提交成功页会显示判定结果与来源。
       </p>
 
       {!address && (

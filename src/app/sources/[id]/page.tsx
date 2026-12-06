@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { buildImportUri, matureFromRate, rateClass, rateLabel, ratingBadge } from "@/lib/ppp-uri";
+import { autoRateSummaryOfRow } from "@/lib/auto-rate";
 import { buildSourceImportUri } from "@/lib/source-hash";
 import { queryOne } from "@/lib/db";
 import { fmtTime, shortAddress } from "@/lib/format";
@@ -29,7 +30,7 @@ type SourceRow = {
   rate: string | null;
 };
 
-const PROTOCOL_LABEL: Record<string, string> = { l0: "PPP L0", hpp: "HPP" };
+const PROTOCOL_LABEL: Record<string, string> = { l0: "PPP L0", ppp: "PPP 插件", hpp: "HPP" };
 
 export default async function SourceDetail({
   params,
@@ -52,6 +53,8 @@ export default async function SourceDetail({
   const cssClass = tier && tier !== "unrated" ? tier : "none";
   const importUri = buildSourceImportUri(s.url, s.sha256, rate);
   const isAdult = matureFromRate(rate);
+  // v1.0.5：评级由服务端判定 —— 判定来源文案由 protocol + rate 反推（口径不一致的历史行不显示）。
+  const ratingSource = autoRateSummaryOfRow(s.protocol, rate);
 
   return (
     <div>
@@ -95,6 +98,12 @@ export default async function SourceDetail({
         </div>
         {/* 描述摘自源文档：没有就不渲染这一块（不写占位串、不渲染 null） */}
         {s.description && <div className="card-desc">{s.description}</div>}
+        {/* v1.0.5：评级由服务端按源文档判定 —— 判定结果与来源 */}
+        {ratingSource && (
+          <div className="card-desc card-rating-source" data-testid="source-rating-source">
+            {ratingSource}
+          </div>
+        )}
       </div>
 
       <p className="page-sub" style={{ marginTop: 16 }}>

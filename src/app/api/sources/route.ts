@@ -4,6 +4,7 @@ import { checkRateLimit, checkSubmitLimit } from "@/lib/ratelimit";
 import { validateSource, jsonError, jsonOk } from "@/lib/validate";
 import { buildSourceImportUri, computeSourceSha256 } from "@/lib/source-hash";
 import { detectSource } from "@/lib/source-detect";
+import { autoRate } from "@/lib/auto-rate";
 import { duplicateSourceResponse, matureFromRate, rateLabel } from "@/lib/ppp-uri";
 import { normalizeSourceUrl } from "@/lib/url-norm";
 
@@ -82,8 +83,9 @@ export async function GET() {
  * **新源直接上线**（status=active + approved_at=now()），不再进 pending 审核。
  * 限流按地址：24 小时最多 3 次提交，10 分钟最多 10 次写操作。
  *
- * 评级：请求体 `rate` 接受评级字母（a–x）或五选一类（`rating_class` 仅作旧客户端别名）；
- * 入库只写 `sources.rate`（字母由「类 + 源 URL」确定性推出），`rating_class` 不再写入。
+ * 评级（v1.0.5，Kevin 2026-12-06）：**用户不填，客户端传的 `rate` 一律忽略**；服务端在登记时
+ * 按源文档自动判定并落库（`ppp` 看 `meta.mature`、`hpp` 定死 NC-17、`l0` 看 `peer.mature`、
+ * 判不出协议按最严；子字母仍 `sha256(源 URL) % 2`，见 `@/lib/auto-rate`）。
  *
  * **协议 / 内容类型 / 描述 = 服务端自动识别**（Kevin 2026-12-06）：
  * 客户端**不再需要**传 `protocol` / `content_type` / `description`，传了也一律不采信
@@ -156,6 +158,10 @@ export async function POST(req: Request) {
   // 描述：**只取源文档**，客户端传来的 description 一律忽略，取不到就是 NULL（不写占位串）。
   const description = detected.description;
 
+  // 评级（v1.0.5，Kevin 2026-12-06）：**服务端判定** —— 用户不填、客户端传的 `rate` 一律忽略。
+  // ppp → 看 meta.mature；hpp → 一律 NC-17；l0 → 看 peer.mature；判不出协议 → 按最严。
+  const verdict = autoRate(v.value.url, detected.protocol, detected.mature);
+
   try {
     const rows = await query<{ id: number }>(
       `insert into sources (name, protocol, url, url_norm, content_type, description, risk_level, status, submitted_by_address, approved_at, sha256, rate)
@@ -170,7 +176,7 @@ export async function POST(req: Request) {
         v.value.risk_level,
         address,
         hash.sha256,
-        v.value.rate,
+        verdict.rate,
       ]
     );
     return jsonOk(
@@ -179,10 +185,12 @@ export async function POST(req: Request) {
         id: rows[0].id,
         status: "active",
         // 评级只有一个字段：rate（字母）。ratingLabel / mature 都是它的派生视图。
-        rate: v.value.rate,
-        ratingLabel: rateLabel(v.value.rate),
-        mature: matureFromRate(v.value.rate),
-        importUri: buildSourceImportUri(v.value.url, hash.sha256, v.value.rate),
+        rate: verdict.rate,
+        ratingLabel: rateLabel(verdict.rate),
+        mature: matureFromRate(verdict.rate),
+        ratingSource: verdict.reason,
+        ratingSummary: verdict.summary,
+        importUri: buildSourceImportUri(v.value.url, hash.sha256, verdict.rate),
         message: "已提交并直接上线",
         hashComputed: hash.sha256 !== null,
         hashReason: hash.reason,

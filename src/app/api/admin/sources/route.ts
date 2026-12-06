@@ -2,6 +2,7 @@ import { query } from "@/lib/db";
 import { getSession, isAdmin } from "@/lib/session";
 import { checkRateLimit } from "@/lib/ratelimit";
 import { asString, validateSource, jsonError, jsonOk } from "@/lib/validate";
+import { autoRate } from "@/lib/auto-rate";
 import { duplicateSourceResponse, matureFromRate, rateLabel } from "@/lib/ppp-uri";
 import { normalizeSourceUrl } from "@/lib/url-norm";
 
@@ -68,6 +69,9 @@ export async function POST(req: Request) {
   }
 
   const urlNorm = normalizeSourceUrl(v.value.url);
+  // 评级（v1.0.5）：**客户端传的 rate 一律忽略**，按同一规则判定。管理员直录不抓文档，
+  // 故只能按人工声明的 protocol 判（hpp / null → NC-17，l0 无 mature 声明 → 未分级）。
+  const verdict = autoRate(v.value.url, v.value.protocol, null);
   try {
     const rows = await query<{ id: number }>(
       `insert into sources (name, protocol, url, url_norm, content_type, description, risk_level, status, submitted_by_address, approved_at, rate)
@@ -81,7 +85,7 @@ export async function POST(req: Request) {
         description,
         v.value.risk_level,
         guard.address,
-        v.value.rate,
+        verdict.rate,
       ]
     );
     return jsonOk(
@@ -89,9 +93,11 @@ export async function POST(req: Request) {
         ok: true,
         id: rows[0].id,
         status: "active",
-        rate: v.value.rate,
-        ratingLabel: rateLabel(v.value.rate),
-        mature: matureFromRate(v.value.rate),
+        rate: verdict.rate,
+        ratingLabel: rateLabel(verdict.rate),
+        mature: matureFromRate(verdict.rate),
+        ratingSource: verdict.reason,
+        ratingSummary: verdict.summary,
       },
       201
     );

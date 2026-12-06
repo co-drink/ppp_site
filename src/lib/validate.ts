@@ -1,5 +1,4 @@
 // 输入校验与限流辅助。所有写入接口共用。
-import { parseRatingInput, rateFor } from "@/lib/ppp-uri";
 
 export type SourceInput = {
   /** 用户填的名称；可为空 —— 服务端会用源文档里的 `peer.name / name / plugins[0].name` 兜底。 */
@@ -8,24 +7,15 @@ export type SourceInput = {
    * 协议 / 内容类型 **不再由客户端决定**（服务端按源文档自动识别）。
    * 客户端传了也只当「没传」处理：本校验不采信、写接口一律用识别结果。
    */
-  protocol: "l0" | "hpp" | null;
+  protocol: "l0" | "hpp" | "ppp" | null;
   url: string;
   content_type: "live" | "vod" | "mixed" | null;
   risk_level: "safe" | "gray";
-  /**
-   * 评级（v1.0.4：**唯一评级字段 `rate`**，值 = 字母 a–x）。
-   * 提交侧仍是五选一（G / PG / PG-13 / R / NC-17），入库字母由「类 + 源 URL」按
-   * `sha256(源 URL) % 2` 确定性推出（与 `/api/sources.json`、`importUri` 同口径）。
-   * `sources.rating_class` / `sources.mature` 两列均已 deprecated（保留但不再写入）。
-   *
-   * **`description` 不在本结构里**：描述由服务端从源文档摘取（Kevin 2026-12-06），
-   * 客户端传来的 description 一律忽略。
-   */
-  rate: string;
 };
 
 
-const PROTOCOLS = ["l0", "hpp"] as const;
+
+const PROTOCOLS = ["l0", "hpp", "ppp"] as const;
 const CONTENT_TYPES = ["live", "vod", "mixed"] as const;
 const RISK_LEVELS = ["safe", "gray"] as const;
 
@@ -55,14 +45,8 @@ export function validateSource(raw: unknown): { errors: string[]; value: SourceI
     ? (riskRaw as SourceInput["risk_level"])
     : "safe";
 
-  // 评级（v1.0.4）：必选五选一，`rate` 也接受字母；缺失 / 旧布尔 `mature` / 未知值一律 400。
-  // `rating_class` 只作为旧客户端的输入别名（库内不再读写该列）。
-  const rawRating = input.rate ?? input.rating_class;
-  const tier = parseRatingInput(rawRating);
-  if (tier === null) {
-    errors.push("评级必选：rate 必须是评级字母 a–x，或五选一类 g / pg / pg13 / r / nc17");
-  }
-  const rate = tier === null ? "" : rateFor(url, tier);
+  // 评级（v1.0.5，Kevin 2026-12-06）：**用户不填**，客户端传来的 `rate` / `rating_class` / `mature`
+  // 一律忽略（不校验、不采信）；评级由写接口按源文档自动判定后落库（见 `@/lib/auto-rate`）。
 
   if (name.length > 80) errors.push("名称不超过 80 字");
   if (url.length > 500) errors.push("订阅地址不超过 500 字");
@@ -71,7 +55,7 @@ export function validateSource(raw: unknown): { errors: string[]; value: SourceI
     errors.push("风险等级必须是 safe 或 gray");
   }
 
-  return { errors, value: { name, protocol, url, content_type, risk_level, rate } };
+  return { errors, value: { name, protocol, url, content_type, risk_level } };
 }
 
 export function validatePost(raw: unknown): { errors: string[]; title: string; body: string } {

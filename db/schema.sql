@@ -3,10 +3,11 @@
 -- `protocol` / `content_type` 自 2026-12-06 起由**服务端按源文档自动识别**：
 -- 判不出已知形态就写 NULL（不阻塞提交），故两列**可空**；`protocol` 的 CHECK 保留
 -- （NULL 天然通过 CHECK）。老库由下面的幂等 DO 块 DROP NOT NULL，新库建表即为可空。
+-- `protocol` 三值：`l0`（静态 JSON）/ `hpp`（第三方 HPP 模块）/ `ppp`（PPP 原生插件）。
 CREATE TABLE IF NOT EXISTS sources (
   id serial PRIMARY KEY,
   name text NOT NULL,
-  protocol text CHECK (protocol IN ('l0','hpp')),
+  protocol text CHECK (protocol IN ('l0','hpp','ppp')),
   url text NOT NULL,
   content_type text,
   description text,
@@ -75,6 +76,12 @@ BEGIN
   END IF;
 END
 $ppp_nullable$;
+
+-- ── protocol 三值迁移（幂等，2026-12-06 Kevin 裁定）：新增 `ppp` = PPP 原生插件模式。──
+-- 先 DROP IF EXISTS 再 ADD：连跑两次 npm run migrate 不报错；已有数据**一行不改**。
+ALTER TABLE sources DROP CONSTRAINT IF EXISTS sources_protocol_check;
+ALTER TABLE sources ADD CONSTRAINT sources_protocol_check
+  CHECK (protocol IS NULL OR protocol IN ('l0','hpp','ppp'));
 
 CREATE INDEX IF NOT EXISTS idx_sources_status_created ON sources (status, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_posts_created ON posts (created_at DESC);

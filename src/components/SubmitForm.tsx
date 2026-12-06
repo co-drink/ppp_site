@@ -2,45 +2,27 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import {
-  RATING_OPTIONS,
-  buildImportUri,
-  isImportUri,
-  parseImportUri,
-  rateFor,
-  ratingBadge,
-  type RatingClass,
-} from "@/lib/ppp-uri";
+import { isImportUri, matureFromRate, parseImportUri, ratingBadge } from "@/lib/ppp-uri";
 import ImportPlayerButton from "@/components/ImportPlayerButton";
 
 const URL_LABEL = "源地址（https，如 https://cdn.jsdelivr.net/gh/…/manifest.json）";
 const URL_PLACEHOLDER = "https://cdn.jsdelivr.net/gh/co-drink/ppp_bilibili@main/manifest.json";
 
 /** 协议展示名（识别结果用；`null` = 自动识别失败）。 */
-const PROTOCOL_LABELS: Record<string, string> = { l0: "PPP L0", hpp: "HPP" };
+const PROTOCOL_LABELS: Record<string, string> = { l0: "PPP L0", ppp: "PPP 插件", hpp: "HPP" };
 
-/** 评级默认值：**NC-17（导入字母 w / x）** —— 最严的一级，用户可主动改选更宽的级。 */
-const DEFAULT_RATING: RatingClass = "nc17";
+/** 只读提示：评级不再让人选，由服务端读源文档判定（v1.0.5，Kevin 2026-12-06）。 */
+const RATING_AUTO_NOTE =
+  "评级由服务端读取源文档自动判定（HPP 源一律 NC-17；静态源看 mature 声明），提交后不可手改";
 
-/**
- * 默认 NC-17 的理由（评级选项下方固定文案，三要素齐全）：
- * ① 分级由提交者自行判断、可能误标；② 为避免成人内容被标成大众级，默认取最严；
- * ③ 确认适合更宽范围时手动改选。
- */
-const RATING_NOTE =
-  "默认 NC-17：分级由提交者自行判断，可能误标。为避免成人内容被标成大众级，默认取最严的一级；确认内容适合更宽范围时，请手动选择对应级别。";
-
-/** 预览态：empty（未输入 / 未选评级）/ ok（可生成导入链接）/ invalid（地址无效）。 */
+/** 预览态：empty（未输入）/ ok（地址有效）/ invalid（地址无效）。 */
 type Preview =
   | { state: "empty"; note?: string }
-  | { state: "ok"; ppp: string }
+  | { state: "ok" }
   | { state: "invalid"; note: string };
 
-/** 输入框 → 预览：先选评级，再把 ppp:// 深链还原成 https 并生成 `ppp://<导入字母>?src=…`。 */
-function previewOf(
-  raw: string,
-  ratingClass: RatingClass | ""
-): { preview: Preview; https: string; converted: boolean } {
+/** 输入框 → 预览：只校验 https 绝对地址（评级与导入字母要等服务端读完源文档才知道）。 */
+function previewOf(raw: string): { preview: Preview; https: string; converted: boolean } {
   const trimmed = raw.trim();
   if (!trimmed) return { preview: { state: "empty" }, https: "", converted: false };
 
@@ -48,7 +30,7 @@ function previewOf(
   if (isImportUri(trimmed)) {
     try {
       const https = parseImportUri(trimmed).url;
-      return { preview: previewOf(https, ratingClass).preview, https, converted: true };
+      return { preview: previewOf(https).preview, https, converted: true };
     } catch (err) {
       return {
         preview: { state: "invalid", note: err instanceof Error ? err.message : "地址无效" },
@@ -65,39 +47,24 @@ function previewOf(
       converted: false,
     };
   }
-  if (!ratingClass) {
-    return { preview: { state: "empty", note: "先选择评级，再生成导入链接" }, https: trimmed, converted: false };
-  }
-  try {
-    return {
-      preview: { state: "ok", ppp: buildImportUri(trimmed, { rate: ratingClass }) },
-      https: trimmed,
-      converted: false,
-    };
-  } catch (err) {
-    return {
-      preview: {
-        state: "invalid",
-        note: err instanceof Error ? err.message.replace(/^ppp:\/\/ 地址非法：/, "") : "地址无效",
-      },
-      https: trimmed,
-      converted: false,
-    };
-  }
+  return { preview: { state: "ok" }, https: trimmed, converted: false };
 }
 
 export default function SubmitForm() {
   const router = useRouter();
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
-  /** 评级（v1.0.4，必选五选一）：提交 body 只带 `rate`（字母），库内也只有 `rate` 一列。 */
-  const [ratingClass, setRatingClass] = useState<RatingClass | "">(DEFAULT_RATING);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<{
-    ppp: string;
+    /** 服务端返回的导入深链（字母 = 判定后的 rate）。 */
+    ppp: string | null;
     hashComputed: boolean;
     hashReason: string | null;
     rate: string;
+    /** 判定来源（如「HPP 模块：一律最严」）；老接口没有就是 null。 */
+    ratingSource: string | null;
+    /** 完整判定串（自动判定：NC-17（HPP 模块：一律最严））。 */
+    ratingSummary: string | null;
     /** 服务端自动识别结果；判不出为 null → 页面显示「自动识别失败」。 */
     protocol: string | null;
     contentType: string | null;
@@ -106,36 +73,24 @@ export default function SubmitForm() {
   } | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const { preview, https, converted } = useMemo(
-    () => previewOf(url, ratingClass),
-    [url, ratingClass]
-  );
+  const { preview, https, converted } = useMemo(() => previewOf(url), [url]);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      if (!ratingClass) {
-        setError("请先选择内容评级（必选）");
-        return;
-      }
       // 校验保持只收 https 绝对地址（拒绝 http / 相对路径）。
       if (!/^https:\/\//i.test(https)) {
         setError("订阅地址必须是 https 绝对地址");
         return;
       }
-      // 只传 源地址 / 名称 / 评级：协议、内容类型、描述一律由服务端读源文档自动识别，
-      // 客户端传了也不采信（description 更是直接忽略，以文档为准）。
+      // 只传 源地址 / 名称：评级、协议、内容类型、描述一律由服务端读源文档判定 / 识别，
+      // 客户端传了也不采信（评级 v1.0.5 起由服务端判定，用户不填）。
       const res = await fetch("/api/sources", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          name,
-          url: https,
-          // 评级唯一字段：`rate` 字母（由「五选一类 + 源 URL」按 sha256 % 2 确定性推出）。
-          rate: rateFor(https, ratingClass),
-        }),
+        body: JSON.stringify({ name, url: https }),
       });
       const json = await res.json().catch(() => null);
       if (!res.ok) {
@@ -143,11 +98,13 @@ export default function SubmitForm() {
         return;
       }
       setDone({
-        ppp: preview.state === "ok" ? preview.ppp : buildImportUri(https, { rate: ratingClass }),
+        ppp: typeof json?.importUri === "string" && json.importUri ? json.importUri : null,
         // 服务端：hashComputed=true 表示算到了内容校验哈希；false 附带 hashReason 短原因。
         hashComputed: json?.hashComputed === true,
         hashReason: typeof json?.hashReason === "string" ? json.hashReason : null,
-        rate: typeof json?.rate === "string" && json.rate ? json.rate : rateFor(https, ratingClass),
+        rate: typeof json?.rate === "string" ? json.rate : "",
+        ratingSource: typeof json?.ratingSource === "string" ? json.ratingSource : null,
+        ratingSummary: typeof json?.ratingSummary === "string" ? json.ratingSummary : null,
         protocol: typeof json?.protocol === "string" && json.protocol ? json.protocol : null,
         contentType:
           typeof json?.content_type === "string" && json.content_type ? json.content_type : null,
@@ -173,15 +130,16 @@ export default function SubmitForm() {
             {done.hashReason ?? "未知"}），导入链接将不带 sha256
           </span>
         )}
-        <span className="submit-done-link">
-          导入链接：{done.ppp}
-          <ImportPlayerButton uri={done.ppp} />
-        </span>
+        {done.ppp && (
+          <span className="submit-done-link">
+            导入链接：{done.ppp}
+            <ImportPlayerButton uri={done.ppp} />
+          </span>
+        )}
         <span data-testid="submit-done-rating">
-          评级 {ratingBadge(done.rate)}
-          {done.rate === "u" || done.rate === "v" || done.rate === "w" || done.rate === "x"
-            ? "：未开启成人开关的播放器会拒绝导入"
-            : ""}
+          {done.ratingSummary ?? (done.ratingSource ? `自动判定：${done.ratingSource}` : "评级已判定")}
+          {done.rate ? ` · 评级 ${ratingBadge(done.rate)}` : ""}
+          {matureFromRate(done.rate) ? "：未开启成人开关的播放器会拒绝导入" : ""}
         </span>
         <span data-testid="submit-done-detect">
           {done.protocol
@@ -230,7 +188,7 @@ export default function SubmitForm() {
         >
           {preview.state === "ok" && (
             <span className="url-preview-ok">
-              导入链接：{preview.ppp}
+              地址有效：提交后由服务端判定评级并给出导入链接（字母随评级自动选取）
             </span>
           )}
           {preview.state === "invalid" && (
@@ -238,7 +196,7 @@ export default function SubmitForm() {
           )}
           {preview.state === "empty" && (
             <span className="url-preview-empty">
-              {preview.note ?? "粘贴 https 源地址后，这里显示导入链接"}
+              {preview.note ?? "粘贴 https 源地址后，这里显示校验结果"}
             </span>
           )}
           {converted && preview.state === "ok" && (
@@ -247,33 +205,13 @@ export default function SubmitForm() {
         </div>
         {/* 协议 / 内容类型 / 描述已改为服务端按源文档自动识别，表单不再让人工选填 */}
         <p className="field-hint" data-testid="submit-auto-hint">
-          协议（L0 / HPP）、内容类型与描述由服务端读取源文档自动识别，无需手动填写。
+          协议（L0 / PPP 插件 / HPP）、内容类型与描述由服务端读取源文档自动识别，无需手动填写。
+        </p>
+        {/* v1.0.5：评级不再让用户选 —— 服务端按源文档判定，提交后不可手改 */}
+        <p className="field-hint" data-testid="submit-rating-auto">
+          {RATING_AUTO_NOTE}
         </p>
       </div>
-
-      {/* v1.0 字母表：评级必选五选一，默认 NC-17（可主动改选），决定导入链接字母。 */}
-      <fieldset className="field rating-field" data-testid="submit-rating">
-        <legend>内容评级（必选，默认 NC-17）</legend>
-        <div className="rating-options">
-          {RATING_OPTIONS.map((o) => (
-            <label key={o.value} className="rating-option">
-              <input
-                type="radio"
-                name="rating-class"
-                value={o.value}
-                checked={ratingClass === o.value}
-                onChange={() => setRatingClass(o.value)}
-                data-testid={`submit-rating-${o.value}`}
-                required
-              />
-              <span>{o.label}</span>
-            </label>
-          ))}
-        </div>
-        <p className="rating-note" data-testid="submit-rating-note">
-          {RATING_NOTE}
-        </p>
-      </fieldset>
 
       {error && <div className="form-error">{error}</div>}
       <div>
