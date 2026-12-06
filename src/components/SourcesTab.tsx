@@ -2,8 +2,9 @@ import Link from "next/link";
 import { matureFromRate } from "@/lib/ppp-uri";
 import { buildSourceImportUri } from "@/lib/source-hash";
 import { query } from "@/lib/db";
-import { getSessionAddress } from "@/lib/session";
+import { getSessionAddress, isAdmin } from "@/lib/session";
 import { hexEncode, plainIntro } from "@/lib/plain";
+import Icon from "@/components/Icon";
 import ImportPlayerButton from "@/components/ImportPlayerButton";
 import ImportUriRow from "@/components/ImportUriRow";
 import OriginalUrlRow from "@/components/OriginalUrlRow";
@@ -46,6 +47,9 @@ export default async function SourcesTab() {
       "from sources where status = 'active' order by trust_weight desc, created_at desc, id asc"
   );
   const address = await getSessionAddress();
+  // 管理员编辑入口：**服务端判定**，非管理员连元素都不渲染（不是 CSS 隐藏），
+  // 所以未登录 SSR HTML / RSC payload 里绝不出现 data-testid="source-admin-edit"。
+  const admin = isAdmin(address);
 
   if (rows.length === 0) {
     return (
@@ -84,6 +88,19 @@ export default async function SourcesTab() {
             <div className="card-core">
               <ImportUriRow code={hexEncode(importUri)} />
               <ImportPlayerButton code={hexEncode(importUri)} />
+              {/* 管理员专属编辑入口（右紧邻「导入到播放器」）：44×44 触控，
+                  普通用户由上面的 admin=false 直接跳过，DOM 里不存在该元素 */}
+              {admin && (
+                <a
+                  className="admin-edit"
+                  href={`/admin?edit=${s.id}`}
+                  aria-label="编辑该源（管理员）"
+                  title="编辑该源（管理员）"
+                  data-testid="source-admin-edit"
+                >
+                  <Icon name="edit" size={20} />
+                </a>
+              )}
             </div>
             {/* 底部弱化行：发布者 · 相对时间 + 原始地址 + 复制；此行之后卡片内不再有按钮
                 （原底部的「增加当量」已移到头部右上） */}

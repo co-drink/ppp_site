@@ -177,17 +177,28 @@
   失败 / 非安全上下文回退 `document.execCommand('copy')` + 临时 textarea；返回布尔值，**绝不静默**。
   - 依据：`src/lib/clipboard.ts:6-16`（`copyText` 主路径 + 回退）、`clipboard.ts:18-45`（`legacyCopy`，
     `execCommand` 在 `clipboard.ts:38`）、`clipboard.ts:1-5` 注释（「绝不静默」）。
-  - 调用点：`src/components/ImportUriRow.tsx:55`、`src/components/CopyButton.tsx:36`、
+  - 调用点：`src/components/ImportUriRow.tsx:62`、`src/components/CopyButton.tsx:29`、
     `src/components/ImportPlayerButton.tsx:52`。
-- 成功 / 失败都给**可见反馈**：`role="status"` + `aria-live="polite"`，文案「已复制」/「复制失败」；
-  反馈行 **min-height 预留**，文案出现 / 消失**不抖动布局**；复制成功后图标临时换成 `check`。
-  - 依据：`src/components/ImportUriRow.tsx:100-108`（`role="status"` `aria-live="polite"` + 三态文案，
-    属性在 `102-103`）、`src/components/ImportUriRow.tsx:53-59`（`onCopy`：`copyText` → `setState` → 定时复位）、
-    `src/components/ImportUriRow.tsx:94`（`state === "ok" ? "check" : "content_copy"`）、
-    `src/app/globals.css` `.import-uri-status`（`min-height:1.5em` @548 + 注释 @546「出现/消失不抖动」）。
-  - 反馈色对浅、深卡片底均 ≥4.5:1（实测注释 `globals.css:553-563`）：浅色 @556-561、深色 @564-571。
-  - 同口径先例：`src/components/SubmitForm.tsx:182-186`（`role="status"` + `aria-live="polite"` +
-    注释「预留最小高度，出现/消失不抖动布局」）、`src/components/ImportPlayerButton.tsx:79`（`role="status"` 提示行）。
+- 成功 / 失败都给**可见反馈**：改走**全局 toast**（`ToastProvider` 的
+  `role="status"` + `aria-live="polite"` + `aria-atomic="false"`），文案「已复制」/「复制失败」；
+  右下角堆叠、同屏最多 3 条（超出丢最早）、`ok` 3s / `error` 5s 自动消散，
+  容器 `pointer-events:none` 不拦截点击、单条（原生 `<button>`）可点关闭，
+  `error` 单条带 `role="alert"`；`prefers-reduced-motion` 下无位移过渡。
+  复制成功后图标仍临时换成 `check`（零布局影响，原样保留）。
+  - **口径（Kevin 裁定 2026-12-07）**：toast **只做瞬时确认**；表单校验、409 重复地址、
+    `hashReason` 黄条这类需要用户反复查看 / 处理的错误**一律留在原位**，不搬进 toast。
+  - 依据：`src/components/Toast.tsx`（`ToastProvider` / `useToast().notify`、
+    `MAX_VISIBLE=3`、`AUTO_DISMISS` 3000/5000ms）、`src/app/layout.tsx:83`
+    （`<ToastProvider>{children}</ToastProvider>`，根布局仍是 server）、
+    `src/app/globals.css:1901` 起「全局 toast」段（`.toast-stack` / `.toast` + 对比度注释）、
+    `src/components/ImportUriRow.tsx:60-66`（`onCopy` → `notify`）、
+    `src/components/CopyButton.tsx:28-31`（同口径；按钮文字恒为 `label`，不再原地改写）。
+  - **原位反馈行已删**：`.import-uri-status`（`min-height:1.5em` 预留高度）连同其状态色
+    规则、`src/components/ImportUriRow.tsx` 里的状态 `<span>` 一并移除 ——
+    不再为一行小字做布局手术，`.card-core` 高度只由内容决定。
+  - 仍留在原位（**不搬 toast**）：`src/components/SubmitForm.tsx:185` 的 `role="status"`
+    表单校验行（注释「预留最小高度，出现/消失不抖动布局」）、
+    `src/components/ImportPlayerButton.tsx:79` 的 `role="status"` 提示行。
 
 ### 2.4 SSR HTML / RSC payload 不得含 `ppp://` 明文
 
@@ -260,15 +271,18 @@
 ### 3.2 复制：走 `copyText()`，成败都必须可见反馈
 
 - 复制一律走 `src/lib/clipboard.ts` 的 `copyText()`（§2.3 同口径，绝不静默）。
-  - 依据：`src/components/OriginalUrlRow.tsx:43-49`（`onCopy`：`copyText` → `setState` →
-    定时复位 `1500/2400ms`）。
-- 成功 / 失败都给**可见反馈**：`role="status"` + `aria-live="polite"`，文案「已复制」/「复制失败」；
-  反馈行 **min-height 预留（1.4em）**，出现 / 消失不抖动；复制成功后图标临时换成 `check`。
-  - 依据：`src/components/OriginalUrlRow.tsx:70-79`（状态行 + 三态文案，`role`/`aria-live` 在 `73-74`）、
-    `src/components/OriginalUrlRow.tsx:67`（`state === "ok" ? "check" : "content_copy"`）、
-    `src/app/globals.css` `.original-url-status`（`min-height:1.4em` @643 + 注释 @641「不抖动」）。
-- 状态色与导入链接行同口径（同一卡片底，实测比值见 `.import-uri-status` 注释 `globals.css:553-563`）：
-  浅色 `globals.css:651-656`、深色 `globals.css:657-663`。
+  - 依据：`src/components/OriginalUrlRow.tsx:50-57`（`onCopy`：`copyText` → `notify`
+    → `setState` 定时复位图标 `1500/2400ms`）。
+- 成功 / 失败都给**可见反馈**：改走**全局 toast**（§2.3 同一口径与依据：
+  `src/components/Toast.tsx` + `src/app/globals.css`「全局 toast」段），文案「已复制」/「复制失败」；
+  复制成功后图标仍临时换成 `check`（零布局影响，原样保留）。
+  - **原位反馈层已删**：`.original-url-status`（绝对定位反馈层 + `role="status"`）、
+    「反馈出现时临时隐藏「原始地址」标签」的占位规则、以及 `.original-url` 上仅为
+    反馈层而加的 `position: relative` 与根节点 `data-state` 一并移除 ——
+    本行的高度 / 宽度从此只有一个来源，也不再需要为反馈做任何布局手术。
+  - 状态色（现住 `src/app/globals.css`「全局 toast」段注释，实测 WCAG 比值）：
+    ok 浅 `#15803d` on `#ffffff` = 5.016:1 / 深 `#4ade80` on `#171a20` = 10.001:1；
+    fail 浅 `#dc2626` = 4.829:1 / 深 `#f87171` = 6.300:1，两档均 ≥4.5。
 - 纯图标按钮：`aria-label` + `title` = 「复制原始地址」，点击目标 44×44。
   - 依据：`src/components/OriginalUrlRow.tsx:63-64`、`src/app/globals.css:574-587`
     （`.icon-btn` 固定 `width/height:44px` 在 `579-580`）。

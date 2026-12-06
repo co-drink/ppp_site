@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { shortAddress } from "@/lib/format";
 import SourceEditor from "./SourceEditor";
 import AdminSourcesSection from "./AdminSourcesSection";
@@ -53,7 +53,26 @@ function fmt(iso: string) {
   }
 }
 
-export default function AdminPanel({
+/**
+ * `?edit=<sourceId>`（源卡片管理员入口深链）：要自动展开的源 id。
+ * 非数字 / 缺省一律 null（不猜、不报错）。Next 15 里 client component 用
+ * `useSearchParams()` 必须被 Suspense 包住，否则 build 报 CSR bailout —— 见下方默认导出。
+ */
+function useEditTargetId(): number | null {
+  const raw = useSearchParams().get("edit") ?? "";
+  return /^\d+$/.test(raw) ? Number(raw) : null;
+}
+
+export default function AdminPanel(props: { pending: PendingSource[]; posts: AdminPost[] }) {
+  // Suspense 边界只包「读 URL 参数」的这棵子树；fallback=null 表示参数读取不挂起页面。
+  return (
+    <Suspense fallback={null}>
+      <AdminPanelInner {...props} />
+    </Suspense>
+  );
+}
+
+function AdminPanelInner({
   pending,
   posts,
 }: {
@@ -61,6 +80,7 @@ export default function AdminPanel({
   posts: AdminPost[];
 }) {
   const router = useRouter();
+  const editId = useEditTargetId();
   const [error, setError] = useState<string | null>(null);
 
   // —— 直录 active 源（跳过审核）——
@@ -219,14 +239,19 @@ export default function AdminPanel({
               <button className="btn" type="button" onClick={() => decide(s.id, "reject")}>
                 拒绝
               </button>
-              {/* 待审行同样可「编辑 + 保存并重新发布」（重新发布会直接置为 active） */}
-              <SourceEditor source={s} onChanged={() => router.refresh()} />
+              {/* 待审行同样可「编辑 + 保存并重新发布」（重新发布会直接置为 active）；
+                  ?edit=<id> 命中本行时默认展开并滚动到可见 */}
+              <SourceEditor
+                source={s}
+                onChanged={() => router.refresh()}
+                defaultOpen={editId === s.id}
+              />
             </div>
           ))
         )}
       </section>
 
-      <AdminSourcesSection />
+      <AdminSourcesSection editId={editId} />
 
       <AdminPlayersSection />
 

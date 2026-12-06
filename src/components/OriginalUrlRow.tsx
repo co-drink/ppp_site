@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { hexDecode } from "@/lib/plain";
 import { copyText } from "@/lib/clipboard";
 import Icon from "@/components/Icon";
+import { useToast } from "@/components/Toast";
 
 type CopyState = "idle" | "ok" | "fail";
 
@@ -12,12 +13,16 @@ type CopyState = "idle" | "ok" | "fail";
  *
  * - 结构：标签「原始地址」+ **单行省略**的地址 + 右侧纯图标复制按钮。
  *   **没有展开/收起**，不向用户展示完整地址（要看完整地址走上面的导入链接行）。
- * - 视觉弱于上面的导入链接行：等宽 11px、次要色 `var(--muted)`、无边框/无背景强调。
+ * - 视觉弱于上面的导入链接行：等宽 11px、次要色 `var(--muted)`、无边框/无背景强调；
+ *   复制图标 16px（比核心行的 18px 再降一档，点击区仍 44×44）。
  * - SSR 明文闸（Kevin 定）：首页 SSR HTML / RSC payload 不得出现 `ppp://` 明文，
  *   所以服务端只下发 hex 的 `code`；明文只在 **`useEffect` 里解码**（SSR 首屏为空占位）。
  * - 解码完成前用 `\u00a0` 占位保持行高，占位 → 地址切换不抖动。
- * - 复制走 `copyText()`，成功图标临时换 `check`，状态行 `role=status` + `aria-live=polite`
- *   输出「已复制」/「复制失败」（min-height 预留，绝不静默）；按钮点击目标 44×44。
+ * - 复制走 `copyText()`，成功图标临时换 `check`，成败文案（「已复制」/「复制失败」）
+ *   改由**全局 toast** 输出（`ToastProvider` 的 `role=status` + `aria-live=polite`，
+ *   绝不静默）；本行不再渲染原位反馈行 —— 顺带删掉「绝对定位反馈层 + 反馈出现时
+ *   临时隐藏标签」这套 hack，行高/宽度从头到尾只有一个来源。
+ *   按钮点击目标 44×44。
  */
 export default function OriginalUrlRow({
   code,
@@ -27,8 +32,10 @@ export default function OriginalUrlRow({
 }) {
   /** 明文只由 useEffect 在浏览器端解码写入（SSR 首屏为空串 → 不进 HTML/RSC）。 */
   const [plain, setPlain] = useState("");
+  /** 只驱动**图标**（content_copy ⇄ check）；成败文案由全局 toast 承担。 */
   const [state, setState] = useState<CopyState>("idle");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { notify } = useToast();
 
   useEffect(() => {
     setPlain(hexDecode(code));
@@ -44,6 +51,8 @@ export default function OriginalUrlRow({
     if (!plain) return;
     const ok = await copyText(plain);
     setState(ok ? "ok" : "fail");
+    // 成败文案走**全局 toast**（原位反馈行与「出现时隐藏标签」的 hack 已删）
+    notify(ok ? "已复制" : "复制失败", ok ? "ok" : "error");
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => setState("idle"), ok ? 1500 : 2400);
   }
@@ -64,18 +73,8 @@ export default function OriginalUrlRow({
           title="复制原始地址"
           data-testid="original-url-copy"
         >
-          <Icon name={state === "ok" ? "check" : "content_copy"} size={18} />
+          <Icon name={state === "ok" ? "check" : "content_copy"} size={16} />
         </button>
-      </span>
-      {/* 反馈行：常驻一行（min-height 预留，出现/消失不抖动），role=status 播报 */}
-      <span
-        className="original-url-status"
-        role="status"
-        aria-live="polite"
-        data-state={state}
-        data-testid="original-url-status"
-      >
-        {state === "ok" ? "已复制" : state === "fail" ? "复制失败" : ""}
       </span>
     </span>
   );

@@ -41,6 +41,9 @@ export const MATERIAL_SYMBOLS = {
   /** symbols/web/thumb_down/materialsymbolsoutlined/thumb_down_24px.svg（播放器卡片「点踩」投票图标） */
   thumb_down:
     "M240-840h440v520L400-40l-50-50q-7-7-11.5-19t-4.5-23v-14l44-174H120q-32 0-56-24t-24-56v-80q0-7 2-15t4-15l120-282q9-20 30-34t44-14Zm360 80H240L120-480v80h360l-54 220 174-174v406Zm0 406v-406 406Zm80 34v-80h120v-360H680v-80h200v520H680Z",
+  /** symbols/web/edit/materialsymbolsoutlined/edit_24px.svg（源卡片管理员「编辑该源」入口图标） */
+  edit:
+    "M200-200h57l391-391-57-57-391 391v57Zm-80 80v-170l528-527q12-11 26.5-17t30.5-6q16 0 31 6t26 18l55 56q12 11 17.5 26t5.5 30q0 16-5.5 30.5T817-647L290-120H120Zm640-584-56-56 56 56Zm-141 85-28-29 57 57-29-28Z",
   /** symbols/web/download/materialsymbolsoutlined/download_24px.svg（播放器卡片「下载」按钮图标） */
   download:
     "M480-320 280-520l56-58 104 104v-326h80v326l104-104 56 58-200 200ZM240-160q-33 0-56.5-23.5T160-240v-120h80v120h480v-120h80v120q0 33-23.5 56.5T720-160H240Z",

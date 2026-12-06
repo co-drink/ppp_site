@@ -11,7 +11,7 @@
  *
  * 样式只用本组件的 CSS Module（`admin-edit.module.css`），不碰 globals.css。
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import CopyButton from "./CopyButton";
 import Icon from "./Icon";
 import styles from "./admin-edit.module.css";
@@ -50,12 +50,15 @@ type RepublishResult = {
 export default function SourceEditor({
   source,
   onChanged,
+  defaultOpen = false,
 }: {
   source: EditableSource;
   /** 保存后刷新父级列表（active/rejected 走客户端 refetch，pending 走 router.refresh）。 */
   onChanged?: () => void;
+  /** 来自 `?edit=<sourceId>`：初始即展开面板并滚动到可见（管理页「编辑入口」深链用）。 */
+  defaultOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const [name, setName] = useState(source.name);
   const [url, setUrl] = useState(source.url);
   const [description, setDescription] = useState(source.description ?? "");
@@ -66,6 +69,25 @@ export default function SourceEditor({
   const [result, setResult] = useState<RepublishResult | null>(null);
 
   const panelId = `src-editor-${source.id}`;
+
+  // 深链 `?edit=<id>`（源卡片管理员入口 → /admin?edit=<id>）：
+  //   ① editId 晚到（active/rejected 列表是客户端拉取）时补一次展开；
+  //   ② 面板可见后滚动到视口中间 —— 用 instant：html 上有 scroll-behavior:smooth，
+  //      behavior:"auto" 会继承成平滑动画，深链打开必须立刻可见（量 DOM 时不等动画）；
+  //   ③ scrolledRef 保证只滚一次，用户之后手动收起/展开不会被再拽回。
+  const scrolledForDeepLink = useRef(false);
+  useEffect(() => {
+    if (defaultOpen) setOpen(true);
+  }, [defaultOpen]);
+  useEffect(() => {
+    if (!defaultOpen || !open || scrolledForDeepLink.current) return;
+    scrolledForDeepLink.current = true;
+    const el = document.getElementById(panelId);
+    if (!el) return;
+    // 同步滚（不用 rAF）：后台标签页里 requestAnimationFrame 可能被节流/暂停，
+    // 深链展开必须当场可见；scrollIntoView 自己会强制一次布局，无需等帧。
+    el.scrollIntoView({ block: "center", behavior: "instant" });
+  }, [defaultOpen, open, panelId]);
 
   function toggle() {
     const next = !open;

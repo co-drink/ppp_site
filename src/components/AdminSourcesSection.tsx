@@ -24,7 +24,16 @@ function toList(r: ApiJson): EditableSource[] {
   return Array.isArray(list) ? (list as EditableSource[]) : [];
 }
 
-function SourceRow({ s, onChanged }: { s: EditableSource; onChanged: () => void }) {
+function SourceRow({
+  s,
+  onChanged,
+  defaultOpen,
+}: {
+  s: EditableSource;
+  onChanged: () => void;
+  /** `?edit=<id>` 命中本行时初始展开（深链由 AdminPanel 用 useSearchParams 读出后下传）。 */
+  defaultOpen?: boolean;
+}) {
   return (
     <div className="admin-row">
       <div className="grow">
@@ -50,12 +59,18 @@ function SourceRow({ s, onChanged }: { s: EditableSource; onChanged: () => void 
           <div className="muted">{truncate(s.description, 160)}</div>
         ) : null}
       </div>
-      <SourceEditor source={s} onChanged={onChanged} />
+      <SourceEditor source={s} onChanged={onChanged} defaultOpen={defaultOpen} />
     </div>
   );
 }
 
-export default function AdminSourcesSection() {
+/**
+ * @param editId `?edit=<sourceId>`：命中 active / rejected 列表里的源时，该行编辑器
+ *   初始即展开并滚动到可见（pending 行在 AdminPanel 里同口径处理）。id 不在本区
+ *   时什么都不做 —— /admin 是单页全状态展示（pending + active + rejected 同屏），
+ *   不存在「切 tab」的问题，三个状态里总有一个命中。
+ */
+export default function AdminSourcesSection({ editId = null }: { editId?: number | null }) {
   const [active, setActive] = useState<EditableSource[] | null>(null);
   const [rejected, setRejected] = useState<EditableSource[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -94,7 +109,14 @@ export default function AdminSourcesSection() {
         ) : active.length === 0 ? (
           <div className="notice">没有 active 源。</div>
         ) : (
-          active.map((s) => <SourceRow key={s.id} s={s} onChanged={() => void load()} />)
+          active.map((s) => (
+            <SourceRow
+              key={s.id}
+              s={s}
+              onChanged={() => void load()}
+              defaultOpen={editId === s.id}
+            />
+          ))
         )}
       </section>
 
@@ -105,7 +127,14 @@ export default function AdminSourcesSection() {
         ) : rejected.length === 0 ? (
           <div className="notice">没有被拒绝的源。</div>
         ) : (
-          rejected.map((s) => <SourceRow key={s.id} s={s} onChanged={() => void load()} />)
+          rejected.map((s) => (
+            <SourceRow
+              key={s.id}
+              s={s}
+              onChanged={() => void load()}
+              defaultOpen={editId === s.id}
+            />
+          ))
         )}
       </section>
     </div>

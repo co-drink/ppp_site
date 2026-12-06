@@ -1,10 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
 import { hexDecode } from "@/lib/plain";
 import { copyText } from "@/lib/clipboard";
-
-type State = "idle" | "ok" | "fail";
+import { useToast } from "@/components/Toast";
 
 /**
  * 卡片上的弱化复制按钮（次要色、小字号、极浅边框，不抢主按钮视线）。
@@ -12,7 +10,9 @@ type State = "idle" | "ok" | "fail";
  * - `code` 是 hex 编码后的复制值：首页 HTML 不允许出现源地址明文，
  *   浏览器里解码后再写剪贴板；完整值也可从 DOM 的 `data-copy` 读到。
  * - 触控目标 ≥44×44（靠 padding / min-height 达成）。
- * - 复制成功原地变「已复制」1.5s；失败提示「复制失败」，绝不静默。
+ * - 成败反馈走**全局 toast**：`notify("已复制")` / `notify("复制失败", "error")`。
+ *   按钮文字恒为 `label`，不再原地改写（原「文字翻成已复制」的原位反馈已交棒），
+ *   也就不必再留 `data-state` 与配套的失败态配色 —— 绝不静默由 toast 保证。
  */
 export default function CopyButton({
   code,
@@ -23,20 +23,11 @@ export default function CopyButton({
   label?: string;
   className?: string;
 }) {
-  const [state, setState] = useState<State>("idle");
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (timer.current) clearTimeout(timer.current);
-    };
-  }, []);
+  const { notify } = useToast();
 
   async function onClick() {
     const ok = await copyText(hexDecode(code));
-    setState(ok ? "ok" : "fail");
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => setState("idle"), ok ? 1500 : 2400);
+    notify(ok ? "已复制" : "复制失败", ok ? "ok" : "error");
   }
 
   return (
@@ -45,9 +36,8 @@ export default function CopyButton({
       className={`copy-chip${className ? ` ${className}` : ""}`}
       data-copy={code}
       onClick={() => void onClick()}
-      data-state={state}
     >
-      {state === "ok" ? "已复制" : state === "fail" ? "复制失败" : label}
+      {label}
     </button>
   );
 }

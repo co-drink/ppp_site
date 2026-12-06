@@ -3,6 +3,7 @@ import Link from "next/link";
 import "./globals.css";
 import AuthBar from "@/components/AuthBar";
 import MobileNav from "@/components/MobileNav";
+import { ToastProvider } from "@/components/Toast";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://love3p.com"),
@@ -75,7 +76,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           </div>
           <MobileNav items={NAV} />
         </header>
-        <main>{children}</main>
+        {/* ToastProvider 是 client 组件（`src/components/Toast.tsx`），
+            这里只包住 children，根布局本身仍是 server component。
+            toast 容器 position:fixed，落在 main 内不影响视口定位。 */}
+        <main>
+          <ToastProvider>{children}</ToastProvider>
+        </main>
         <footer className="site-footer">
           PPP · Player-side Presentation Protocol · 规范文档见 <Link href="/spec">/spec</Link>
         </footer>

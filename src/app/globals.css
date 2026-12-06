@@ -438,6 +438,31 @@ main {
   /* 可收缩但不会低于按钮自身宽度（min-width:auto = min-content），提示行换行不挤压按钮 */
   flex: 0 1 auto;
 }
+/* 管理员「编辑该源」入口（SSR 里仅 isAdmin(address) 为真时渲染）：
+   44×44 触控目标（border-box，含 1px 边框），弱化描边、次要色，hover 提亮 ——
+   视觉同 .icon-btn，但语义是链接（跳 /admin?edit=<id>，目标页自动展开该源编辑器）。 */
+.card-core .admin-edit {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  text-decoration: none;
+}
+.card-core .admin-edit:hover {
+  color: var(--fg);
+  border-color: color-mix(in srgb, var(--fg) 25%, var(--border));
+}
+.card-core .admin-edit:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: 1px;
+}
 .card .ppp-import-hint {
   position: static;
   max-width: 100%;
@@ -467,26 +492,44 @@ main {
   color: var(--fg);
   border-color: color-mix(in srgb, var(--fg) 25%, var(--border));
 }
-.copy-chip[data-state="fail"] {
-  color: #dc2626;
-  border-color: color-mix(in srgb, #dc2626 45%, var(--border));
-}
+/* 原 `.copy-chip[data-state="fail"]` 失败态配色已删：CopyButton 的成败反馈
+   改走全局 toast（见 src/components/CopyButton.tsx），按钮文字恒为 label。 */
 /* 卡片底部弱化行：`发布者 · 相对时间` + `原始地址` + 复制（比上面的核心行更淡一档）。
    此行之后卡片内不再有任何按钮 ——「增加当量」加热按钮已移到头部右上 .card-head-actions。 */
+/* 两段等高对齐（Kevin 缺陷：改前 flow-start 顶端对齐 ⇒ 左 18.39px vs 右 59.39px、
+   右段文字整体错位，且常驻反馈行把右段又推高一层）。
+   目标：两段都 44px 触控行、高度差与中心线差 ≤1px。 */
 .card-foot {
+  /* 底部弱化行专用次要色：在**卡片实底**上取「刚好 ≥4.6:1 的最浅值」（脚本算，非眼估；
+     与 --muted 同色相/同饱和度、只动明度 ⇒ 克度不变，仍是同一族极淡次要色）。
+       浅色：#6c7584 on #ffffff = 4.651:1（改前 #6e7786 = 4.520:1，贴 4.5 红线太薄）
+       深色：#7a8593 on #171a20 = 4.650:1（改前 #788391 = 4.526:1，同上）
+     两档余量 +0.05，均 ≥4.6；覆盖 --muted 会连带弱化本行的复制图标，仍 ≥4.5:1。 */
+  --muted: #6c7584;
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   gap: 4px 16px;
   min-width: 0;
-  padding-top: 8px;
-  /* 极浅虚线分隔（自导入链接行移来）：标记「弱化区」，不用实线边框 */
-  border-top: 1px dashed color-mix(in srgb, var(--border) 65%, transparent);
+  /* 高度闸：44（两段等高触控行）+ 4（上内边距）= 48 ≤ 48px。
+     顶部虚线已移除（Kevin 2026-12-07：底部行再弱化一档），分隔改由留白承担：
+     卡片 grid gap 12 + 本行 padding-top 4 = 16px 呼吸，不再画线。 */
+  padding-top: 4px;
+}
+@media (prefers-color-scheme: dark) {
+  .card-foot {
+    --muted: #7a8593;
+  }
 }
 .card-foot .card-publisher {
   flex: 0 1 auto;
   min-width: 0;
-  font-size: 11.5px;
+  /* 与原始地址段同高（44px 触控行）、内容垂直居中；PublisherMeta 内部结构不动。
+     字号 11.5px → 11px（与右侧地址/标签同步一档，见 .original-url-label）。 */
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  font-size: 11px;
 }
 .card-foot .original-url {
   /* 一行放得下则同行；放不下（390）整块换行并收缩，绝不横向溢出 */
@@ -582,32 +625,8 @@ main {
   color: var(--fg);
   border-color: color-mix(in srgb, var(--fg) 25%, var(--border));
 }
-/* 反馈行：常驻一行（min-height 预留，出现/消失不抖动），role=status + aria-live 播报 */
-.import-uri-status {
-  min-height: 1.5em;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--muted);
-}
-/* 状态色对卡片实底（浅 #ffffff / 深 #171a20）均 ≥4.5:1，node 实测 WCAG 比值：
-   ok   浅 #15803d on #ffffff = 5.016:1（改前 var(--green) #16a34a 仅 3.296:1 ✗）
-   fail 浅 #dc2626 on #ffffff = 4.829:1 ✓（保持不变） */
-.import-uri-status[data-state="ok"] {
-  color: #15803d;
-}
-.import-uri-status[data-state="fail"] {
-  color: #dc2626;
-}
-/* 深色主题：卡片 #171a20。fail 改前 #dc2626 仅 3.608:1 ✗ → #f87171 = 6.300:1 ✓；
-   ok #4ade80 = 10.001:1 ✓（维持 var(--green) 深色值） */
-@media (prefers-color-scheme: dark) {
-  .import-uri-status[data-state="ok"] {
-    color: #4ade80;
-  }
-  .import-uri-status[data-state="fail"] {
-    color: #f87171;
-  }
-}
+/* 反馈行 `.import-uri-status`（min-height 预留 + role=status）已删：本行成败文案
+   改由**全局 toast** 承担（src/components/Toast.tsx），不再为一行小字预留高度。 */
 
 /* ---------- 纯图标按钮（44×44 触控目标）：卡片「增加当量」与原始地址行的复制 ---------- */
 .icon-btn {
@@ -638,8 +657,12 @@ main {
 
 /* ---------- 卡片「原始地址」行：弱于上面的核心行（无展开/收起，不展示完整地址） ----------
    满宽重排后本行并入卡片底部弱化行 .card-foot（发布者 · 时间 + 原始地址 + 复制）。 */
+/* 单行 flex：标签 + 截断地址 + 44×44 复制按钮（行高由复制按钮撑到 44px）。
+   原「position: relative 作为反馈层锚点」已随反馈层一并删除。 */
 .original-url {
-  display: grid;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
   min-width: 0;
   /* 宽度由 .card-foot 的 flex 决定（同行放不下时整块换行，见 .card-foot .original-url） */
   flex: 0 1 auto;
@@ -648,11 +671,14 @@ main {
   display: flex;
   align-items: center;
   gap: 6px;
+  /* 占满 .original-url 宽度：地址在容器右缘真截断（flex 收缩发生在文字上） */
+  flex: 1 1 auto;
   min-width: 0;
 }
 .original-url-label {
   flex: 0 0 auto;
-  font-size: 11.5px;
+  /* 与地址同 11px（11.5 → 11，底部行整体再弱化一档；窄屏规则同步 11px，见文件尾） */
+  font-size: 11px;
   line-height: 1.5;
   color: var(--muted);
   white-space: nowrap;
@@ -676,30 +702,9 @@ main {
 .original-url .icon-btn:hover {
   border-color: transparent;
 }
-/* 反馈行：常驻一行（min-height 预留，出现/消失不抖动），role=status + aria-live 播报 */
-.original-url-status {
-  min-height: 1.4em;
-  font-size: 11px;
-  line-height: 1.4;
-  color: var(--muted);
-}
-/* 状态色与导入链接行同口径（同一卡片底，实测比值见上方 .import-uri-status 注释）：
-   ok 浅 #15803d on #ffffff = 5.016:1 / 深 #4ade80 on #171a20 = 10.001:1；
-   fail 浅 #dc2626 = 4.829:1 / 深 #f87171 = 6.300:1 */
-.original-url-status[data-state="ok"] {
-  color: #15803d;
-}
-.original-url-status[data-state="fail"] {
-  color: #dc2626;
-}
-@media (prefers-color-scheme: dark) {
-  .original-url-status[data-state="ok"] {
-    color: #4ade80;
-  }
-  .original-url-status[data-state="fail"] {
-    color: #f87171;
-  }
-}
+/* 反馈层 `.original-url-status`（绝对定位 + role=status）与「反馈出现时隐藏
+   「原始地址」标签」的占位 hack 已一并删除：本行成败文案改由**全局 toast** 承担
+   （src/components/Toast.tsx），行高/宽度只剩一个来源，不再有第二套定位。 */
 /* 窄屏：仍保持一行（标签 + 省略地址 + 44px 复制），只收窄间距，不增大触控目标 */
 @media (max-width: 480px) {
   .original-url-main {
@@ -1892,4 +1897,105 @@ main {
   display: flex;
   flex-wrap: wrap;
   gap: 8px 18px;
+}
+
+/* ---------- 全局 toast（瞬时确认：「已复制」/「复制失败」） ----------
+   源：`src/components/Toast.tsx`（`ToastProvider` 在根布局里包住 `{children}`）。
+   口径（Kevin 裁定 2026-12-07）：toast **只做瞬时确认**；表单校验、409 重复地址、
+   `hashReason` 黄条这类需要用户反复查看 / 处理的错误**一律留在原位**，不搬进来。
+
+   - 容器固定右下、`pointer-events:none` ⇒ 不拦截页面点击；单条 `pointer-events:auto`
+     （原生 `<button>`）⇒ 点一下提前关闭；同屏最多 3 条、超出丢最早（见 Toast.tsx）。
+   - 层级 `z-index:100` > 顶栏 `.site-header` 40、`.modal-backdrop` 60 ⇒ 永远压在页头之上。
+   - **常驻空 live region**：`role="status"` 节点必须先存在于 DOM，之后插入的内容
+     才会被读屏播报（容器 `aria-live="polite"` + `aria-atomic="false"` 只播新增那条，
+     `error` 单条自带 `role="alert"`）。
+   - 入场只做 160ms 的「透明度 + 6px 上移」；`prefers-reduced-motion` 下整条关掉
+     （无位移、无过渡），不拦截点击也不改布局（position:fixed，不进文档流）。
+
+   文字对比度（node 实测 WCAG 相对亮度，toast 底 = 卡片实底 浅 #ffffff / 深 #171a20）：
+     ok   浅 #15803d on #ffffff = 5.016:1 / 深 #4ade80 on #171a20 = 10.001:1
+     fail 浅 #dc2626 on #ffffff = 4.829:1 / 深 #f87171 on #171a20 = 6.300:1
+   （浅色 `--green` #16a34a 只有 3.296:1 ✗、深色 #dc2626 只有 3.608:1 ✗，
+     故按主题分档取值，两档均 ≥4.5；左侧 3px 色条 = currentColor，同为 ≥4.8 的图形对比。） */
+.toast-stack {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  pointer-events: none; /* 容器不拦截点击 */
+}
+.toast {
+  pointer-events: auto; /* 单条可点（关闭） */
+  display: block;
+  max-width: 100%;
+  padding: 8px 14px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-left-width: 3px;
+  border-left-color: currentColor;
+  border-radius: 10px;
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--fg) 18%, transparent);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  animation: toast-in 160ms ease-out both;
+}
+.toast:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: 2px;
+}
+.toast[data-kind="ok"] {
+  color: #15803d;
+}
+.toast[data-kind="error"] {
+  color: #dc2626;
+}
+@media (prefers-color-scheme: dark) {
+  .toast[data-kind="ok"] {
+    color: #4ade80;
+  }
+  .toast[data-kind="error"] {
+    color: #f87171;
+  }
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+/* 尊重减少动效：无位移、无过渡（直接出现 / 直接消失） */
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    animation: none;
+  }
+}
+/* ≤480px：贴底、左右各留 12px、整宽堆叠 */
+@media (max-width: 480px) {
+  .toast-stack {
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    align-items: stretch;
+    width: auto;
+    max-width: none;
+  }
+  .toast {
+    width: 100%;
+    max-width: none;
+  }
 }

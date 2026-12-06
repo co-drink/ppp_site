@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { hexDecode } from "@/lib/plain";
 import { copyText } from "@/lib/clipboard";
 import Icon from "@/components/Icon";
+import { useToast } from "@/components/Toast";
 
 type CopyState = "idle" | "ok" | "fail";
 
@@ -20,7 +21,9 @@ type CopyState = "idle" | "ok" | "fail";
  * - 展开/收起**两态都渲染复制按钮**（复制内容恒为完整明文 `plain`，与显示是否截断无关）。
  * - 三个按钮（展开/收起/复制）用 Material Symbols 图标（`<Icon>`，内联 path，
  *   无外链字体/CDN），点击目标 44×44；复制成功后图标临时换成 `check`，
- *   状态行仍输出「已复制」/「复制失败」（role=status + aria-live=polite，绝不静默）。
+ *   成败文案（「已复制」/「复制失败」）改由**全局 toast** 播报
+ *   （`ToastProvider` 的 `role=status` + `aria-live=polite`，绝不静默）——
+ *   本行不再渲染原位反馈行，也就不再为反馈预留高度。
  * - 视觉弱于主按钮「导入到播放器」：小字 + 次要色（极浅虚线分隔在底部弱化行 .card-foot），
  *   主按钮仍是唯一主按钮。
  */
@@ -33,8 +36,10 @@ export default function ImportUriRow({
   const [expanded, setExpanded] = useState(false);
   /** 明文只由 useEffect 在浏览器端解码写入（SSR 首屏为空串 → 不进 HTML/RSC）。 */
   const [plain, setPlain] = useState("");
+  /** 只驱动**图标**（content_copy ⇄ check）；成败文案由全局 toast 承担。 */
   const [state, setState] = useState<CopyState>("idle");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { notify } = useToast();
 
   // 只在浏览器跑：挂载后解码一次，收起态就能显示地址本身。
   useEffect(() => {
@@ -56,6 +61,8 @@ export default function ImportUriRow({
     if (!plain) return;
     const ok = await copyText(plain);
     setState(ok ? "ok" : "fail");
+    // 成败文案走**全局 toast**（原位反馈行已删，本行不再为反馈预留高度）
+    notify(ok ? "已复制" : "复制失败", ok ? "ok" : "error");
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => setState("idle"), ok ? 1500 : 2400);
   }
@@ -98,16 +105,6 @@ export default function ImportUriRow({
           </button>
         </span>
       </div>
-      {/* 反馈行：常驻一行（min-height 预留，出现/消失不抖动），role=status 播报 */}
-      <span
-        className="import-uri-status"
-        role="status"
-        aria-live="polite"
-        data-state={state}
-        data-testid="import-uri-status"
-      >
-        {state === "ok" ? "已复制" : state === "fail" ? "复制失败" : ""}
-      </span>
     </div>
   );
 }
