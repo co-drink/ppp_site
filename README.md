@@ -72,13 +72,16 @@ POST /api/auth/verify（viem 验签 + 消费一次性 nonce + upsert users）→
 
 ## 许可证
 
-**CC BY-NC-ND 4.0**（署名—非商业性使用—禁止演绎 4.0 国际）—— 最严格的一档内容许可：
+**CC BY-NC-ND 4.0**（Attribution-NonCommercial-NoDerivatives 4.0 International，署名—非商业性使用—禁止演绎）。
 
 - **禁止商用**：不得用于任何商业目的；
-- **禁止演绎**：不得修改、fork 二次开发、把代码并入其它项目；
-- 仅允许**原样复制/镜像**（需署名 + 附许可链接）。
+- **禁止演绎**：不得修改、fork 二次开发、并入其它项目；
+- 仅允许**原样复制 / 镜像**（需署名 + 附许可链接）。
 
-本仓**不是开源软件**，不要把它当作可复用模板。需要改造或部署，必须取得书面许可。
+法律文本：[`LICENSE`](LICENSE)（官方 legalcode 英文全文）；中文要点与例外：[`LICENSE.zh.md`](LICENSE.zh.md)。
+本仓**不是开源软件**；需要改造或部署，必须取得书面许可。
 
-例外：`content/PPP.spec.md` 是 PPP 规范副本，归 `co-drink/ppp` 的 `docs/`，
-按 **AGPL-3.0-only** 授权，不受本许可约束。全文见 [`LICENSE`](LICENSE)。
+例外：`content/PPP.spec.md` 是 PPP 规范副本，归 `co-drink/ppp` 的 `docs/`，按 **AGPL-3.0-only** 授权。
+
+> GitHub 的自动识别库不含任何「禁止商用」许可，故本仓徽标显示 `Other / NOASSERTION` —— 属预期，
+> 机器可读标识见 `package.json` 的 `"license": "CC-BY-NC-ND-4.0"`。
