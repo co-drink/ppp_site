@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import CopyButton from "@/components/CopyButton";
 import SignInButton from "@/components/SignInButton";
 import { shortAddress } from "@/lib/format";
+import { hexEncode } from "@/lib/plain";
 
 type Deposit = {
   txHash: string;
@@ -217,7 +218,7 @@ export default function WalletPanel({ address, treasury }: { address: string | n
             收款地址
           </span>
           <code>{treasury || "（未配置 TREASURY_ADDRESS）"}</code>
-          {treasury && <CopyButton value={treasury} label="复制" />}
+          {treasury && <CopyButton code={hexEncode(treasury)} label="复制" />}
         </div>
         <div className="field" style={{ marginTop: 12 }}>
           <label htmlFor="deposit-tx">交易 tx hash</label>

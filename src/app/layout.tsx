@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import "./globals.css";
 import AuthBar from "@/components/AuthBar";
+import MobileNav from "@/components/MobileNav";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://love3p.com"),
@@ -40,7 +41,17 @@ export const metadata: Metadata = {
 // Next 15 起 metadata.themeColor 已弃用，主题色走 viewport
 export const viewport: Viewport = {
   themeColor: "#0b1220",
+  width: "device-width",
+  initialScale: 1,
 };
+
+const NAV = [
+  { href: "/", label: "已服务的接口" },
+  { href: "/discuss", label: "讨论" },
+  { href: "/spec", label: "规范" },
+  { href: "/submit", label: "提交" },
+  { href: "/about", label: "关于" },
+];
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -58,16 +69,17 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             />
             PPP
           </Link>
-          <nav className="site-nav">
-            <Link href="/?tab=sources">已服务的接口</Link>
-            <Link href="/?tab=discuss">讨论</Link>
-            <Link href="/spec">规范</Link>
-            <Link href="/submit">提交</Link>
-            <Link href="/about">关于</Link>
+          <nav className="site-nav" aria-label="主导航">
+            {NAV.map((item) => (
+              <Link key={item.href} href={item.href}>
+                {item.label}
+              </Link>
+            ))}
           </nav>
           <div className="auth-slot">
             <AuthBar />
           </div>
+          <MobileNav items={NAV} />
         </header>
         <main>{children}</main>
         <footer className="site-footer">

@@ -1,50 +1,36 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { hexDecode } from "@/lib/plain";
+import { copyText } from "@/lib/clipboard";
 
-const COPIED_HINT = "若未自动打开，链接已复制，可粘贴到播放器";
-const OPEN_HINT = "已尝试在本地播放器中打开";
+const COPIED_HINT = "若未自动打开，导入链接已复制，可粘贴到播放器";
+const OPEN_HINT = "已尝试在播放器中打开";
 const HINT_MS = 4000;
 
-const HEX64_RE = /^[0-9a-f]{64}$/;
-
 /**
- * 右侧主操作「导入本地播放器中」。
+ * 主操作「导入到播放器」。
  *
- * - `<a className="btn btn-primary" href="ppp://…">` **不 preventDefault** ——
- *   让浏览器把 `ppp://` 交给已注册的播放器 APP；
- * - 同时把深链写进剪贴板：浏览器没注册 `ppp://` 处理器时（点了没反应），
- *   用户可以直接粘贴到播放器里；
- * - 剪贴板失败静默降级，只显示「已尝试在本地播放器中打开」，绝不报错。
+ * 首页 HTML 不允许出现 `ppp://` 明文，所以**链接在浏览器里组装**：
+ * 服务端只下发 hex 编码的导入链接（`code`），点击时解码 → 交给系统打开播放器
+ * （未注册 `ppp://` 处理器时浏览器安静地什么都不做），同时写入剪贴板兜底。
  *
- * 导入链接取值优先级：**`importUri`（服务端下发、带评级字母与 sha256 的
- * `ppp://<导入字母>?src=…`）优先**，未传才回退 `uri`（`buildImportUri(url)` 的结果）。
- *
- * 内容校验状态行（按钮下方小字）：
- * - `sha256` 为 64 位 hex → `内容校验 sha256 <前8>…<后8>`，title 带完整值
- *   与「安装前会校验内容未被篡改」；
- * - `sha256` 为 `null` → 灰字 `未提供内容校验`（**绝不**写成「已校验」）；
- * - `sha256` 省略（`undefined`）→ 不展示（提交完成态等没有哈希的场景）。
- *
- * 提示行绝对定位在按钮下方 + `aria-live`：出现/消失都不挤动布局。
+ * `/submit` 提交成功态用的是客户端自己拿到的 `uri`（那时还没有任何 SSR HTML），
+ * 所以两种入参都支持：`code` 优先，其次 `uri`。
  */
 export default function ImportPlayerButton({
+  code,
   uri,
-  importUri,
-  sha256,
+  label = "导入到播放器",
 }: {
-  uri: string;
-  /** 服务端下发的导入链接（优先；`ppp://<导入字母>?src=…` 形式）。 */
-  importUri?: string;
-  /** 内容校验哈希：hex=展示哈希；null=灰字「未提供内容校验」；undefined=不展示。 */
-  sha256?: string | null;
+  /** hex 编码的导入链接（首页用；避免明文出现在 HTML / RSC payload 里）。 */
+  code?: string;
+  /** 直接给明文链接（仅用于客户端运行期，如 /submit 提交成功态）。 */
+  uri?: string;
+  label?: string;
 }) {
   const [hint, setHint] = useState("");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  // 优先用服务端给的 importUri，未传才回退调用方传入的导入深链。
-  const link = importUri ?? uri;
-  const hashOk = typeof sha256 === "string" && HEX64_RE.test(sha256);
 
   useEffect(() => {
     return () => {
@@ -58,55 +44,41 @@ export default function ImportPlayerButton({
     timer.current = setTimeout(() => setHint(""), HINT_MS);
   }
 
-  function onClick() {
-    // 不调用 preventDefault：href 的 ppp:// 默认动作照常触发。
+  async function onClick() {
+    const target = code ? hexDecode(code) : (uri ?? "");
+    if (!target) return;
+
+    // 先复制：浏览器没注册 ppp:// 处理器时，用户可以直接粘贴到播放器里。
+    const copied = await copyText(target);
+    showHint(copied ? COPIED_HINT : OPEN_HINT);
+
+    // 再交给系统：用临时 <a> 触发，等价于用户点了一个 ppp:// 链接。
     try {
-      const write = navigator.clipboard?.writeText(link);
-      if (write && typeof write.then === "function") {
-        write.then(
-          () => showHint(COPIED_HINT),
-          () => showHint(OPEN_HINT)
-        );
-      } else {
-        showHint(OPEN_HINT);
-      }
+      const a = document.createElement("a");
+      a.href = target;
+      a.rel = "noopener";
+      a.style.display = "none";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
     } catch {
-      showHint(OPEN_HINT); // 剪贴板 API 不可用：静默降级
+      /* 打不开播放器也不报错：上面已提示「链接已复制」 */
     }
   }
 
   return (
     <span className="ppp-import">
-      <a
+      <button
+        type="button"
         className="btn btn-primary"
-        href={link}
-        onClick={onClick}
+        onClick={() => void onClick()}
         data-testid="import-player-btn"
       >
-        导入本地播放器中
-      </a>
-      <span
-        className="ppp-import-hint"
-        role="status"
-        aria-live="polite"
-        data-testid="import-player-hint"
-      >
+        {label}
+      </button>
+      <span className="ppp-import-hint" role="status" data-testid="import-player-hint">
         {hint}
       </span>
-      {hashOk && (
-        <span
-          className="ppp-hash"
-          data-testid="ppp-hash-status"
-          title={`${sha256}\n安装前会校验内容未被篡改`}
-        >
-          内容校验 sha256 {sha256.slice(0, 8)}…{sha256.slice(-8)}
-        </span>
-      )}
-      {sha256 !== undefined && !hashOk && (
-        <span className="ppp-hash ppp-hash-none" data-testid="ppp-hash-status">
-          未提供内容校验
-        </span>
-      )}
     </span>
   );
 }

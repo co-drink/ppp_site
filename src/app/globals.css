@@ -65,17 +65,34 @@ kbd {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 }
 
-/* ---------- 顶栏 ---------- */
+/* ---------- 移动优先的通用约束：任何 pre / table 不横向顶破页面 ---------- */
+img {
+  max-width: 100%;
+}
+pre {
+  max-width: 100%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow-x: auto;
+}
+code {
+  overflow-wrap: anywhere;
+}
+table {
+  max-width: 100%;
+}
+
+/* ---------- 顶栏（移动优先：品牌 + 登录区 + ☰ 菜单） ---------- */
 .site-header {
   position: sticky;
   top: 0;
   z-index: 40;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px 10px;
   flex-wrap: wrap;
   min-height: var(--header-h);
-  padding: 8px 16px;
+  padding: 8px 14px;
   background: color-mix(in srgb, var(--bg) 88%, transparent);
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--border);
@@ -89,6 +106,7 @@ kbd {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  min-height: 44px; /* 触控目标 ≥44 */
 }
 
 /* 顶栏 logo：源 SVG 自带青色底（不透明），暗色主题也可见；圆角与图形本身一致 */
@@ -101,14 +119,17 @@ kbd {
   filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.25));
 }
 
+/* 桌面导航：手机屏默认收起，≥768px 展开 */
 .site-nav {
-  display: flex;
-  gap: 14px;
+  display: none;
+  gap: 18px;
   flex-wrap: wrap;
   font-size: 14px;
 }
 .site-nav a {
   color: var(--muted);
+  display: inline-flex;
+  align-items: center;
 }
 .site-nav a:hover {
   color: var(--fg);
@@ -120,36 +141,96 @@ kbd {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: 14px;
+  min-width: 0;
+}
+
+/* ☰ 菜单按钮：始终 ≥44×44 */
+.nav-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--fg);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+/* 展开的菜单：普通文档流里占满一行（把内容往下推，不覆盖） */
+.nav-panel {
+  flex: 1 0 100%;
+  display: grid;
+  gap: 2px;
+  padding: 4px 0 2px;
+}
+.nav-panel a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 15px;
+  color: var(--fg);
+}
+.nav-panel a:hover {
+  background: var(--code-bg);
+  text-decoration: none;
 }
 
 main {
   max-width: 1080px;
   margin: 0 auto;
-  padding: 20px 16px 56px;
+  padding: 18px 14px 48px;
 }
 
 .site-footer {
   border-top: 1px solid var(--border);
-  padding: 20px 16px 40px;
+  padding: 18px 14px 36px;
   text-align: center;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 14px;
+}
+
+@media (min-width: 768px) {
+  .site-header {
+    flex-wrap: nowrap;
+    gap: 16px;
+    padding: 8px 20px;
+  }
+  .site-nav {
+    display: flex;
+  }
+  .nav-toggle,
+  .nav-panel {
+    display: none;
+  }
+  main {
+    padding: 24px 20px 64px;
+  }
 }
 
 /* ---------- 通用 ---------- */
 .btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
+  min-height: 44px; /* 触控目标 ≥44 */
   border: 1px solid var(--border);
   background: var(--card);
   color: var(--fg);
-  border-radius: 8px;
-  padding: 6px 12px;
-  font-size: 13px;
+  border-radius: 10px;
+  padding: 8px 14px;
+  font-size: 14px;
   cursor: pointer;
   line-height: 1.4;
+  text-align: center;
 }
 .btn:hover {
   border-color: var(--accent);
@@ -221,31 +302,7 @@ main {
   max-width: 52ch;
 }
 
-/* ---------- Tabs ---------- */
-.tabs {
-  display: flex;
-  gap: 4px;
-  border-bottom: 1px solid var(--border);
-  margin-bottom: 18px;
-}
-.tab {
-  padding: 8px 14px;
-  font-size: 15px;
-  color: var(--muted);
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
-}
-.tab:hover {
-  color: var(--fg);
-  text-decoration: none;
-}
-.tab.active {
-  color: var(--fg);
-  font-weight: 600;
-  border-bottom-color: var(--accent);
-}
-
-/* ---------- 源卡片 ---------- */
+/* ---------- 源卡片（手机单列；≥1024px 两列） ---------- */
 .card-list {
   display: grid;
   gap: 12px;
@@ -254,102 +311,64 @@ main {
 .card {
   background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 14px 16px;
+  border-radius: 14px;
+  padding: 16px;
   display: grid;
-  gap: 8px;
+  gap: 12px;
+  min-width: 0;
 }
 .card:hover {
-  border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
 }
 .card-head {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-}
-.card-head h3 {
-  margin: 0;
-  font-size: 16px;
-}
-.card-head h3 a {
-  color: var(--fg);
-}
-
-.badge {
-  font-size: 12px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: var(--code-bg);
-  color: var(--muted);
-  border: 1px solid var(--border);
-  white-space: nowrap;
-}
-.badge-proto {
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-  color: var(--accent);
-  border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
-}
-.risk {
-  font-size: 12px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.risk-safe {
-  background: var(--green-bg);
-  color: var(--green);
-}
-.risk-gray {
-  background: var(--orange-bg);
-  color: var(--orange);
-}
-
-.url-row {
-  display: flex;
-  gap: 8px;
-  align-items: flex-start;
-}
-.url-row code {
-  flex: 1;
   min-width: 0;
-  background: var(--code-bg);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 6px 8px;
-  font-size: 12.5px;
-  word-break: break-all;
-  overflow-x: auto;
-  white-space: pre-wrap;
 }
-/* 次行：原 https 订阅地址（小字，保留可追溯性） */
-.url-row-sub {
-  margin-top: 6px;
-}
-.url-row-sub code {
-  font-size: 11.5px;
-  color: var(--muted);
+.card-title {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
-/* ---------- 「导入本地播放器中」主操作（ppp://a / ppp://i 深链；原 ppp://add 已废止） ---------- */
+/* 首页唯一保留的徽标：成人内容必须显眼（通俗文案，无协议术语） */
+.badge-adult {
+  font-size: 13px;
+  font-weight: 700;
+  padding: 2px 10px;
+  border-radius: 999px;
+  color: #dc2626;
+  background: color-mix(in srgb, #dc2626 12%, transparent);
+  border: 1px solid color-mix(in srgb, #dc2626 40%, var(--border));
+  white-space: nowrap;
+}
+@media (prefers-color-scheme: dark) {
+  .badge-adult {
+    color: #fca5a5;
+  }
+}
+
+/* ---------- 「导入到播放器」主操作（链接由浏览器端解码后交给播放器） ---------- */
 .ppp-import {
   position: relative; /* 提示行绝对定位在其下方，出现/消失不挤动布局 */
-  display: inline-grid; /* 原 inline-flex：有内容校验行时 grid 两行堆叠（按钮 + 小字） */
+  display: inline-grid; /* 按钮 + 提示行两行堆叠 */
   justify-items: start; /* 按钮不被拉伸到状态行宽度 */
-  flex: 0 0 auto; /* 不被 code 的 flex:1 压缩，移动端也不换行 */
+  flex: 0 0 auto;
 }
 .ppp-import .btn {
   white-space: nowrap;
 }
-/* 降级提示：小字、绝对定位（不抖动布局），aria-live 播报 */
+/* 降级提示：小字、绝对定位（不抖动布局），role=status 播报 */
 .ppp-import-hint {
   position: absolute;
   top: calc(100% + 4px);
   right: 0;
   z-index: 6;
   max-width: min(72vw, 300px);
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.45;
   color: var(--muted);
   background: var(--card);
@@ -359,20 +378,64 @@ main {
   white-space: normal;
   text-align: right;
 }
-/* 内容校验状态行：按钮正下方小字（带哈希 / 无哈希灰字）；title 带完整 sha256 */
-.ppp-hash {
-  font-size: 11.5px;
-  line-height: 1.5;
-  color: var(--muted);
-  cursor: help;
-  white-space: nowrap;
+
+/* 卡片内：主按钮整行，提示行常驻一行（不覆盖下面的按钮） */
+.card-primary {
+  display: grid;
+  min-width: 0;
 }
-.ppp-hash-none {
-  cursor: default;
-  opacity: 0.8;
+.card-primary .ppp-import {
+  display: grid;
+  width: 100%;
+  justify-items: stretch;
+}
+.card-primary .ppp-import .btn {
+  width: 100%;
+  justify-content: center;
+  min-height: 48px;
+  font-size: 15px;
+}
+.card .ppp-import-hint {
+  position: static;
+  max-width: 100%;
+  min-height: 1.5em;
+  padding: 2px 0 0;
+  border: none;
+  background: none;
+  text-align: left;
 }
 
-/* /submit：ppp://i/ 导入链接实时预览（预留高度，出现/消失不抖动） */
+/* 弱化复制按钮：次要色、小字号、极浅边框；不抢主按钮视线，但触控 ≥44px */
+.copy-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.2;
+  cursor: pointer;
+}
+.copy-chip:hover {
+  color: var(--fg);
+  border-color: color-mix(in srgb, var(--fg) 25%, var(--border));
+}
+.copy-chip[data-state="fail"] {
+  color: #dc2626;
+  border-color: color-mix(in srgb, #dc2626 45%, var(--border));
+}
+.card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* /submit：导入链接实时预览（预留高度，出现/消失不抖动） */
 .url-preview {
   min-height: 1.5em;
   font-size: 12px;
@@ -398,17 +461,42 @@ main {
   flex-wrap: wrap;
   word-break: break-all;
 }
-.card-meta {
-  color: var(--muted);
-  font-size: 12.5px;
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
 .card-desc {
+  margin: 0;
   font-size: 14px;
-  color: var(--fg);
-  white-space: pre-wrap;
+  line-height: 1.6;
+  color: var(--muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+/* 首页头部：一句说明 + 「我也要提交」入口 */
+.home-head {
+  margin-bottom: 18px;
+}
+.home-head .page-sub {
+  margin-bottom: 12px;
+}
+.home-cta {
+  display: inline-flex;
+}
+
+/* 空列表 */
+.notice-empty {
+  gap: 12px;
+}
+
+@media (min-width: 1024px) {
+  .card-list-sources {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .card {
+    padding: 18px 20px;
+  }
 }
 
 /* ---------- 讨论 ---------- */
@@ -492,19 +580,21 @@ main {
   gap: 5px;
 }
 .field label {
-  font-size: 13px;
+  font-size: 14px;
   color: var(--muted);
 }
 .field input,
 .field select,
 .field textarea {
   width: 100%;
-  padding: 8px 10px;
+  min-height: 44px;
+  padding: 10px 12px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--bg);
   color: var(--fg);
-  font-size: 14px;
+  /* 16px：iOS Safari 对 <16px 的输入框会自动放大页面 */
+  font-size: 16px;
   font-family: inherit;
 }
 .field textarea {

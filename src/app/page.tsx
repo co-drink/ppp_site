@@ -1,50 +1,37 @@
 import Link from "next/link";
+import { permanentRedirect } from "next/navigation";
 import SourcesTab from "@/components/SourcesTab";
-import DiscussTab from "@/components/DiscussTab";
 
 export const dynamic = "force-dynamic";
 
 export const metadata = {
-  title: "PPP — 已服务的接口与讨论",
+  title: "社区媒体源",
 };
 
+/**
+ * 首页 = 源列表（不再用 `?tab=` 切 tab）。
+ * 旧链接靠服务端 308 兼容：`/?tab=discuss` → `/discuss`，`/?tab=sources` → `/`。
+ * （放在页面里而不是 next.config 的 redirects：后者会把 query 原样带到 Location 上。）
+ */
 export default async function HomePage({
   searchParams,
 }: {
   searchParams: Promise<{ tab?: string }>;
 }) {
   const { tab } = await searchParams;
-  const showDiscuss = tab === "discuss";
+  if (tab === "discuss") permanentRedirect("/discuss");
+  if (tab === "sources") permanentRedirect("/");
 
   return (
     <div>
-      <p style={{ marginBottom: 10 }}>
-        <a className="quick-entry" href="/quick">
-          速查（实现者向）→ /quick
-        </a>
-      </p>
-      <p className="page-sub" data-testid="sort-note" style={{ marginBottom: 10 }}>
-        列表按社区质押的 Star 排序（trust_weight 降序，其次发布时间）。
-      </p>
-      <div className="tabs" role="tablist">
-        <Link
-          href="/?tab=sources"
-          role="tab"
-          aria-selected={!showDiscuss}
-          className={showDiscuss ? "tab" : "tab active"}
-        >
-          已服务的接口
-        </Link>
-        <Link
-          href="/?tab=discuss"
-          role="tab"
-          aria-selected={showDiscuss}
-          className={showDiscuss ? "tab active" : "tab"}
-        >
-          讨论
+      <div className="home-head">
+        <h1 className="page-title">社区媒体源</h1>
+        <p className="page-sub">这些是社区提交的媒体源，点「导入到播放器」就能在你的播放器里使用。</p>
+        <Link className="btn btn-primary home-cta" href="/submit">
+          我也要提交
         </Link>
       </div>
-      {showDiscuss ? <DiscussTab /> : <SourcesTab />}
+      <SourcesTab />
     </div>
   );
 }

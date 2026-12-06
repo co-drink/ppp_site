@@ -16,6 +16,10 @@ const nextConfig = {
       ],
     };
   },
+  // 兼容旧链接（Kevin 2026-12-06）：首页不再用 tab 参数，讨论独立成 /discuss。
+  // 注意：next.config 的 redirects 会把 query 原样带过去（`/?tab=sources` 会 308 回
+  // 自己、`/discuss` 会挂上 `?tab=discuss`），所以这两条放在 page.tsx 里用
+  // permanentRedirect 处理，Location 才是干净的 /discuss 与 /。
 };
 
 export default nextConfig;
