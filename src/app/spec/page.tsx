@@ -39,7 +39,7 @@ export default function SpecPage() {
         </p>
         {/* 订阅提示：版本 + 最后同步时间 + 取源（构建期静态，无客户端读文件） */}
         <p className="spec-meta spec-sync">
-          规范版本 v{version} · 最后同步 {syncLine} · 上游：{upstream}
+          {`规范版本 v${version} · 最后同步 ${syncLine} · 上游：${upstream}`}
         </p>
         <p className="spec-meta">
           <strong>{title}</strong> · 版本 {version} · 日期 {date}
