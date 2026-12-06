@@ -1,7 +1,9 @@
-# PPP 站点（site/）
+# PPP 站点（ppp_site）
 
 PPP 协议对外站点：Next.js 15（App Router, TypeScript）+ EVM 钱包签名登录（viem，无 next-auth）+ Neon Postgres。
-**独立 npm 项目**，不在根仓 pnpm workspace 内。
+
+**独立仓库**（2026-12-06 从 `co-drink/ppp` 的 `site/` 目录拆出，历史完整保留）。
+协议规范与 SDK 在另一个仓：`co-drink/ppp`（AGPL-3.0-only）。
 
 ## 页面
 
@@ -31,12 +33,11 @@ npm run check-spec # 校验 content/ 副本与 docs/ 真源一致（不一致退
 
 ## 规范正文的真源与副本（`docs/` vs `content/`）
 
-- **`<repo>/docs/PPP.spec.md` 是真源**，只在那里改；本仓 `site/scripts/sync-spec.mjs` 不会写 `docs/`。
-- **`site/content/PPP.spec.md` 是入库的构建副本**：`site/src/lib/spec.ts` 构建期优先读它，
-  这样 `site/` 脱离仓库其他目录也能构建（Vercel Root Directory 设为 `site/` 时只上传 `site/`，
-  上级没有 `docs/`）。
+- **规范真源在 `co-drink/ppp` 的 `docs/PPP.spec.md`**，只在那里改；本仓 `scripts/sync-spec.mjs` 不会写过去。
+- **`content/PPP.spec.md` 是入库的构建副本**：`src/lib/spec.ts` 构建期优先读它，
+  本仓因此不依赖 ppp 仓即可独立构建部署。
 - **改了 spec 必须跑 `npm run sync-spec`，并把 `site/content/PPP.spec.md` 与改动一起提交**
-  （`docs/` 和 `content/` 两处 diff 要同时入库）。
+  （ppp 仓的 `docs/` 改动与本仓 `content/` 改动要同时提交）。
 - 提交前可跑 `npm run check-spec` 自检：副本与真源不一致会打印
   「spec 已变更，请跑 npm run sync-spec」并以退出码 1 失败。
 - 真源缺失时（例如只拷贝了 `site/`）`sync-spec` **不报错**：打印提示后继续用已提交的
@@ -68,3 +69,16 @@ POST /api/auth/verify（viem 验签 + 消费一次性 nonce + upsert users）→
 - 限流（按地址）：写操作 10 分钟最多 10 次；新源提交 24 小时最多 3 次 —— **内存计数，仅单实例有效**（多进程各自计数）。
 - 讨论区纯文本：React 默认转义 + `white-space: pre-wrap`；仅 `/spec` 使用 `dangerouslySetInnerHTML`。
 - 无任何外部跟踪脚本。
+
+## 许可证
+
+**CC BY-NC-ND 4.0**（署名—非商业性使用—禁止演绎 4.0 国际）—— 最严格的一档内容许可：
+
+- **禁止商用**：不得用于任何商业目的；
+- **禁止演绎**：不得修改、fork 二次开发、把代码并入其它项目；
+- 仅允许**原样复制/镜像**（需署名 + 附许可链接）。
+
+本仓**不是开源软件**，不要把它当作可复用模板。需要改造或部署，必须取得书面许可。
+
+例外：`content/PPP.spec.md` 是 PPP 规范副本，归 `co-drink/ppp` 的 `docs/`，
+按 **AGPL-3.0-only** 授权，不受本许可约束。全文见 [`LICENSE`](LICENSE)。
