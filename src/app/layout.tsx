@@ -2,7 +2,6 @@ import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import "./globals.css";
 import AuthBar from "@/components/AuthBar";
-import BrandLogo from "@/components/BrandLogo";
 import MobileNav from "@/components/MobileNav";
 
 export const metadata: Metadata = {
@@ -60,8 +59,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <header className="site-header">
           <Link href="/" className="brand">
-            {/* 项目 logo：图形与源文件 public/ppp-icon.svg 逐字一致，仅背景换品牌渐变（源文件只读，禁止改色） */}
-            <BrandLogo className="brand-logo" />
+            {/* 项目 logo：直接用源件 public/ppp-icon.svg（品牌渐变底 + 纯白图形的单一真源）；尺寸/圆角由 .brand-logo 定 */}
+            <img src="/ppp-icon.svg" alt="PPP" className="brand-logo" />
             PPP
           </Link>
           <nav className="site-nav" aria-label="主导航">

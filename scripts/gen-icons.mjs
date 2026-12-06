@@ -5,14 +5,15 @@
  *
  * ── 渲染方案：忠实渲染，零变换 ────────────────────────────────────────────
  * 源 SVG **原文原样**交给 @resvg/resvg-js 光栅化：resvg 原生解析 SVG 内 <style>，
- * .cls-1（白）/.cls-2（黑描边 miterlimit）/.cls-3（青 #6cf）由渲染器自己上色。
+ * .cls-1（白）/.cls-2（黑描边 miterlimit）/.cls-3（品牌渐变 url(#brandTile)，#0480BE→#0060B6）
+ * 由渲染器自己上色。
  * **不做任何 class → 内联属性的映射，也不做任何绘制顺序（z-order）变换**——
- * 源文件的绘制顺序本身就是最终视觉：青色底板 <rect class="cls-3"> 画在六边形与
- * 黑描边构造层**之上**，白 P 画在底板之上 → 忠实渲染 = 青底圆角方块 + 三个白 P，
+ * 源文件的绘制顺序本身就是最终视觉：品牌渐变底板 <rect class="cls-3"> 画在六边形与
+ * 黑描边构造层**之上**，白 P 画在底板之上 → 忠实渲染 = 品牌渐变底圆角方块 + 三个白 P，
  * 黑六边形与三角构造线被底板整个盖住。任何「把底板挪到构造层之下」的重排都会
  * 把黑六边形/构造线重新露出来（Kevin 明确不要），因此这里坚决不重排。
- * 源文件 public/ppp-icon.svg 全程只读（红线），一个字节都不改。
- * resvg 不可用时回退 sharp 直接渲染**同一份原文**。
+ * 源文件 public/ppp-icon.svg 是单一真源：背景色/图形改动都改它，
+ * 改完必须重跑本脚本再提交产物。resvg 不可用时回退 sharp 直接渲染**同一份原文**。
  *
  * ── 输出 ────────────────────────────────────────────────────────────────
  *   favicon-32.png        32×32     透明底
@@ -24,9 +25,11 @@
  *
  * ── 自检（客观：sharp 逐像素采样原始 PNG）────────────────────────────────
  *   三张方形图标（favicon-32 / icon-192 / icon-512）必须：
- *     ① 近 #66ccff 青色像素占比 > 30%   （青底在）
+ *     ① 品牌渐变底像素占比 > 30%  （逐像素与该行 y 上的 #0480BE→#0060B6 渐变色比对，
+ *        maxΔ ≤ 40 —— 既守住底板在，也守住渐变方向是上→下）
  *     ② 近白像素占比       > 10%        （三个白 P 在）
- *     ③ 近黑像素占比       < 0.5%       （守住「没有黑六边形 / 构造线」）
+ *     ③ 近黑像素占比       < 0.5%       （守住「没有黑六边形 / 构造线」；品牌底本身亮度
+ *        ≈98，已按①的渐变容差排除，构造线是纯黑仍会被计入）
  *   ④ 目标尺寸正确；apple-touch-icon / og-image 不透明。
  *   apple-touch 与 og-image 不参与近黑断言（og 有 #0b1220 深色底，必然近黑）。
  *   任一不满足 → 打印 FAIL 并 exit 1。
@@ -41,7 +44,9 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const publicDir = path.join(here, "..", "public");
 const srcSvg = path.join(publicDir, "ppp-icon.svg");
 
-const CYAN = { r: 0x66, g: 0xcc, b: 0xff };
+const BRAND_TOP = [0x04, 0x80, 0xbe]; // #0480BE
+const BRAND_BOTTOM = [0x00, 0x60, 0xb6]; // #0060B6
+const BRAND_TOL = 40; // 逐像素与该行渐变色的单通道最大容差
 const WHITE_BG = { r: 255, g: 255, b: 255, alpha: 1 };
 const OG_BG = { r: 0x0b, g: 0x12, b: 0x20, alpha: 1 }; // #0b1220
 
@@ -81,7 +86,7 @@ async function sample(buf) {
   const n = info.width * info.height;
   let black = 0;
   let white = 0;
-  let cyan = 0;
+  let brand = 0;
   let transparent = 0;
   for (let i = 0; i < n; i++) {
     const o = i * c;
@@ -94,17 +99,26 @@ async function sample(buf) {
       continue;
     }
     const lum = 0.299 * R + 0.587 * G + 0.114 * B;
-    if (lum < 100) black++;
     if (R > 235 && G > 235 && B > 235) white++;
-    if (Math.abs(R - CYAN.r) <= 40 && Math.abs(G - CYAN.g) <= 40 && Math.abs(B - CYAN.b) <= 40)
-      cyan++;
+    // 品牌渐变底：与该像素所在行 y 上的 #0480BE→#0060B6 线性插值色比对
+    const y = (i / info.width) | 0;
+    const t = info.height > 1 ? y / (info.height - 1) : 0;
+    const er = BRAND_TOP[0] + (BRAND_BOTTOM[0] - BRAND_TOP[0]) * t;
+    const eg = BRAND_TOP[1] + (BRAND_BOTTOM[1] - BRAND_TOP[1]) * t;
+    const eb = BRAND_TOP[2] + (BRAND_BOTTOM[2] - BRAND_TOP[2]) * t;
+    const isBrand =
+      Math.max(Math.abs(R - er), Math.abs(G - eg), Math.abs(B - eb)) <= BRAND_TOL;
+    if (isBrand) brand++;
+    // 近黑 = 暗像素里**不属于**品牌底的（构造线是纯黑 #000，不会落进渐变容差内）。
+    // 品牌蓝 #0480BE 亮度≈98 < 100，若不排除会把底板误判成黑。
+    if (lum < 100 && !isBrand) black++;
   }
   return {
     width: info.width,
     height: info.height,
     black,
     white,
-    cyan,
+    brand,
     transparent,
     total: n,
   };
@@ -115,7 +129,7 @@ const pct = (part, total) => (100 * part) / total;
 /* ── 主流程 ───────────────────────────────────────────────────────────── */
 
 async function main() {
-  // 源 SVG 原文直渲：不做 class 映射，不做绘制顺序变换（源文件只读，一字节未改）。
+  // 源 SVG 原文直渲：不做 class 映射，不做绘制顺序变换（源文件是单一真源，改它需同步重跑本脚本）。
   const svg = fs.readFileSync(srcSvg, "utf8");
   console.log("[render] 忠实渲染：public/ppp-icon.svg 原文直交 resvg，无绘制顺序变换");
 
@@ -156,11 +170,11 @@ async function main() {
     const s = await sample(buf);
     rows.push({ ...t, ...s });
     console.log(
-      `${t.name.padEnd(21)} ${`${s.width}x${s.height}`.padEnd(10)} 近黑=${String(s.black).padEnd(7)} 近白=${String(s.white).padEnd(7)} 近青=${String(s.cyan).padEnd(7)} 透明像素=${s.transparent}`,
+      `${t.name.padEnd(21)} ${`${s.width}x${s.height}`.padEnd(10)} 近黑=${String(s.black).padEnd(7)} 近白=${String(s.white).padEnd(7)} 品牌渐变=${String(s.brand).padEnd(7)} 透明像素=${s.transparent}`,
     );
   }
 
-  console.log("--- 断言（忠实渲染：有青有白，且近黑 < 0.5% 拦住构造线回归）---");
+  console.log("--- 断言（忠实渲染：有品牌渐变底有白，且近黑 < 0.5% 拦住构造线回归）---");
   const fails = [];
   const ok = (cond, label) => {
     console.log(`${cond ? "PASS" : "FAIL"}  ${label}`);
@@ -168,13 +182,13 @@ async function main() {
   };
 
   const fid = rows.filter((r) => r.fidelity);
-  const cyanPct = fid.map((r) => `${r.name}=${pct(r.cyan, r.total).toFixed(2)}%`);
+  const brandPct = fid.map((r) => `${r.name}=${pct(r.brand, r.total).toFixed(2)}%`);
   const whitePct = fid.map((r) => `${r.name}=${pct(r.white, r.total).toFixed(2)}%`);
   const blackPct = fid.map((r) => `${r.name}=${pct(r.black, r.total).toFixed(4)}%`);
 
   ok(
-    fid.length === 3 && fid.every((r) => pct(r.cyan, r.total) > 30),
-    `① 近 #66ccff 青色占比 > 30%（3/3 方形图标）${cyanPct.join(" ")}`,
+    fid.length === 3 && fid.every((r) => pct(r.brand, r.total) > 30),
+    `① 品牌渐变底像素占比 > 30%（3/3 方形图标）${brandPct.join(" ")}`,
   );
   ok(
     fid.every((r) => pct(r.white, r.total) > 10),
