@@ -351,8 +351,9 @@ main {
   gap: 8px;
   flex-wrap: wrap;
   min-width: 0;
-  /* 标题侧让出 52px：右上角 44×44 加热按钮绝对定位后，标题与「仅限成人」徽标一律不被压住 */
-  padding-right: 52px;
+  /* 标题侧让出 88px：右上角「火焰 + 当量数字」按钮（.heat-btn，自适应宽、最高约 5 位数 ≈80px）
+     绝对定位后，标题与「仅限成人」徽标一律不被压住（数字越大按钮越宽，留 88 覆盖 5 位） */
+  padding-right: 88px;
 }
 /* 头部右上角：「增加当量」加热按钮（StakeButton）绝对定位，
    头部高度只由标题行决定（标题 17×1.4 ≈ 23.8px；带徽标 ≈ 27.5px），不再被 44px 按钮撑到 44。 */
@@ -363,11 +364,61 @@ main {
   display: flex;
   align-items: center;
 }
-/* 未登录点加热时 StakeButton 会换成「连接钱包」提示条（比图标按钮宽）：
-   该态回到普通流让头部自然变高，提示条绝不浮到标题/徽标上面。 */
+/* 未登录点加热时 StakeButton 会换成「连接钱包」提示条（比图标按钮宽）：该态回到普通流让头部
+   自然变高，提示条绝不浮到标题/徽标上面。此时动作区里 = 提示条 + 带数字的加热按钮（同排并列），
+   放不下就整体换行（不压缩提示条、不产生横向溢出），换行后的两行一律右对齐。 */
 .card-head-actions:has(.auth-bar) {
   position: static;
   margin-left: auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+/* 引导条出现时按钮已回到普通流，右上角不再有绝对定位元素：撤掉 88px 让位，
+   把整行宽度还给提示条（否则 390 下提示条被压到 248px，文案被迫断行）。 */
+.card-head:has(.auth-bar) {
+  padding-right: 0;
+}
+/* ---------- 卡片右上角「增加当量」按钮：火焰图标 + 当量数字（.heat-count） ----------
+   与播放器投票按钮 .vote-btn / .vote-count **同构**（自适应宽、44 高、不换行、数字 tabular-nums），
+   但自成一类 —— 不改 .vote-* 的任何规则。卡上数字只写数值不写单位（0 显示 0，小数最多两位），
+   单位与完整口径在弹窗里；aria-label / title 带全量口径「增加当量（当前 N Mt TNT）」。 */
+.heat-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  /* 数字到 5 位（99999）也不溢出：自适应宽度 + 两侧 8px 内边距，触控高度仍 44 */
+  min-width: 44px;
+  width: auto;
+  height: 44px;
+  padding: 0 8px;
+  white-space: nowrap;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+}
+.heat-btn .ms-icon {
+  color: inherit;
+  flex: 0 0 auto;
+}
+.heat-count {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.heat-btn:hover {
+  color: var(--fg);
+  border-color: color-mix(in srgb, var(--fg) 25%, var(--border));
+}
+.heat-btn:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: 1px;
 }
 .card-title {
   margin: 0;
@@ -421,13 +472,16 @@ main {
   text-align: right;
 }
 
-/* 卡片核心行（满宽单行）：导入地址（收起态单行省略）+ 展开/收起 + 复制 + 「导入到播放器」
+/* 卡片核心行（满宽单行）：导入地址（**始终全文**，行数随宽度 2–5 行）+ 复制 + 「导入到播放器」
    合并在同一 flex 行；1280 一行排下，窄屏允许按钮换行，但不得横向溢出 */
 .card-core {
   display: flex;
   flex-wrap: wrap;
-  /* 顶端对齐：展开后地址变多行（行高变高）时，三枚控件仍与地址首行同高、不掉到中间 */
-  align-items: flex-start;
+  /* 等高对齐（Kevin 2026-12-07）：左侧地址块自然高度决定行高，右侧复制 /
+     「导入到播放器」/ 管理员 edit 一并伸满（stretch）同高、上下沿对齐 ——
+     地址 2–5 行时按钮跟着变高，不再出现「文本 3 行、按钮 44px 小方块贴顶」。
+     各控件自身仍保 min-height:44px（触控下限），文字垂直居中。 */
+  align-items: stretch;
   gap: 8px;
   min-width: 0;
 }
@@ -437,21 +491,27 @@ main {
   min-width: 0;
 }
 .card-core .import-uri-main {
-  /* 地址 / 展开 / 复制 三者顶端对齐（默认 center 在展开态会把按钮压到中间） */
-  align-items: flex-start;
+  /* 地址 / 行首图标 / 复制按钮三者**同高**（stretch）：地址块决定行高，
+     复制按钮伸满上下沿，与右侧「导入到播放器」齐平 */
+  align-items: stretch;
 }
-/* 地址块对齐 44px 触控行：上下 12px 内边距把单行文字居中，元素顶端仍与按钮齐平 */
+/* 地址块 = 行高本身：min-height 44（触控下限）+ 行数 × 22px，无内边距 ——
+   于是块的 top/bottom 与右侧按钮完全重合，块高 ÷ 行高 = 行数（2 行 = 44px） */
 .card-core .import-uri-text {
   min-height: 44px;
-  padding: 12px 0;
 }
-/* 行首地址图标跟第一行文字对齐（父行改 flex-start 后不再自动居中） */
+/* 行首地址图标与首行文字垂直居中（首行行盒 22px、图标 16px ⇒ (22-16)/2 = 3px） */
 .card-core .import-uri-icon {
-  margin-top: 14px;
+  align-self: flex-start;
+  margin-top: 3px;
 }
 .card-core .ppp-import {
   /* 可收缩但不会低于按钮自身宽度（min-width:auto = min-content），提示行换行不挤压按钮 */
   flex: 0 1 auto;
+  /* 改 flex 让里面的「导入到播放器」按钮随行高拉伸（stretch）：与左侧地址块等高、
+     上下沿对齐；提示行 .ppp-import-hint 仍是绝对定位，不参与流内高度 */
+  display: flex;
+  align-items: stretch;
 }
 /* 管理员「编辑该源」入口（SSR 里仅 isAdmin(address) 为真时渲染）：
    44×44 触控目标（border-box，含 1px 边框），弱化描边、次要色，hover 提亮 ——
@@ -462,7 +522,10 @@ main {
   align-items: center;
   justify-content: center;
   width: 44px;
-  height: 44px;
+  /* 高度随行高拉伸（stretch）：地址块多行时与「导入到播放器」同高、上下沿对齐；
+     min-height 保证触控下限 44（图标仍居中） */
+  height: auto;
+  min-height: 44px;
   padding: 0;
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -563,8 +626,8 @@ main {
   display: block;
 }
 
-/* ---------- P1 卡片「导入链接」行：弱于主按钮的次要信息（明文点击展开才渲染） ----------
-   满宽重排后：本行并入卡片核心行 .card-core（地址 + 展开/收起 + 复制 + 导入按钮同一行），
+/* ---------- P1 卡片「导入链接」行：弱于主按钮的次要信息（明文仅浏览器端解码渲染） ----------
+   满宽重排后：本行并入卡片核心行 .card-core（地址全文 + 复制 + 导入按钮同一行），
    极浅虚线分隔下移到底部弱化行 .card-foot。 */
 .import-uri {
   display: grid;
@@ -580,28 +643,22 @@ main {
 .import-uri-text {
   flex: 1 1 auto;
   min-width: 0;
-  font-size: 13px;
-  line-height: 1.5;
-  /* 单行固定高度：占位 \u00a0 → 解码后的地址，行高不跳 */
-  min-height: 1.5em;
-  color: var(--muted);
-  /* 收起态：单行省略 */
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* 展开态：完整地址，等宽 11–12px、次要色、自动折行、可选中 */
-.import-uri-text-full {
+  /* **始终全文显示**（Kevin 2026-12-07：不再「单行省略 + 展开/收起」，原
+     .import-uri-text-full 类已删并入本类）：等宽 12px、次要色、自动折行、可选中，
+     无 nowrap / overflow hidden / text-overflow ⇒ 无省略号、scrollWidth === clientWidth */
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
   font-size: 12px;
-  line-height: 1.55;
+  /* 行高定 22px：2 行 = 44px = 最小触控行高，块高 ÷ 22 = 行数（1280 约 2 行，窄屏 3–5 行） */
+  line-height: 22px;
+  min-height: 44px;
+  color: var(--muted);
   white-space: normal;
   word-break: break-all;
   overflow-wrap: anywhere;
   user-select: text;
   -webkit-user-select: text;
 }
-/* 行首地址图标：弱化次要色，flex 收缩禁止（保证单行省略发生在文字上） */
+/* 行首地址图标：弱化次要色，flex 收缩禁止（保证折行只发生在文字上） */
 .import-uri-icon {
   flex: 0 0 auto;
   color: var(--muted);
@@ -613,13 +670,15 @@ main {
   gap: 6px;
 }
 .import-uri-btn {
-  /* 图标按钮：固定 44×44（border-box，含 1px 边框）触控目标，图标居中；
-     不再按文字按钮假设宽度（无文字、无横向 padding）。 */
+  /* 图标按钮：44 宽、min-height 44（border-box，含 1px 边框）触控目标，图标居中；
+     高度交给 flex stretch —— 随左侧地址块（2–5 行）一起变高，上下沿对齐，
+     不再是「文本 3 行、按钮 44px 小方块贴顶」。 */
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 44px;
-  height: 44px;
+  height: auto;
+  min-height: 44px;
   padding: 0;
   background: transparent;
   border: 1px solid var(--border);
@@ -637,7 +696,8 @@ main {
 /* 反馈行 `.import-uri-status`（min-height 预留 + role=status）已删：本行成败文案
    改由**全局 toast** 承担（src/components/Toast.tsx），不再为一行小字预留高度。 */
 
-/* ---------- 纯图标按钮（44×44 触控目标）：卡片「增加当量」与原始地址行的复制 ---------- */
+/* ---------- 纯图标按钮（44×44 触控目标）：原始地址行复制 / 播放器刷新 / 提交入口 ----------
+   源卡片「增加当量」已改为「火焰 + 当量数字」的 .heat-btn（见 .card-head-actions 之后），不再用本类。 */
 .icon-btn {
   display: inline-flex;
   align-items: center;

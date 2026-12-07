@@ -5,21 +5,33 @@ import { useRouter } from "next/navigation";
 import SignInButton from "@/components/SignInButton";
 import Icon from "@/components/Icon";
 
+/** 当量数字格式：整数不带小数（`12`、`0`），小数最多两位（`12.5`、`12.55`）；卡上不写单位。 */
+function formatTnt(value: number): string {
+  if (!Number.isFinite(value)) return "0";
+  const rounded = Math.round(value * 100) / 100;
+  if (Number.isInteger(rounded)) return String(rounded);
+  // toFixed(2) 后去掉末尾多余的 0：12.50 → 12.5
+  return rounded.toFixed(2).replace(/0+$/, "").replace(/\.$/, "");
+}
+
 /**
  * 源卡片上的「增加当量」入口（内部仍是 stake/unstake 语义，只改用户可见口径）：
- *   卡片上是一个**纯图标按钮**（Material Symbols `local_fire_department` 火焰，无可见文字，
- *   aria-label / title = 「增加当量」）。
- *   未登录 → 引导连接钱包；已登录 → 弹窗输入数量（显示可用余额）→ 提交后刷新列表，
- *   让按 trust_weight 的排序变化立刻可见。
+ *   卡片上是「火焰图标 + 当量数字」按钮（结构同播放器的 `.vote-btn` / `.vote-count`：
+ *   自适应宽、44 高、数字 `tabular-nums`；**卡上只写数值不写单位**，单位留在弹窗里）。
+ *   未登录 → 引导连接钱包（引导条旁仍保留按钮与数字）；已登录 → 弹窗输入数量（显示可用余额）
+ *   → 提交成功后先用响应里的 `trustWeight` 就地改本卡数字，再 `router.refresh()` 让列表重排。
  */
 export default function StakeButton({
   sourceId,
   sourceName,
   address,
+  tnt,
 }: {
   sourceId: number;
   sourceName: string;
   address: string | null;
+  /** 当前该源的总当量 = `sources.trust_weight`（numeric → number）。 */
+  tnt: number;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -28,6 +40,8 @@ export default function StakeButton({
   const [available, setAvailable] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  /** 质押成功后用接口返回的 `trustWeight` 就地覆盖（不等 refresh 时序）；失败路径不写它。 */
+  const [tntOverride, setTntOverride] = useState<number | null>(null);
 
   const ERROR_TEXT: Record<string, string> = {
     INSUFFICIENT_BALANCE: "可用 TNT 不足",
@@ -77,6 +91,8 @@ export default function StakeButton({
         text: `已为「${sourceName}」提高了 ${amount} Mt TNT 当量的辐射值。`,
       });
       setAvailable(typeof json.available === "number" ? json.available : null);
+      // 就地更新本卡数字：直接用接口返回的新 trustWeight，不依赖 router.refresh() 的重渲染时序。
+      if (typeof json.trustWeight === "number") setTntOverride(json.trustWeight);
       setAmount("");
       router.refresh(); // 服务端列表按新 trust_weight 重排
     } catch {
@@ -86,28 +102,41 @@ export default function StakeButton({
     }
   };
 
-  if (askLogin) {
-    return (
-      <span className="auth-bar">
-        <SignInButton label="连接钱包后加热" />
-        <span className="auth-note">加热需要先连接钱包</span>
+  // 卡上可见的当量数字：先用质押成功后就地写入的覆盖值，否则用 prop（refresh 后的服务端值）。
+  const tntText = formatTnt(tntOverride ?? tnt);
+  const heatLabel = `增加当量（当前 ${tntText} Mt TNT）`;
+  const heatButton = (
+    <button
+      className="heat-btn"
+      type="button"
+      onClick={() => void openDialog()}
+      aria-label={heatLabel}
+      title={heatLabel}
+      data-testid="source-heat-btn"
+    >
+      <Icon name="local_fire_department" size={20} />
+      <span className="heat-count" data-testid="source-heat-count">
+        {tntText}
       </span>
+    </button>
+  );
+
+  if (askLogin) {
+    // 未登录：引导条 + 数字仍在（同一 .card-head-actions 行内并排，放不下就换行，不挤压不溢出）。
+    return (
+      <>
+        <span className="auth-bar">
+          <SignInButton label="连接钱包后加热" />
+          <span className="auth-note">加热需要先连接钱包</span>
+        </span>
+        {heatButton}
+      </>
     );
   }
 
   return (
     <>
-      <button
-        className="icon-btn"
-        type="button"
-        onClick={() => void openDialog()}
-        aria-label="增加当量"
-        title="增加当量"
-        data-testid="source-heat-btn"
-      >
-        <Icon name="local_fire_department" size={20} />
-      </button>
-
+      {heatButton}
       {open && (
         <div className="modal-backdrop" role="dialog" aria-modal="true" onClick={() => setOpen(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>

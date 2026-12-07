@@ -32,12 +32,12 @@ type SourceRow = {
  * 首页源列表（普通用户向）。
  *
  * 只回答三件事：这是什么源（名称 + 一句通俗介绍）/ 能不能看（仅限成人提示）/ 怎么用
- * （「导入地址 + 展开/收起 + 复制 + 导入到播放器」合并成同一**核心行**，下面再给一行更弱的
+ * （「导入地址全文 + 复制 + 导入到播放器」合并成同一**核心行**，下面再给一行更弱的
  * 「发布者 · 原始地址」底部行）。协议、哈希、源地址等工程细节一律不出现：
  * 复制值以 hex 形式放在 DOM 属性里，导入链接由浏览器端解码后交给播放器。
  *
  * 满宽卡片排版（Kevin 2026-12-07 定）：头部行（名称 + 仅限成人徽标，**右上角**是「增加当量」
- * 加热按钮）→ 描述行 → 核心行（地址 + 展开/收起 + 复制 + 导入按钮同一行）→ 底部弱化行
+ * 加热按钮）→ 描述行 → 核心行（地址全文 + 复制 + 导入按钮同一行，左右等高对齐）→ 底部弱化行
  * `发布者 {掩码地址|匿名提交} · {相对时间}` + `原始地址` + 复制（`PublisherMeta`），
  * **底部行之后不再有任何按钮**（「增加当量」已在头部右上）。
  */
@@ -79,11 +79,17 @@ export default async function SourcesTab() {
                 </span>
               )}
               <div className="card-head-actions">
-                <StakeButton sourceId={s.id} sourceName={s.name} address={address} />
+                <StakeButton
+                  sourceId={s.id}
+                  sourceName={s.name}
+                  address={address}
+                  tnt={Number(s.trust_weight ?? 0)}
+                />
               </div>
             </div>
             {intro && <p className="card-desc">{intro}</p>}
-            {/* 核心行（同一 flex 行）：导入地址（收起态单行省略）+ 展开/收起 + 复制 + 「导入到播放器」。
+            {/* 核心行（同一 flex 行）：导入地址**始终全文**（行数随宽度 2–5 行）+ 复制 + 「导入到播放器」。
+                .card-core align-items:stretch ⇒ 左侧地址块决定行高，右侧按钮伸满同高、上下沿对齐。
                 明文只在浏览器端 useEffect 解码（SSR HTML / RSC payload 无 ppp://） */}
             <div className="card-core">
               <ImportUriRow code={hexEncode(importUri)} />
