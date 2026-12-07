@@ -20,6 +20,12 @@
   --green-bg: #e7f7ee;
   --orange: #d97706;
   --orange-bg: #fdf2e2;
+  /* 「当量 > 0」火焰高亮（.heat-btn[data-has="true"]）的底 / 描边 / 字色。
+     浅色主题保持实心琥珀底 + 深字（#d97706 + #16181d = 5.574:1 ≥4.5）：
+     淡化到 18% 底后橙字只有 2.632:1 ✗，深字又会糊在浅琥珀上，故浅色不动。 */
+  --heat-has-bg: var(--orange);
+  --heat-has-border: var(--orange);
+  --heat-has-fg: #16181d;
   --code-bg: #f0f2f5;
   --header-h: 56px;
   color-scheme: light dark;
@@ -45,6 +51,14 @@
     --green-bg: #10291a;
     --orange: #fbbf24;
     --orange-bg: #2c2210;
+    /* 深色：实心 #fbbf24 太抢眼（对卡片 #171a20 填充对比 10.44:1，是同屏主按钮
+       3.39:1 的 3 倍），改为 **18% 淡化底 + 橙字 + 弱化描边**：
+       底 = color-mix(#fbbf24 18%, transparent) 叠在卡片 #171a20 上 = #403821，
+       字 #fbbf24 对该底 **6.967:1 ≥4.5**；填充对卡片降到 **1.498:1**，
+       视觉重量已低于同屏主按钮（#0071BB 对卡片 3.385:1）。 */
+    --heat-has-bg: color-mix(in srgb, var(--orange) 18%, transparent);
+    --heat-has-border: color-mix(in srgb, var(--orange) 40%, var(--border));
+    --heat-has-fg: var(--orange);
     --code-bg: #1d212a;
   }
 }
@@ -430,14 +444,17 @@ main {
 }
 /* 当量 > 0（StakeButton 的 data-has="true"）：与投票按钮「选中」态同源的有色底，
    = 0（data-has="false"）保持上面的描边弱样式。
-   底色/字色：浅色 --orange #d97706 + #16181d = 5.574:1、暗色 #fbbf24 + #16181d = 10.638:1，
-   两套主题实测均 ≥4.5；图标 .ms-icon{color:inherit} 与 .heat-count 一并变色，不降可读性。
+   底/描边/字色走主题变量 --heat-has-bg / --heat-has-border / --heat-has-fg：
+     浅色 = 实心 #d97706 + #16181d 深字 = **5.574:1** ≥4.5（保留实心，理由见 :root 注释）；
+     深色 = 18% 淡化底（叠卡片 #171a20 后实测 **#403821**）+ #fbbf24 亮字 =
+           **6.967:1** ≥4.5，填充对卡片 10.44:1 → **1.498:1**，明显弱于同屏主按钮（3.385:1）。
+   图标 .ms-icon{color:inherit} 与 .heat-count 一并变色，不降可读性。
    位置在 .heat-btn:hover 之后：同特异度后者胜，hover 也不许退回 --fg。 */
 .heat-btn[data-has="true"],
 .heat-btn[data-has="true"]:hover {
-  background: var(--orange);
-  border-color: var(--orange);
-  color: #16181d;
+  background: var(--heat-has-bg);
+  border-color: var(--heat-has-border);
+  color: var(--heat-has-fg);
 }
 .heat-btn:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
@@ -894,7 +911,10 @@ main {
   gap: 10px;
 }
 .hero-cta .btn {
-  flex: 1 1 132px; /* 390px 两颗并排不溢出，更窄则自动换行 */
+  /* 2026-12-07 CTA 文案加长（「提交播放器」「提交新的媒体源」）后：basis 160px + shrink 0，
+     390px 容器 324px 装不下 160+10+160 ⇒ 两颗换行堆叠、各自满宽不变形；
+     ≥400px 仍并排；≥800 由下方媒体查询接管（flex:0 0 auto）。 */
+  flex: 1 0 160px;
 }
 .hero-groups {
   display: grid;
@@ -1866,6 +1886,12 @@ main {
      点赞 heat = --orange 底 + #16181d 深字（白字在 #d97706 上仅 3.186:1 ✗；
            深字 5.574:1 ✓，暗色主题 #fbbf24 上 10.638:1 ✓）
      点踩 cool = --accent-solid 底 + --accent-fg 白字（5.148:1 ✓，同 .btn-primary） */
+.player-download {
+  /* 文字按钮在 .player-action 里不许被压缩换行：固定自身宽度（图标 + 2 字），
+     仍靠 .player-card-foot 的 margin-left:auto 钉在卡片右下角（卡 padding 16 ≥8） */
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
 .player-download .ms-icon {
   flex: 0 0 auto;
 }

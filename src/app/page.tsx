@@ -59,12 +59,16 @@ export default async function HomePage({
           <p className="hero-sub">
             <strong>PPP (Pluggable Payload Protocol / 可插拔载荷协议)</strong>，是一种将媒体内容解耦为“可插拔载荷”的传输标准。所有内容源均被视为<strong>外部载荷</strong>，由用户自主装载至播放器中。
           </p>
+          {/* HERO 双 CTA（2026-12-07 Kevin 口径）：一弱一强，均带 add 图标；
+              「立即使用」CTA 取消。图标 aria-hidden，读屏只念文字。 */}
           <div className="hero-cta">
-            <Link className="btn btn-primary" href="#sources">
-              立即使用
+            <Link className="btn" href="/submit?type=player">
+              <Icon name="add" size={18} />
+              提交播放器
             </Link>
-            <Link className="btn" href="/submit">
-              提交媒体源
+            <Link className="btn btn-primary" href="/submit">
+              <Icon name="add" size={18} />
+              提交新的媒体源
             </Link>
           </div>
         </div>

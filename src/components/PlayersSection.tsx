@@ -14,8 +14,9 @@ import { getSessionAddress } from "@/lib/session";
  * 卡片（右上投票 + 右下下载的两角布局，Kevin 2026-12-07 定）：
  *   - 右上角 = 三态投票按钮（点赞 / 点踩，两行竖排、无 "/" 分隔，绝对定位在 .player-card 右上）；
  *   - 左区 = 名称 + 版本 + 支持平台（右侧留白，绝不压到投票按钮下）；
- *   - 右下角 = 下载 = `playerDownloadUrl(repoUrl)`（派生 = repoUrl + '/releases'，纯图标按钮
- *     `<a class="icon-btn player-download">`，无可见文字，target=_blank rel=noopener）
+ *   - 右下角 = 下载 = `playerDownloadUrl(repoUrl)`（派生 = repoUrl + '/releases'，
+ *     「图标(18px) + 下载文字」的蓝色主按钮 `btn btn-primary player-download`，
+ *     target=_blank rel=noopener）
  *     + 可选「国内镜像」弱化入口（仅当 `PLAYER_MIRROR_PREFIX` 非空，即 `mirrorUrl !== null`；
  *     前缀为空时不渲染任何镜像入口，代码里不写死任何第三方加速域名），镜像恒在下载按钮**左侧**；
  *   - 底部行 = 发布者弱化行 + 上面的右下动作区（同一 flex 行，互不重叠）。
@@ -109,10 +110,10 @@ export default async function PlayersSection() {
                         国内镜像
                       </a>
                     )}
-                    {/* 下载：纯图标按钮（无可见文字，语义走 aria-label / title），
+                    {/* 下载：图标(18) + 「下载」文字的蓝色主按钮（Kevin 2026-12-07 恢复文案），
                         新窗口打开派生的 releases 地址 */}
                     <a
-                      className="icon-btn player-download"
+                      className="btn btn-primary player-download"
                       href={downloadUrl}
                       target="_blank"
                       rel="noopener"
@@ -120,7 +121,8 @@ export default async function PlayersSection() {
                       title="下载"
                       data-testid="player-download"
                     >
-                      <Icon name="download" size={20} />
+                      <Icon name="download" size={18} />
+                      下载
                     </a>
                   </div>
                 </div>
