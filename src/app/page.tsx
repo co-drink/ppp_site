@@ -57,7 +57,7 @@ export default async function HomePage({
           {/* 副文案 2026-12-07 起改口径：Pluggable Payload Protocol / 可插拔载荷协议。
               整段单行书写：JSX 会把跨行文本折成一个空格，插进中文标点里就错了。 */}
           <p className="hero-sub">
-            <strong>PPP (Pluggable Payload Protocol / 可插拔载荷协议)</strong>，是一种将媒体内容解耦为“可插拔载荷”的传输标准。所有内容源均被视为<strong>外部载荷</strong>，由用户自主装载至播放器中。「LunaBox｜流播」不对载荷内容进行存储记录或分发，仅负责标准化的视图呈现。
+            <strong>PPP (Pluggable Payload Protocol / 可插拔载荷协议)</strong>，是一种将媒体内容解耦为“可插拔载荷”的传输标准。所有内容源均被视为<strong>外部载荷</strong>，由用户自主装载至播放器中。
           </p>
           <div className="hero-cta">
             <Link className="btn btn-primary" href="#sources">
