@@ -265,7 +265,7 @@ export default function WalletPanel({ address, treasury }: { address: string | n
         ) : !me ? (
           <p className="chain-hint">加载中…</p>
         ) : me.stakes.length === 0 ? (
-          <p className="chain-hint">还没有为任何源增加当量。去源卡片点蘑菇云图标（增加当量）。</p>
+          <p className="chain-hint">还没有为任何源增加当量。去源卡片点火焰图标（增加当量）。</p>
         ) : (
           <div className="card-list" data-testid="stakes-list">
             {me.stakes.map((s) => (
