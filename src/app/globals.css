@@ -245,7 +245,9 @@ main {
 .site-footer p {
   margin: 0;
 }
-.footer-line {
+/* 0,2,0 才能压过上面的 `.site-footer p{margin:0}`（0,1,1）——
+   否则 max-width + margin:auto 的中心对齐会被 reset 掉，页脚末行整体偏左。 */
+.site-footer .footer-line {
   margin: 5px 0;
 }
 .footer-links a {
@@ -256,7 +258,7 @@ main {
 .footer-links a:hover {
   color: var(--fg);
 }
-.footer-note {
+.site-footer .footer-note {
   margin: 10px auto 0;
   max-width: 640px;
   font-size: 13px;
