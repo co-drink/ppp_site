@@ -134,7 +134,7 @@ const LIST_FIELDS: [string, string][] = [
   ["mature", "由 rate 派生：rate ∈ {u,v,w,x} ⇔ true；不是第二个真相源"],
   ["importUri", "可直接消费的导入地址，一律 query 形态 ppp://<导入字母>?src=…"],
   ["sha256", "源文档响应体原始字节的 SHA-256；null = 未声明，不等于校验通过"],
-  ["url", "源地址（绝对 https:）"],
+  ["url", "媒体源原始地址（https 绝对地址）"],
   ["peerId", "目标源 peerId，可为 null（拉取后才知道）"],
   ["contentType", "开放短标签（vod/comic/live…），仅 UI 分组提示"],
   ["protocol", "\"hpp\" | \"ppp\" | \"ppp-static\"，未知值拒绝该条目"],
@@ -190,7 +190,7 @@ export default function QuickPage() {
             <code>#ep</code> 与 <code>?ep=</code> <strong>二选一</strong>，同现 → <code>INVALID_URI</code>；<code>token</code> 禁止入日志/缓存键，回显一律 <code>&lt;redacted&gt;</code>；未知参数忽略但列入 <code>ignoredParams</code>（无 <code>v</code> 参数、<strong>无 <code>mature</code> 参数</strong>）。
           </li>
           <li>
-            导入整串 <strong>≤ 4096</strong>；<code>path</code> 形态的 <code>?query</code> 全属源地址本身，<strong>不提取任何协议参数</strong>（<code>sha256</code> 只能挂 <code>query</code> 形态）。
+            导入整串 <strong>≤ 4096</strong>；<code>path</code> 形态的 <code>?query</code> 全属媒体源原始地址本身，<strong>不提取任何协议参数</strong>（<code>sha256</code> 只能挂 <code>query</code> 形态）。
           </li>
         </ul>
         <Code>{`ppp://b/hghub.huangguo/BV1xx411c7mD?qn=720   ; 条目：peerId/itemId/参数
@@ -226,7 +226,7 @@ ppp://c/cdn.example.com/gh/x/repo@main/manifest.json   ; path 形态（等价、
             同类内后一个字母更严；宽字母是<strong>下限不是豁免</strong>，严字母时不得更宽松放行。
           </li>
           <li>
-            子字母由 <code>sha256(identity) % 2</code> 确定性选取（导入取源 URL，条目取 <code>peerId + "/" + itemId</code>），禁止随机/按时间抖动；消费侧<strong>不得</strong>因重算不符而拒收。
+            子字母由 <code>sha256(identity) % 2</code> 确定性选取（导入取媒体源原始地址，条目取 <code>peerId + "/" + itemId</code>），禁止随机/按时间抖动；消费侧<strong>不得</strong>因重算不符而拒收。
           </li>
         </ul>
       </Sec>
@@ -306,7 +306,7 @@ ppp://c/cdn.example.com/gh/x/repo@main/manifest.json   ; path 形态（等价、
             <strong>不得自动导入、不得自动激活</strong>：打开导入地址只进入预览，禁止直接写注册表、禁止 <code>enabled=true</code>、禁止自动加载 L1 模块；写入后仍 <code>enabled=false</code>，等用户显式启用（L1 另需二次确认）。
           </li>
           <li>
-            <strong>预览必须显示来源域名</strong>（源地址/最终 URL 的 <code>host</code>）——L1 导入等于远程代码安装，<code>name</code>/<code>label</code> 可伪造而域名不能；未展示域名不得提供「确认导入」。同时须展示名称、协议/档位、评级（<code>rate</code> 字母及类）、风险等级、来源 URL 与内容哈希。
+            <strong>预览必须显示来源域名</strong>（媒体源原始地址 / 最终 URL 的 <code>host</code>）——L1 导入等于远程代码安装，<code>name</code>/<code>label</code> 可伪造而域名不能；未展示域名不得提供「确认导入」。同时须展示名称、协议/档位、评级（<code>rate</code> 字母及类）、风险等级、来源 URL 与内容哈希。
           </li>
           <li>
             <strong><code>forbidden</code> 风险级直接 <code>PEER_DISABLED</code></strong>：任一条目 <code>riskLevel = forbidden</code> → 拒绝该条目、不进入可确认状态；<code>gray</code> 仍须成人开关 + 二次确认。

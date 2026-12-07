@@ -146,7 +146,7 @@ function AdminPanelInner({
                 onChange={(e) => setName(e.target.value)}
                 maxLength={80}
                 required
-                placeholder="ppp_fanmingming / ppp_bilibili …"
+                placeholder="ppp_fanmingming / ppp_bili_kn …"
               />
             </div>
             <div className="field">
@@ -158,7 +158,7 @@ function AdminPanelInner({
             </div>
           </div>
           <div className="field">
-            <label htmlFor="a-url">订阅 URL（https://）</label>
+            <label htmlFor="a-url">媒体源原始地址（https 绝对地址）</label>
             <input
               id="a-url"
               type="url"

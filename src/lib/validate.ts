@@ -49,8 +49,8 @@ export function validateSource(raw: unknown): { errors: string[]; value: SourceI
   // 一律忽略（不校验、不采信）；评级由写接口按源文档自动判定后落库（见 `@/lib/auto-rate`）。
 
   if (name.length > 80) errors.push("名称不超过 80 字");
-  if (url.length > 500) errors.push("订阅地址不超过 500 字");
-  else if (!/^https:\/\//.test(url)) errors.push("订阅地址必须以 https:// 开头");
+  if (url.length > 500) errors.push("媒体源原始地址不超过 500 字");
+  else if (!/^https:\/\//.test(url)) errors.push("媒体源原始地址必须以 https:// 开头");
   if (riskRaw && !(RISK_LEVELS as readonly string[]).includes(riskRaw)) {
     errors.push("风险等级必须是 safe 或 gray");
   }

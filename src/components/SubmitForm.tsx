@@ -5,8 +5,9 @@ import { useRouter } from "next/navigation";
 import { isImportUri, matureFromRate, parseImportUri, ratingBadge } from "@/lib/ppp-uri";
 import ImportPlayerButton from "@/components/ImportPlayerButton";
 
-const URL_LABEL = "源地址（https，如 https://cdn.jsdelivr.net/gh/…/manifest.json）";
-const URL_PLACEHOLDER = "https://cdn.jsdelivr.net/gh/co-drink/ppp_bilibili@main/manifest.json";
+const URL_LABEL =
+  "媒体源原始地址（https 绝对地址，如 https://cdn.jsdelivr.net/gh/…/manifest.json）";
+const URL_PLACEHOLDER = "https://cdn.jsdelivr.net/gh/co-drink/ppp_bili_kn@main/manifest.json";
 
 /** 协议展示名（识别结果用；`null` = 自动识别失败）。 */
 const PROTOCOL_LABELS: Record<string, string> = { l0: "PPP L0", ppp: "PPP 插件", hpp: "HPP" };
@@ -42,7 +43,7 @@ function previewOf(raw: string): { preview: Preview; https: string; converted: b
 
   if (!/^https:\/\//i.test(trimmed)) {
     return {
-      preview: { state: "invalid", note: "地址无效，需 https 绝对地址" },
+      preview: { state: "invalid", note: "地址无效：媒体源原始地址必须是 https 绝对地址" },
       https: trimmed,
       converted: false,
     };
@@ -82,7 +83,7 @@ export default function SubmitForm() {
     try {
       // 校验保持只收 https 绝对地址（拒绝 http / 相对路径）。
       if (!/^https:\/\//i.test(https)) {
-        setError("订阅地址必须是 https 绝对地址");
+        setError("媒体源原始地址必须是 https 绝对地址");
         return;
       }
       // 只传 源地址 / 名称：评级、协议、内容类型、描述一律由服务端读源文档判定 / 识别，
@@ -192,11 +193,11 @@ export default function SubmitForm() {
             </span>
           )}
           {preview.state === "invalid" && (
-            <span className="url-preview-invalid">地址无效，需 https 绝对地址</span>
+            <span className="url-preview-invalid">地址无效：媒体源原始地址必须是 https 绝对地址</span>
           )}
           {preview.state === "empty" && (
             <span className="url-preview-empty">
-              {preview.note ?? "粘贴 https 源地址后，这里显示校验结果"}
+              {preview.note ?? "粘贴媒体源原始地址后，这里显示校验结果"}
             </span>
           )}
           {converted && preview.state === "ok" && (

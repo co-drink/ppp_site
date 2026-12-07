@@ -351,7 +351,7 @@ async function fetchHash(
   let follows = 0;
   for (;;) {
     // 每一跳都从头校验：scheme + SSRF（主机名 + 解析地址）
-    if (current.protocol !== "https:") fail("仅允许 https 源地址");
+    if (current.protocol !== "https:") fail("仅允许 https 媒体源原始地址");
     if (current.username || current.password) fail("禁止带凭据的 URL");
     const addrs = await resolveTarget(current);
     const res = await openResponse(current, addrs, signal);

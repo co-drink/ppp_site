@@ -46,9 +46,29 @@ export default async function SubmitPage({
       </nav>
 
       {!isPlayer && (
+        <p className="page-sub" data-testid="submit-maker-guide">
+          <strong>媒体源可以自己做。</strong>
+          把站点的内容页解析成一份清单文档（L1 插件或 L0 静态 JSON），把它的 https 地址（即「媒体源原始地址」——
+          指向一份清单文档的 https 绝对地址：L1 是 <code>manifest.json</code>，L0 是一份静态 JSON）填到下面就能上线。
+          完整制作方法与可直接跑通的示例仓库：{" "}
+          <a
+            href="https://github.com/co-drink/ppp_bili_kn"
+            target="_blank"
+            rel="noreferrer noopener"
+          >
+            co-drink/ppp_bili_kn
+          </a>
+          （仓库内附一段可一键复制给 AI Agent 的提示词）。
+          <br />
+          平台只提供承载能力：<strong>不推荐、也不支持肆意解析他人站点服务</strong>
+          ，请自行确认目标站点的服务条款与当地法律。
+        </p>
+      )}
+
+      {!isPlayer && (
         <p className="page-sub">
           连接钱包后提交；提交成功即直接上线（status=active），无需人工审核。同一地址 24 小时最多提交 3
-          个源。源地址填 https 绝对地址；协议（L0 / PPP 插件 / HPP）、内容类型与描述由服务端读取源文档自动识别，
+          个源。媒体源原始地址填 https 绝对地址；协议（L0 / PPP 插件 / HPP）、内容类型与描述由服务端读取源文档自动识别，
           无需手动选择；<strong>评级也由服务端按源文档自动判定</strong>
           （HPP 源一律 NC-17；PPP 插件与静态源看 <code>mature</code>{" "}
           声明），提交后不可手改，提交成功页会显示判定结果与来源。

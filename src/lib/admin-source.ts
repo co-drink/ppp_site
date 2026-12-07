@@ -246,7 +246,11 @@ export async function updateAdminSource(
     if (err instanceof AdminSourceError) throw err;
     // uq_sources_url_norm：改成另一条已存在的源地址 → 409（与提交路径同文案口径）。
     if ((err as { code?: string } | null)?.code === "23505") {
-      throw new AdminSourceError("DUPLICATE_URL", 409, "该源地址已存在（同一地址只能登记一条源）");
+      throw new AdminSourceError(
+        "DUPLICATE_URL",
+        409,
+        "该媒体源原始地址已存在（同一地址只能登记一条源）",
+      );
     }
     throw err;
   }

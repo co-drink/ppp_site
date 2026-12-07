@@ -208,7 +208,7 @@ export default function SourceEditor({
           </div>
 
           <div className="field">
-            <label htmlFor={`src-${id}-url`}>订阅地址 URL（https://）</label>
+            <label htmlFor={`src-${id}-url`}>媒体源原始地址（https 绝对地址）</label>
             <input
               id={`src-${id}-url`}
               type="url"

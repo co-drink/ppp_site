@@ -60,7 +60,7 @@ export default function OriginalUrlRow({
   return (
     <span className="original-url" data-testid="original-url-row">
       <span className="original-url-main">
-        <span className="original-url-label">原始地址</span>
+        <span className="original-url-label">媒体源原始地址</span>
         <span className="original-url-text" data-testid="original-url-text">
           {/* 解码完成前用 \u00a0 占位保持行高；永远单行省略，无展开态 */}
           {plain || "\u00a0"}
@@ -69,8 +69,8 @@ export default function OriginalUrlRow({
           type="button"
           className="icon-btn original-url-copy"
           onClick={() => void onCopy()}
-          aria-label="复制原始地址"
-          title="复制原始地址"
+          aria-label="复制媒体源原始地址"
+          title="复制媒体源原始地址"
           data-testid="original-url-copy"
         >
           <Icon name={state === "ok" ? "check" : "content_copy"} size={16} />

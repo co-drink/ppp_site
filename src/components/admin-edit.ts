@@ -59,10 +59,10 @@ const COMMON_STATUS_TEXT: Record<number, string> = {
 const CODE_TEXT: Record<string, string> = {
   SOURCE_NOT_FOUND: "源不存在",
   INVALID_NAME: "名称不合法（必填且不超过上限）",
-  INVALID_URL: "订阅地址不合法",
+  INVALID_URL: "媒体源原始地址不合法",
   INVALID_DESCRIPTION: "描述不合法",
   INVALID_RISK_LEVEL: "风险等级必须是 safe 或 gray",
-  DUPLICATE_URL: "该地址已存在（同一地址只能登记一条源）",
+  DUPLICATE_URL: "该媒体源原始地址已存在（同一地址只能登记一条源）",
   PLAYER_NOT_FOUND: "播放器不存在",
   DUPLICATE_PLAYER: "该仓库的播放器已存在",
   INVALID_REPO: "仓库地址必须是 https://github.com/<owner>/<repo> 形式",
