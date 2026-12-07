@@ -355,8 +355,20 @@ main {
      绝对定位后，标题与「仅限成人」徽标一律不被压住（数字越大按钮越宽，留 88 覆盖 5 位） */
   padding-right: 88px;
 }
-/* 头部右上角：「增加当量」加热按钮（StakeButton）绝对定位，
-   头部高度只由标题行决定（标题 17×1.4 ≈ 23.8px；带徽标 ≈ 27.5px），不再被 44px 按钮撑到 44。 */
+/* 遮挡修复：**没有 .card-desc 的卡**头部必须自留 44px 动作区。
+   头部实际高只有标题行 23.8px，而绝对定位的 .heat-btn 是 44 高 ⇒ 按钮向下溢出 20px，
+   落进只有 8px 间距的核心行，与右上角的「导入到播放器」.btn-primary 矩形相交
+   （实测缺陷：1 号源相交 624.64px²、17 号源 440.32px²）。
+   有 .card-desc 的卡**不用**加高：描述行 + 2 个 8px gap 已把核心行推到 ≥60px，
+   天然让开按钮底边（实测相交 0）；若给所有卡一律 min-height:44，1280 下带描述卡
+   会长到 201.8 / 205.5 > 200 的高度闸。只给无描述卡加高后：
+   相交 = 0，1280 最高卡 177.4 ≤ 200。 */
+.card:not(:has(.card-desc)) .card-head {
+  min-height: 44px;
+}
+/* 头部右上角：「增加当量」加热按钮（StakeButton）绝对定位。
+   无描述卡的头部由上面的 `.card:not(:has(.card-desc)) .card-head{min-height:44px}` 撑到 44，
+   按钮（44 高）不再溢出到核心行；带描述卡仍由标题行决定高度（描述行已让开按钮底边）。 */
 .card-head-actions {
   position: absolute;
   top: 0;
@@ -415,6 +427,17 @@ main {
 .heat-btn:hover {
   color: var(--fg);
   border-color: color-mix(in srgb, var(--fg) 25%, var(--border));
+}
+/* 当量 > 0（StakeButton 的 data-has="true"）：与投票按钮「选中」态同源的有色底，
+   = 0（data-has="false"）保持上面的描边弱样式。
+   底色/字色：浅色 --orange #d97706 + #16181d = 5.574:1、暗色 #fbbf24 + #16181d = 10.638:1，
+   两套主题实测均 ≥4.5；图标 .ms-icon{color:inherit} 与 .heat-count 一并变色，不降可读性。
+   位置在 .heat-btn:hover 之后：同特异度后者胜，hover 也不许退回 --fg。 */
+.heat-btn[data-has="true"],
+.heat-btn[data-has="true"]:hover {
+  background: var(--orange);
+  border-color: var(--orange);
+  color: #16181d;
 }
 .heat-btn:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
@@ -987,42 +1010,32 @@ main {
   display: grid;
   gap: 10px;
   min-width: 0;
+  /* 定位锚点：右上角投票（.player-vote-row）绝对定位到本卡的 padding盒右上角 */
+  position: relative;
 }
 .player-card:hover {
   border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
 }
-/* 宽列横排骨架：默认（<1024px）上下堆叠；≥1024px 改成左右两区同行（见文件末尾媒体查询） */
+/* 宽列骨架：默认（<1024px）上下堆叠；≥1024px 见文件末尾媒体查询 */
 .player-main {
   display: grid;
   gap: 12px;
   min-width: 0;
+  /* 右侧留白：让开右上角绝对定位的投票竖排（按钮列实测宽 ≤53px，留 68px）。
+     用 margin 而不是 padding —— padding 仍会让 .player-main / .player-info 的
+     getBoundingClientRect 伸到卡片右缘、与投票按钮矩形相交（实测相交 1620px²），
+     margin 让两个盒子的 rect 也真正让开：名称/平台文字绝不压到按钮下。 */
+  margin-right: 68px;
+  /* 必须给投票竖排让出纵向空间：两枚 36 高按钮 + 4px 间距 = 76。
+     本行 ≥76 ⇒ 下面的底部行起点（16 + 76 + 10 = 102）永远在投票块底边（16 + 76 = 92）
+     之下 10px，投票绝不与下载 / 发布者行相交。 */
+  min-height: 76px;
 }
-/* 左区：名称 + 版本徽标 + 支持平台 */
+/* 左区：名称 + 版本徽标 + 支持平台（右侧留白由上面的 .player-main margin-right 承担） */
 .player-info {
   display: grid;
   gap: 6px;
   min-width: 0;
-}
-/* 右区：下载按钮（+ 镜像）与两枚投票图标；靠右排布、允许换行，不得横向溢出 */
-.player-side {
-  display: flex;
-  flex-wrap: wrap;
-  /* 顶端对齐而非居中：右区里 .player-votes 还会挂「引导行/错误行」（比44px 高），
-     若按整体高度居中会把投票组顶到下载按钮上方（实测偏差来源）。
-     两枚控件都是 44 高 ⇒ 顶端对齐即垂直居中对齐（下载 top ≡ 投票行 top）。 */
-  align-items: flex-start;
-  gap: 10px 16px;
-  min-width: 0;
-}
-.player-side .player-votes {
-  flex: 0 1 auto;
-  min-width: 0;
-}
-/* 播放器卡片底部弱化行：比下载/投票更淡一档（虚线分隔 + 更小字号），行后不再有按钮 */
-.player-card > .card-publisher {
-  padding-top: 8px;
-  border-top: 1px dashed color-mix(in srgb, var(--border) 65%, transparent);
-  font-size: 11.5px;
 }
 .player-head {
   display: flex;
@@ -1051,11 +1064,30 @@ main {
   color: var(--muted);
   overflow-wrap: anywhere;
 }
+/* 卡片底部行：发布者弱化信息（左，flex:1 撑满）+ 右侧动作区（镜像 → 下载图标按钮）。
+   同一 flex 行 ⇒ 下载按钮天然落在卡片**右下角**，与 PublisherMeta 是流式相邻关系、
+   矩形相交恒为 0（无需绝对定位）；上虚线与更小字号沿用原「发布者行」的弱化口径。 */
+.player-card-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+  padding-top: 8px;
+  border-top: 1px dashed color-mix(in srgb, var(--border) 65%, transparent);
+}
+.player-card-foot .card-publisher {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 11.5px;
+}
+/* 底部行右端动作区：镜像在左、下载图标按钮在右（margin-left:auto 钉到行尾 = 卡片右下角） */
 .player-action {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
   min-width: 0;
 }
 .player-note {
@@ -1123,8 +1155,8 @@ main {
   .card {
     padding: 12px 16px;
   }
-  /* 播放器卡片：左区（名称 + 版本 + 支持平台）与右区（下载 + 两枚投票图标）同一行，
-     右区靠右、留出间距；<1024px 保持上面的上下堆叠 */
+  /* 播放器卡片：左区（名称 + 版本 + 支持平台）占满整行（右上角投票由 .player-main
+     的 margin-right 让位），右下角动作区在 .player-card-foot 里靠右 */
   .player-main {
     display: flex;
     align-items: flex-start;
@@ -1133,10 +1165,6 @@ main {
   }
   .player-info {
     flex: 1 1 auto;
-  }
-  .player-side {
-    flex: 0 1 auto;
-    justify-content: flex-end;
   }
 }
 
@@ -1831,8 +1859,9 @@ main {
   opacity: 0.9;
 }
 
-/* ---------- 播放器卡片（真实数据层 listPlayers）：下载 / 镜像 / 三态投票 ----------
-   投票按钮要放「图标 + 计数」，故不复用纯图标的 .icon-btn，自成一类，尺寸仍是 44×44。
+/* ---------- 播放器卡片（真实数据层 listPlayers）：右上投票 / 右下下载 ----------
+   投票按钮要放「图标 + 计数」，故不复用纯图标的 .icon-btn，自成一类：
+   缩小后的触控盒 36 高（实测 45–53 × 36，≥40×36），两枚上下竖排、间距 4px。
    自己的选择用 data-mine="true" 高亮（data-kind 取值仍是 heat|cool，用户可见文案为点赞/点踩）：
      点赞 heat = --orange 底 + #16181d 深字（白字在 #d97706 上仅 3.186:1 ✗；
            深字 5.574:1 ✓，暗色主题 #fbbf24 上 10.638:1 ✓）
@@ -1856,27 +1885,36 @@ main {
   color: var(--fg);
 }
 
-.player-votes {
-  display: grid;
-  /* 投票行 ←→ 引导行/错误行 的行距：8px（口径 6–8px），引导行永远在投票行下方独立一行 */
+/* 右上角投票竖排：点赞（上）/ 点踩（下），绝对定位到 .player-card 右上角（卡片 position:relative）。
+   竖排、右对齐 ⇒ 两枚按钮 top 不同、互不重叠；间距 4px（触控口径 ≥4）。 */
+.player-vote-row {
+  position: absolute;
+  top: 16px; /* = .player-card 的 padding：与卡片内容区右上角对齐 */
+  right: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  z-index: 2;
+}
+/* 引导行 / 错误行（PlayerVoteButtons）：留在普通流的卡片网格独立一行，
+   靠右排布，绝不与绝对定位的投票竖排或正文重叠 */
+.player-vote-notes {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
   gap: 8px;
   min-width: 0;
-}
-.player-vote-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
 }
 .vote-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  /* 计数 ≥3 位（128/9999）不再溢出：自适应宽度 + 两侧 8px 内边距，触控高度仍 44。 */
-  min-width: 44px;
+  gap: 4px;
+  /* 缩小后的触控盒：高度 36、宽度自适应（计数 ≥3 位也不溢出），实测 ≥40×36 达标 */
+  min-width: 40px;
   width: auto;
-  height: 44px;
+  height: 36px;
   padding: 0 8px;
   white-space: nowrap;
   background: var(--card);
@@ -1884,23 +1922,19 @@ main {
   border-radius: 8px;
   color: var(--muted);
   cursor: pointer;
-  font-size: 13px;
+  font-size: 12.5px;
   line-height: 1;
 }
 .vote-btn .ms-icon {
   color: inherit;
   flex: 0 0 auto;
-  /* 20 → 22px：小尺寸下蘑菇云发糊；仅投票按钮内图标，CSS 覆盖 svg 的 width/height 属性。 */
-  width: 22px;
-  height: 22px;
+  /* 缩到 16px（原 22px）：与 36 高的小按钮匹配；CSS 覆盖 svg 的 width/height 属性。 */
+  width: 16px;
+  height: 16px;
 }
 .vote-count {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-}
-.vote-sep {
-  color: var(--muted);
-  font-size: 13px;
 }
 .vote-btn:hover:not(:disabled) {
   color: var(--fg);
@@ -1926,8 +1960,9 @@ main {
 }
 
 /* 未登录时点投票出现的引导行（内含 SignInButton）：
-   恒在投票行**下方独立一行**（父 .player-votes 是 grid，天然换行、不与下载/投票同排），
-   内容右对齐到右区右缘；间距由 .player-votes 的 gap=8px 给出。 */
+   恒在投票行**下方独立一行**（.player-vote-notes 是普通流里的卡片网格行，
+   绝不与右上角绝对定位的投票竖排 / 左侧正文重叠），内容右对齐到卡片右缘；
+   行距由 .player-vote-notes 的 gap=8px 给出。 */
 .player-vote-signin {
   display: flex;
   align-items: center;
@@ -2090,4 +2125,9 @@ main {
     width: 100%;
     max-width: none;
   }
+}
+
+/* 空提示不占位也不画边框：hint 是绝对定位浮层，空串时曾留下 18×6 的空框（视觉上像按钮下方一条细线） */
+.ppp-import-hint:empty {
+  display: none;
 }

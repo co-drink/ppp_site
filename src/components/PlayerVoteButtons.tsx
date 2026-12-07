@@ -77,7 +77,10 @@ export default function PlayerVoteButtons({ playerId, heat, cool, mine, address 
   }
 
   return (
-    <div className="player-votes">
+    <>
+      {/* 右上角投票区：两枚按钮**上下竖排**（点赞在上、点踩在下），不再用 "/" 分隔；
+          外层 .player-vote-row 由 CSS 绝对定位到 .player-card 右上角（卡片 position:relative）。
+          引导行 / 错误行留在普通流里（卡片网格的独立一行），绝不浮到正文或按钮下面。 */}
       <div className="player-vote-row" role="group" aria-label="播放器热度投票">
         <button
           type="button"
@@ -90,12 +93,9 @@ export default function PlayerVoteButtons({ playerId, heat, cool, mine, address 
           disabled={busy}
           onClick={() => void vote("heat")}
         >
-          <Icon name="thumb_up" size={20} />
+          <Icon name="thumb_up" size={16} />
           <span className="vote-count">{heat}</span>
         </button>
-        <span className="vote-sep" aria-hidden="true">
-          /
-        </span>
         <button
           type="button"
           className="vote-btn"
@@ -107,24 +107,28 @@ export default function PlayerVoteButtons({ playerId, heat, cool, mine, address 
           disabled={busy}
           onClick={() => void vote("cool")}
         >
-          <Icon name="thumb_down" size={20} />
+          <Icon name="thumb_down" size={16} />
           <span className="vote-count">{cool}</span>
         </button>
       </div>
 
-      {needSignIn && (
-        <div className="player-vote-signin" role="status">
-          {/* 已有地址却要引导 = 会话过期（401）；无地址 = 从未连接。 */}
-          {address ? "登录已过期，请重新连接钱包后投票" : "连接钱包后可投票"}
-          <SignInButton />
-        </div>
-      )}
+      {(needSignIn || error) && (
+        <div className="player-vote-notes">
+          {needSignIn && (
+            <div className="player-vote-signin" role="status">
+              {/* 已有地址却要引导 = 会话过期（401）；无地址 = 从未连接。 */}
+              {address ? "登录已过期，请重新连接钱包后投票" : "连接钱包后可投票"}
+              <SignInButton />
+            </div>
+          )}
 
-      {error && (
-        <div className="form-error" role="alert">
-          {error}
+          {error && (
+            <div className="form-error" role="alert">
+              {error}
+            </div>
+          )}
         </div>
       )}
-    </div>
+    </>
   );
 }

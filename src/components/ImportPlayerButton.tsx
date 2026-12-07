@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { hexDecode } from "@/lib/plain";
 import { copyText } from "@/lib/clipboard";
+import Icon from "@/components/Icon";
 
 const COPIED_HINT = "若未自动打开，导入链接已复制，可粘贴到播放器";
 const OPEN_HINT = "已尝试在播放器中打开";
@@ -74,6 +75,9 @@ export default function ImportPlayerButton({
         onClick={() => void onClick()}
         data-testid="import-player-btn"
       >
+        {/* 官方 open_in_new：文案前的前缀图标（.btn 是行向 flex + align-items:center，
+            图标与文字同排、交叉轴居中；文案、testid 一律不变） */}
+        <Icon name="open_in_new" size={18} />
         {label}
       </button>
       <span className="ppp-import-hint" role="status" data-testid="import-player-hint">

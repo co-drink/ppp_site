@@ -49,6 +49,9 @@ export const MATERIAL_SYMBOLS = {
   /** symbols/web/download/materialsymbolsoutlined/download_24px.svg（播放器卡片「下载」按钮图标） */
   download:
     "M480-320 280-520l56-58 104 104v-326h80v326l104-104 56 58-200 200ZM240-160q-33 0-56.5-23.5T160-240v-120h80v120h480v-120h80v120q0 33-23.5 56.5T720-160H240Z",
+  /** symbols/web/open_in_new/materialsymbolsoutlined/open_in_new_24px.svg（「导入到播放器」按钮前缀图标） */
+  open_in_new:
+    "M200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h280v80H200v560h560v-280h80v280q0 33-23.5 56.5T760-120H200Zm188-212-56-56 372-372H560v-80h280v280h-80v-144L388-332Z",
 } as const;
 
 export type MaterialSymbolName = keyof typeof MATERIAL_SYMBOLS;

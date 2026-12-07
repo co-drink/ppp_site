@@ -105,6 +105,8 @@ export default function StakeButton({
   // 卡上可见的当量数字：先用质押成功后就地写入的覆盖值，否则用 prop（refresh 后的服务端值）。
   const tntText = formatTnt(tntOverride ?? tnt);
   const heatLabel = `增加当量（当前 ${tntText} Mt TNT）`;
+  // 有当量（> 0）→ data-has="true" 给按钮有色底（见 globals.css）；= 0 → "false" 保持描边弱样式。
+  const hasHeat = (tntOverride ?? tnt) > 0;
   const heatButton = (
     <button
       className="heat-btn"
@@ -113,6 +115,7 @@ export default function StakeButton({
       aria-label={heatLabel}
       title={heatLabel}
       data-testid="source-heat-btn"
+      data-has={hasHeat ? "true" : "false"}
     >
       <Icon name="local_fire_department" size={20} />
       <span className="heat-count" data-testid="source-heat-count">

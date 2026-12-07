@@ -11,12 +11,15 @@ import { getSessionAddress } from "@/lib/session";
  * 数据来自真实数据层 `listPlayers(address)`（players + player_votes 聚合），
  * **不再用 `src/data/players.ts` 的静态数组**。
  *
- * 卡片（宽列排版）：≥1024px 左区（名称 + 版本 + 支持平台）与右区（主按钮「下载」
- * = `playerDownloadUrl(repoUrl)`（派生 = repoUrl + '/releases'，新窗口 target=_blank rel=noopener，
- * .btn 自带 min-height 44）+ 可选「国内镜像」弱化入口（仅当 `PLAYER_MIRROR_PREFIX` 非空，
- * 即 `mirrorUrl !== null`；前缀为空时不渲染任何镜像入口，代码里不写死任何第三方加速域名）
- * + 三态投票按钮区（点赞 / 点踩 / 未选择，计数与自身高亮由服务端算好传给客户端组件））
- * 同一行（右区靠右）；<1024px 自然上下堆叠，不横向溢出。
+ * 卡片（右上投票 + 右下下载的两角布局，Kevin 2026-12-07 定）：
+ *   - 右上角 = 三态投票按钮（点赞 / 点踩，两行竖排、无 "/" 分隔，绝对定位在 .player-card 右上）；
+ *   - 左区 = 名称 + 版本 + 支持平台（右侧留白，绝不压到投票按钮下）；
+ *   - 右下角 = 下载 = `playerDownloadUrl(repoUrl)`（派生 = repoUrl + '/releases'，纯图标按钮
+ *     `<a class="icon-btn player-download">`，无可见文字，target=_blank rel=noopener）
+ *     + 可选「国内镜像」弱化入口（仅当 `PLAYER_MIRROR_PREFIX` 非空，即 `mirrorUrl !== null`；
+ *     前缀为空时不渲染任何镜像入口，代码里不写死任何第三方加速域名），镜像恒在下载按钮**左侧**；
+ *   - 底部行 = 发布者弱化行 + 上面的右下动作区（同一 flex 行，互不重叠）。
+ *   计数与自身高亮由服务端算好传给客户端组件；<1024px 自然上下堆叠，不横向溢出。
  *
  * 卡片底部弱化行 `发布者 {掩码地址|团队录入} · {相对时间}`（小字，见 `PublisherMeta`；
  * seed 数据无提交人 ⇒ 写「团队录入」，不编造地址），此行之后卡片内不再有按钮。
@@ -60,7 +63,18 @@ export default async function PlayersSection() {
             const mirrorUrl = p.mirrorUrl;
             return (
               <article className="player-card" key={p.id} data-player-id={p.id}>
-                {/* 宽列横排（≥1024 同一行）：左区 = 名称 + 版本 + 支持平台；右区 = 下载 + 投票 */}
+                {/* 投票（点赞 / 点踩）：DOM 直接挂在卡片下，由 CSS 绝对定位到卡片**右上角**
+                    两行竖排；引导行 / 错误行留在普通流（卡片网格的独立一行） */}
+                <PlayerVoteButtons
+                  playerId={p.id}
+                  heat={p.heat}
+                  cool={p.cool}
+                  mine={p.mine}
+                  address={address}
+                />
+
+                {/* 左区：名称 + 版本 + 支持平台（右侧留白见 .player-main 的 margin-right，
+                    避免与右上角绝对定位的投票按钮矩形相交） */}
                 <div className="player-main">
                   <div className="player-info">
                     <div className="player-head">
@@ -71,50 +85,45 @@ export default async function PlayersSection() {
                       支持平台：{p.platforms.length > 0 ? p.platforms.join("、") : "未注明"}
                     </p>
                   </div>
-
-                  <div className="player-side">
-                    <div className="player-action">
-                      <a
-                        className="btn btn-primary player-download"
-                        href={downloadUrl}
-                        target="_blank"
-                        rel="noopener"
-                        data-testid="player-download"
-                      >
-                        <Icon name="download" size={18} />
-                        下载
-                      </a>
-                      {/* 镜像入口只由 PLAYER_MIRROR_PREFIX 决定：空前缀 = mirrorUrl 为 null = 不渲染 */}
-                      {mirrorUrl && (
-                        <a
-                          className="player-mirror"
-                          href={mirrorUrl}
-                          target="_blank"
-                          rel="noopener"
-                          data-testid="player-mirror"
-                        >
-                          国内镜像
-                        </a>
-                      )}
-                    </div>
-
-                    <PlayerVoteButtons
-                      playerId={p.id}
-                      heat={p.heat}
-                      cool={p.cool}
-                      mine={p.mine}
-                      address={address}
-                    />
-                  </div>
                 </div>
 
-                {/* 底部弱化行：发布者（掩码地址；无地址写「团队录入」）· 相对时间 —— 弱于下载/投票，
-                    此行之后卡片内不再有按钮 */}
-                <PublisherMeta
-                  address={p.submittedByAddress}
-                  at={p.createdAt}
-                  fallback="团队录入"
-                />
+                {/* 底部行：发布者信息（左）+ 右侧动作区（镜像 → 下载图标按钮）。
+                    同一 flex 行 ⇒ 下载恒在卡片**右下角**，与 PublisherMeta 同行不相交；
+                    行后卡片内不再有其他按钮。 */}
+                <div className="player-card-foot">
+                  <PublisherMeta
+                    address={p.submittedByAddress}
+                    at={p.createdAt}
+                    fallback="团队录入"
+                  />
+                  <div className="player-action">
+                    {/* 镜像入口只由 PLAYER_MIRROR_PREFIX 决定：空前缀 = mirrorUrl 为 null = 不渲染 */}
+                    {mirrorUrl && (
+                      <a
+                        className="player-mirror"
+                        href={mirrorUrl}
+                        target="_blank"
+                        rel="noopener"
+                        data-testid="player-mirror"
+                      >
+                        国内镜像
+                      </a>
+                    )}
+                    {/* 下载：纯图标按钮（无可见文字，语义走 aria-label / title），
+                        新窗口打开派生的 releases 地址 */}
+                    <a
+                      className="icon-btn player-download"
+                      href={downloadUrl}
+                      target="_blank"
+                      rel="noopener"
+                      aria-label="下载"
+                      title="下载"
+                      data-testid="player-download"
+                    >
+                      <Icon name="download" size={20} />
+                    </a>
+                  </div>
+                </div>
               </article>
             );
           })}
