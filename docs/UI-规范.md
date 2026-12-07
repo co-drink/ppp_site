@@ -1,6 +1,6 @@
 # 前端 UI 规范（ppp_site）
 
-> **定位**：本仓自己的 UI 口径（图标体系、卡片导入地址行 / 原始地址行、颜色、首页布局与卡片元信息行）。
+> **定位**：本仓自己的 UI 口径（图标体系、卡片导入地址行 / 媒体源原始地址行、颜色、首页布局与卡片元信息行）。
 > 协议规范是 `content/PPP.spec.md`（`co-drink/ppp` 仓 `docs/PPP.spec.md` 的构建副本），
 > **本文不替代协议规范、也不复制其内容**；两者各管一摊。
 >
@@ -55,7 +55,7 @@
 
 - **默认 20px**（`<Icon>` 不传 `size` 即 20，宽高相等）。
   - 依据：`src/components/Icon.tsx:16,21-22`。
-- **密集行（卡片内操作行）的按钮图标 18–20px**：现状导入行两枚取 **20**、原始地址行复制取 **18**、
+- **密集行（卡片内操作行）的按钮图标 18–20px**：现状导入行两枚取 **20**、媒体源原始地址行复制取 **18**、
   卡片「增加当量」取 **20**、播放器卡片「下载」取 **18**、投票两枚取 **20**。
   - 依据：`src/components/ImportUriRow.tsx:83,94`（`size={20}`）、
     `src/components/OriginalUrlRow.tsx:67`（`size={18}`）、`src/components/StakeButton.tsx:108`（`size={20}`）、
@@ -71,7 +71,7 @@
   - 依据（已实现）：`src/components/ImportUriRow.tsx:78-80`（展开/收起按钮：`aria-expanded` + `aria-label` + `title`）、
     `src/components/ImportUriRow.tsx:90-91`（复制按钮：`aria-label` + `title`）、
     `src/components/StakeButton.tsx:104-105`（卡片「增加当量」：`aria-label`/`title` = 「增加当量」，`data-testid` 在 `106`）、
-    `src/components/OriginalUrlRow.tsx:63-64`（原始地址行复制：「复制原始地址」）、
+    `src/components/OriginalUrlRow.tsx:63-64`（媒体源原始地址行复制：「复制媒体源原始地址」）、
     `src/components/PlayerVoteButtons.tsx:88-89,105-106`（播放器投票「加热」/「冷却」的 `aria-label`+`title`，另有 `aria-pressed` 在 `87,104`）。
   - 存量待补：移动端 ☰ 按钮目前只有 `aria-label`、无 `title`（`src/components/MobileNav.tsx:18-27`）—— 待实现补齐。
 - 图标本身：传 `title` → `role="img"` + `<title>`；**不传 `title` 即装饰性**，
@@ -83,7 +83,7 @@
 - 点击目标 **≥ 44×44px**。
   - 依据（样式以**选择器 + 文件**引用，行号仅辅助）：`src/app/globals.css` `.import-uri-btn`
     （`width/height:44px` @530-531，注释 @525-526）、`.icon-btn`（`width/height:44px` @579-580，
-    卡片「增加当量」与原始地址行复制共用）、`.vote-btn`（`height:44px` @1695 + `min-width:44px` @1693，
+    卡片「增加当量」与媒体源原始地址行复制共用）、`.vote-btn`（`height:44px` @1695 + `min-width:44px` @1693，
     宽度随计数自适应，图标 + 计数，注释 @1652-1653）、
     `globals.css:170-171`（`.nav-toggle` 44×44）、`globals.css:241`（`.btn` `min-height:44px /* 触控目标 ≥44 */`）、
     `globals.css:433`（`.copy-chip` `min-height:44px`）、`globals.css:126`（`.brand` `min-height:44px`）。
@@ -91,10 +91,10 @@
 ### 1.6 例外：文案里的 emoji 不换图标（已收窄到内页，过渡态）
 
 - **媒体源卡片上已无 emoji**：卡片上的图标化操作**零可见文字**——「增加当量」按钮就是
-  Material Symbols `explosion` 一枚图标（相邻的原始地址行复制也是纯图标）。
+  Material Symbols `explosion` 一枚图标（相邻的媒体源原始地址行复制也是纯图标）。
   - 依据：`src/components/StakeButton.tsx:100-109`（`icon-btn` 按钮：`aria-label`/`title` = 「增加当量」
     在 `104-105`、`data-testid="source-heat-btn"` 在 `106`、`<Icon name="explosion" size={20}>` 在 `108`，
-    **无任何可见文案**）、`src/components/SourcesTab.tsx:79-83`（卡片操作行只有原始地址行 + 增加当量按钮）。
+    **无任何可见文案**）、`src/components/SourcesTab.tsx:79-83`（卡片操作行只有媒体源原始地址行 + 增加当量按钮）。
   - 旧口径作废（本批位移）：原依据里的按钮文案 `🔥 加热`（改动前 `StakeButton.tsx:98`，**历史行号、非当前文件**）与弹窗标题
     `🔥 加热「{sourceName}」`（改动前 `StakeButton.tsx:104`，同为历史行号）已不存在，现文案为
     `StakeButton.tsx:104-105` 的「增加当量」与 `StakeButton.tsx:114` 的 `增加当量 ·「{sourceName}」`。
@@ -116,7 +116,7 @@
 | --- | --- | --- |
 | `expand_more` | 导入链接行展开按钮图标（收起态） | `src/lib/material-symbols.ts:18` |
 | `expand_less` | 导入链接行收起按钮图标（展开态） | `src/lib/material-symbols.ts:20` |
-| `content_copy` | 复制按钮默认图标（导入链接行、原始地址行） | `src/lib/material-symbols.ts:22` |
+| `content_copy` | 复制按钮默认图标（导入链接行、媒体源原始地址行） | `src/lib/material-symbols.ts:22` |
 | `check` | 复制成功后的临时图标（两行复制按钮） | `src/lib/material-symbols.ts:25` |
 | `link` | 导入链接行首装饰地址图标（16px） | `src/lib/material-symbols.ts:27` |
 | `explosion` | 源卡片「增加当量」按钮（纯图标，`aria-label`/`title`「增加当量」）；播放器投票「加热」 | `src/lib/material-symbols.ts:29` |
@@ -210,7 +210,7 @@
     `src/lib/plain.ts:15-19`（`hexEncode`）、`plain.ts:21-28`（`hexDecode`）。
   - 解码时机（**已实现**）：`src/components/ImportUriRow.tsx:13-15,32-33,37-40`
     （注释「明文在 **useEffect 里解码写进 state**…useState 初始值都拿不到明文」+ `useEffect(() => setPlain(hexDecode(code)), [code])`）。
-  - 服务端只发 hex：`src/components/SourcesTab.tsx:75,78,81`（主按钮 / 导入行 / 原始地址行
+  - 服务端只发 hex：`src/components/SourcesTab.tsx:75,78,81`（主按钮 / 导入行 / 媒体源原始地址行
     三个 `hexEncode(...)` 调用）、`src/components/WalletPanel.tsx:222`（`CopyButton code={hexEncode(treasury)}`）。
   - 客户端才还原明文：`src/components/ImportUriRow.tsx:39`、`src/components/CopyButton.tsx:36`、
     `src/components/ImportPlayerButton.tsx:48`。
@@ -236,15 +236,15 @@
 
 ---
 
-## 3. 卡片里的原始地址行（`OriginalUrlRow`）
+## 3. 卡片里的媒体源原始地址行（`OriginalUrlRow`）
 
 组件：`src/components/OriginalUrlRow.tsx`；样式：`src/app/globals.css:600-664`（`.original-url*`，窄屏收窄 @666-673）
 + 共用纯图标按钮 `src/app/globals.css:573-590`（`.icon-btn`）；挂载点：`src/components/SourcesTab.tsx:79-83`
-（卡片操作行，原始地址行在「增加当量」按钮之前）。
+（卡片操作行，媒体源原始地址行在「增加当量」按钮之前）。
 
-### 3.1 结构：标签【原始地址】+ 截断展示 + 纯图标复制（无展开/收起）
+### 3.1 结构：标签【媒体源原始地址】+ 截断展示 + 纯图标复制（无展开/收起）
 
-- 行结构 = 标签**【原始地址】** + 地址（**截断展示**）+ 右侧**纯图标**复制按钮；
+- 行结构 = 标签**【媒体源原始地址】** + 地址（**截断展示**）+ 右侧**纯图标**复制按钮；
   **没有展开 / 收起**，不向用户展示完整地址（要看完整地址走上面的导入链接行）。
   - 依据：`src/components/OriginalUrlRow.tsx:13-14`（组件注释「单行省略的地址 + 右侧纯图标复制按钮 /
     **没有展开/收起**，不向用户展示完整地址」）、`src/components/OriginalUrlRow.tsx:52-68`
@@ -261,7 +261,7 @@
 - 解码完成前用 ` ` 占位保持行高，占位 → 地址切换不抖动。
   - 依据：`src/components/OriginalUrlRow.tsx:18`（注释）、`src/components/OriginalUrlRow.tsx:56-57`
     （`{plain || "\\u00a0"}`）。
-- **与导入链接行的区别（内容不同）**：这一行是该源的 **https 订阅地址**（`s.url` 本身），
+- **与导入链接行的区别（内容不同）**：这一行是该源的 **媒体源原始地址**（`s.url` 本身），
   **不是 `ppp://` 导入链接**——导入链接行是 `buildSourceImportUri(s.url, s.sha256, rate)` 派生的
   `ppp://` 深链（可展开看完整）。
   - 依据：`src/components/SourcesTab.tsx:81`（`<OriginalUrlRow code={hexEncode(s.url)} />`）、
@@ -277,13 +277,13 @@
   `src/components/Toast.tsx` + `src/app/globals.css`「全局 toast」段），文案「已复制」/「复制失败」；
   复制成功后图标仍临时换成 `check`（零布局影响，原样保留）。
   - **原位反馈层已删**：`.original-url-status`（绝对定位反馈层 + `role="status"`）、
-    「反馈出现时临时隐藏「原始地址」标签」的占位规则、以及 `.original-url` 上仅为
+    「反馈出现时临时隐藏「媒体源原始地址」标签」的占位规则、以及 `.original-url` 上仅为
     反馈层而加的 `position: relative` 与根节点 `data-state` 一并移除 ——
     本行的高度 / 宽度从此只有一个来源，也不再需要为反馈做任何布局手术。
   - 状态色（现住 `src/app/globals.css`「全局 toast」段注释，实测 WCAG 比值）：
     ok 浅 `#15803d` on `#ffffff` = 5.016:1 / 深 `#4ade80` on `#171a20` = 10.001:1；
     fail 浅 `#dc2626` = 4.829:1 / 深 `#f87171` = 6.300:1，两档均 ≥4.5。
-- 纯图标按钮：`aria-label` + `title` = 「复制原始地址」，点击目标 44×44。
+- 纯图标按钮：`aria-label` + `title` = 「复制媒体源原始地址」，点击目标 44×44。
   - 依据：`src/components/OriginalUrlRow.tsx:63-64`、`src/app/globals.css:574-587`
     （`.icon-btn` 固定 `width/height:44px` 在 `579-580`）。
 
@@ -294,7 +294,7 @@
   - 依据：`src/components/SourcesTab.tsx:81`（`hexEncode(s.url)`）、
     `src/components/OriginalUrlRow.tsx:28-29,33-35`（`useState("")` +
     `useEffect(() => setPlain(hexDecode(code)), [code])`）、
-    `src/lib/plain.ts:4-7`（口径原因：RSC 把 props 原样序列化进 HTML；源地址常含
+    `src/lib/plain.ts:4-7`（口径原因：RSC 把 props 原样序列化进 HTML；媒体源原始地址常含
     `manifest.json` 等技术字样）。
 
 ---
@@ -365,7 +365,7 @@
 
 ## 6. 本文如何维护
 
-- **改 UI 口径先改本文，再改码**：口径变更（图标、导入地址行 / 原始地址行、颜色、首页布局 / 卡片元信息行）
+- **改 UI 口径先改本文，再改码**：口径变更（图标、导入地址行 / 媒体源原始地址行、颜色、首页布局 / 卡片元信息行）
   先在这里落规则与依据，代码随后跟上；改完码回填 `path:line`（或选择器 / 函数名引用；或把「待实现」标记去掉）。
 - **每条规则必须能在仓内找到实现依据**（`path:line`、选择器 / 函数名或文件名）；找不到的要么删掉，要么显式标「待实现」——
   本文不允许出现凭空规定。行号会随代码漂移，引用前先核对。

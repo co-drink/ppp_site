@@ -9,7 +9,7 @@ PPP 协议对外站点：Next.js 15（App Router, TypeScript）+ EVM 钱包签�
 
 | 路径 | 说明 |
 | --- | --- |
-| `/?tab=sources` | 已服务的接口（`status='active'` 的源卡片：协议 / 内容类型 / 订阅地址一键复制 / 风险等级 / 提交者 / 时间） |
+| `/?tab=sources` | 已服务的接口（`status='active'` 的源卡片：协议 / 内容类型 / 媒体源原始地址一键复制 / 风险等级 / 提交者 / 时间） |
 | `/?tab=discuss` | 纯文字讨论组（列表 + 全帖 + 回复；无图片、无附件、无 HTML 渲染） |
 | `/sources/[id]` | 源详情 |
 | `/posts/[id]` | 帖子详情与回复 |
@@ -73,7 +73,7 @@ POST /api/auth/verify（viem 验签 + 消费一次性 nonce + upsert users）→
 ## 安全约定
 
 - 所有写入接口校验会话地址（401 未登录），管理员操作再校验 `ADMIN_ADDRESSES`（403/404）。
-- 校验：源 URL 必须 `https://` 且 ≤500 字；名称 ≤80；标题 ≤120；正文 ≤5000。
+- 校验：媒体源原始地址必须 `https://` 且 ≤500 字；名称 ≤80；标题 ≤120；正文 ≤5000。
 - 限流（按地址）：写操作 10 分钟最多 10 次；新源提交 24 小时最多 3 次 —— **内存计数，仅单实例有效**（多进程各自计数）。
 - 讨论区纯文本：React 默认转义 + `white-space: pre-wrap`；仅 `/spec` 使用 `dangerouslySetInnerHTML`。
 - 无任何外部跟踪脚本。
