@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { buildImportUri } from "@/lib/ppp-uri";
+import SubmitTrigger from "@/components/SubmitTrigger";
 
 export const metadata = { title: "关于" };
 
@@ -45,7 +46,7 @@ export default function AboutPage() {
 
       <p style={{ marginTop: 18 }}>
         完整清单见 <Link href="/">已服务的接口</Link>，协议条款见{" "}
-        <Link href="/spec">/spec</Link>，想接入请走 <Link href="/submit">提交新源</Link>。
+        <Link href="/spec">/spec</Link>，想接入请走 <SubmitTrigger mode="source">提交新源</SubmitTrigger>（打开提交模态）。
       </p>
 
       <h2 style={{ fontSize: 18, marginTop: 24 }}>在播放器中打开：ppp:// 导入深链</h2>

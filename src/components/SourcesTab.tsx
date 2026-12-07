@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { matureFromRate } from "@/lib/ppp-uri";
 import { buildSourceImportUri } from "@/lib/source-hash";
 import { query } from "@/lib/db";
@@ -10,6 +9,7 @@ import ImportUriRow from "@/components/ImportUriRow";
 import OriginalUrlRow from "@/components/OriginalUrlRow";
 import PublisherMeta from "@/components/PublisherMeta";
 import StakeButton from "@/components/StakeButton";
+import SubmitTrigger from "@/components/SubmitTrigger";
 
 type SourceRow = {
   id: number;
@@ -55,9 +55,9 @@ export default async function SourcesTab() {
     return (
       <div className="notice notice-empty">
         <span>还没有人提交，来提交第一个源吧。</span>
-        <Link className="btn btn-primary" href="/submit">
+        <SubmitTrigger mode="source" className="btn btn-primary">
           我也要提交
-        </Link>
+        </SubmitTrigger>
       </div>
     );
   }

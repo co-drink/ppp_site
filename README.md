@@ -10,11 +10,11 @@ PPP 协议对外站点：Next.js 15（App Router, TypeScript）+ EVM 钱包签�
 | 路径 | 说明 |
 | --- | --- |
 | `/?tab=sources` | 已服务的接口（`status='active'` 的源卡片：协议 / 内容类型 / 媒体源原始地址一键复制 / 风险等级 / 提交者 / 时间） |
-| `/?tab=discuss` | 纯文字讨论组（列表 + 全帖 + 回复；无图片、无附件、无 HTML 渲染） |
+| `/bunker` | Bunker｜帮客讨论舱：纯文字讨论组（列表 + 全帖 + 回复；无图片、无附件、无 HTML 渲染）。旧参数 `/?tab=discuss` 仍 308 跳到这里；旧路径 `/discuss` 不做兼容，直接 404 |
 | `/sources/[id]` | 源详情 |
 | `/posts/[id]` | 帖子详情与回复 |
 | `/spec` | `content/PPP.spec.md` 构建期渲染（remark + rehype，带目录锚点与版本/日期） |
-| `/submit` | 提交新源（连接钱包后 → 直接 `status='active'` 上线，24 小时最多 3 个） |
+| 提交模态（无独立路由） | 提交媒体源 / 播放器：HERO 双 CTA、两个区块右上「+」、列表空态按钮与 about 页「提交新源」打开全局模态（媒体源 / 播放器两个 tab 互切；连接钱包后 → 直接 `status='active'` 上线，24 小时最多 3 个）。原独立路由 `/submit` 已删除，直接访问 404 |
 | `/admin` | 管理员审核（pending 通过/拒绝、讨论帖删除、直录 active 源）；非管理员 404 |
 | `/about` | 一句话介绍 + 两个已上线源的示例地址（纯静态文本，不依赖 DB） |
 

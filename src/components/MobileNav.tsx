@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 
-type NavItem = { href: string; label: string };
+type NavItem = { href: string; label: string; sub?: string };
 
 /**
  * 移动端顶栏菜单：一个 ≥44×44 的 ☰ 按钮 + 展开后占满一行的链接面板。
@@ -30,6 +30,7 @@ export default function MobileNav({ items }: { items: NavItem[] }) {
           {items.map((item) => (
             <Link key={item.href} href={item.href} onClick={() => setOpen(false)}>
               {item.label}
+              {item.sub ? <span className="nav-sub">{item.sub}</span> : null}
             </Link>
           ))}
         </nav>

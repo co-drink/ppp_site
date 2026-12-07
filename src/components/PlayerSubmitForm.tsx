@@ -43,7 +43,7 @@ function readableError(code: unknown, serverMessage: unknown, status: number): s
 
 type Done = { name: string };
 
-/** `/submit?type=player` 的播放器提交表单：社区提交，必含 GitHub 仓库地址。 */
+/** 提交模态「播放器」tab 的提交表单：社区提交，必含 GitHub 仓库地址。 */
 export default function PlayerSubmitForm() {
   const router = useRouter();
   const [name, setName] = useState("");

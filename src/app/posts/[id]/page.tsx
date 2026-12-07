@@ -62,7 +62,7 @@ export default async function PostDetail({ params }: { params: Promise<{ id: str
   return (
     <div>
       <p>
-        <Link href="/discuss">← 返回讨论</Link>
+        <Link href="/bunker">← 返回 Bunker</Link>
       </p>
       <article className="post-full">
         <h1>{post.title}</h1>

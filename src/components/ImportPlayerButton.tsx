@@ -16,7 +16,7 @@ const HINT_MS = 4000;
  * 服务端只下发 hex 编码的导入链接（`code`），点击时解码 → 交给系统打开播放器
  * （未注册 `ppp://` 处理器时浏览器安静地什么都不做），同时写入剪贴板兜底。
  *
- * `/submit` 提交成功态用的是客户端自己拿到的 `uri`（那时还没有任何 SSR HTML），
+ * 提交模态的成功态用的是客户端自己拿到的 `uri`（那时还没有任何 SSR HTML），
  * 所以两种入参都支持：`code` 优先，其次 `uri`。
  */
 export default function ImportPlayerButton({
@@ -26,7 +26,7 @@ export default function ImportPlayerButton({
 }: {
   /** hex 编码的导入链接（首页用；避免明文出现在 HTML / RSC payload 里）。 */
   code?: string;
-  /** 直接给明文链接（仅用于客户端运行期，如 /submit 提交成功态）。 */
+  /** 直接给明文链接（仅用于客户端运行期，如提交模态的成功态）。 */
   uri?: string;
   label?: string;
 }) {

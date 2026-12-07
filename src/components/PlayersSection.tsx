@@ -1,5 +1,5 @@
-import Link from "next/link";
 import Icon from "@/components/Icon";
+import SubmitTrigger from "@/components/SubmitTrigger";
 import PlayerVoteButtons from "@/components/PlayerVoteButtons";
 import PublisherMeta from "@/components/PublisherMeta";
 import { playerDownloadUrl, listPlayers } from "@/lib/players";
@@ -38,24 +38,23 @@ export default async function PlayersSection() {
         <h2 className="section-title" id="players-title">
           支持 PPP 的播放器
         </h2>
-        {/* 区块右上角提交入口：官方 add 图标，44×44 触控 */}
-        <Link
+        {/* 区块右上角提交入口：官方 add 图标，44×44 触控（打开提交模态） */}
+        <SubmitTrigger
+          mode="player"
           className="icon-btn"
-          href="/submit?type=player"
-          aria-label="提交新播放器"
-          title="提交新播放器"
-          data-testid="players-submit"
+          ariaLabel="提交新播放器"
+          testid="players-submit"
         >
           <Icon name="add" size={20} />
-        </Link>
+        </SubmitTrigger>
       </div>
 
       {players.length === 0 ? (
         <div className="notice notice-empty" data-testid="players-empty">
           还没有社区提交的播放器。
-          <Link className="btn" href="/submit?type=player">
+          <SubmitTrigger mode="player" className="btn">
             提交播放器
-          </Link>
+          </SubmitTrigger>
         </div>
       ) : (
         <div className="players-list">

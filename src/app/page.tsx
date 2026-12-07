@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { permanentRedirect } from "next/navigation";
 import SourcesTab from "@/components/SourcesTab";
 import PlayersSection from "@/components/PlayersSection";
 import Icon from "@/components/Icon";
+import SubmitTrigger from "@/components/SubmitTrigger";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +35,7 @@ const GROUPS = [
 
 /**
  * 首页 = HERO（价值介绍）+ 源列表（不再用 `?tab=` 切 tab）。
- * 旧链接靠服务端 308 兼容：`/?tab=discuss` → `/discuss`，`/?tab=sources` → `/`。
+ * 旧链接靠服务端 308 兼容：`/?tab=discuss` → `/bunker`，`/?tab=sources` → `/`。
  * （放在页面里而不是 next.config 的 redirects：后者会把 query 原样带到 Location 上。）
  */
 export default async function HomePage({
@@ -44,7 +44,7 @@ export default async function HomePage({
   searchParams: Promise<{ tab?: string }>;
 }) {
   const { tab } = await searchParams;
-  if (tab === "discuss") permanentRedirect("/discuss");
+  if (tab === "discuss") permanentRedirect("/bunker");
   if (tab === "sources") permanentRedirect("/");
 
   return (
@@ -62,14 +62,14 @@ export default async function HomePage({
           {/* HERO 双 CTA（2026-12-07 Kevin 口径）：一弱一强，均带 add 图标；
               「立即使用」CTA 取消。图标 aria-hidden，读屏只念文字。 */}
           <div className="hero-cta">
-            <Link className="btn" href="/submit?type=player">
+            <SubmitTrigger mode="player" className="btn" testid="hero-submit-player">
               <Icon name="add" size={18} />
               提交播放器
-            </Link>
-            <Link className="btn btn-primary" href="/submit">
+            </SubmitTrigger>
+            <SubmitTrigger mode="source" className="btn btn-primary" testid="hero-submit-source">
               <Icon name="add" size={18} />
               提交新的媒体源
-            </Link>
+            </SubmitTrigger>
           </div>
         </div>
         <div className="hero-groups">
@@ -97,16 +97,15 @@ export default async function HomePage({
         <section id="sources" className="home-sources" aria-label="社区媒体源列表">
           <div className="section-head">
             <h2 className="section-title">社区媒体源</h2>
-            {/* 区块右上角提交入口：官方 add 图标，44×44 触控 */}
-            <Link
+            {/* 区块右上角提交入口：官方 add 图标，44×44 触控（打开提交模态，不再跳 /submit） */}
+            <SubmitTrigger
+              mode="source"
               className="icon-btn"
-              href="/submit"
-              aria-label="提交新媒体源"
-              title="提交新媒体源"
-              data-testid="sources-submit"
+              ariaLabel="提交新媒体源"
+              testid="sources-submit"
             >
               <Icon name="add" size={20} />
-            </Link>
+            </SubmitTrigger>
           </div>
           <SourcesTab />
         </section>

@@ -166,6 +166,20 @@ table {
   color: var(--fg);
   text-decoration: none;
 }
+/* 首项副文案（PPP 后的小字）：次要色、11px，整体 nowrap；
+   头部是 nowrap flex，副文案过长时靠外层 flex-wrap（.site-nav 已 wrap）与
+   auth-slot 的 min-width:0 兜底，不撑破横向滚动 */
+.nav-sub {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--muted);
+  margin-left: 6px;
+  white-space: nowrap;
+}
+.site-nav a:hover .nav-sub,
+.nav-panel a:hover .nav-sub {
+  color: inherit;
+}
 
 .auth-slot {
   margin-left: auto;
@@ -227,6 +241,27 @@ main {
   color: var(--muted);
   font-size: 14px;
 }
+/* 页脚四行：/spec 指引 · ToS/Privacy · 版权 · 一句声明 */
+.site-footer p {
+  margin: 0;
+}
+.footer-line {
+  margin: 5px 0;
+}
+.footer-links a {
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.footer-links a:hover {
+  color: var(--fg);
+}
+.footer-note {
+  margin: 10px auto 0;
+  max-width: 640px;
+  font-size: 13px;
+  line-height: 1.6;
+}
 
 @media (min-width: 768px) {
   .site-header {
@@ -263,8 +298,14 @@ main {
   line-height: 1.4;
   text-align: center;
 }
-.btn:hover {
+/* .btn 既是按钮（<button className="btn">）也是链接（<Link className="btn">）：
+   hover 与键盘焦点一律不加下划线，两种元素表现一致。
+   只覆盖 .btn 自身——正文里的普通链接仍走上面的 a:hover{underline}。
+   特异度：.btn:hover / .btn:focus-visible = (0,2,0) > a:hover = (0,1,1)，无需 !important。 */
+.btn:hover,
+.btn:focus-visible {
   border-color: var(--accent);
+  text-decoration: none;
 }
 .btn:disabled {
   opacity: 0.55;
@@ -1883,9 +1924,10 @@ main {
    投票按钮要放「图标 + 计数」，故不复用纯图标的 .icon-btn，自成一类：
    缩小后的触控盒 36 高（实测 45–53 × 36，≥40×36），两枚上下竖排、间距 4px。
    自己的选择用 data-mine="true" 高亮（data-kind 取值仍是 heat|cool，用户可见文案为点赞/点踩）：
-     点赞 heat = --orange 底 + #16181d 深字（白字在 #d97706 上仅 3.186:1 ✗；
-           深字 5.574:1 ✓，暗色主题 #fbbf24 上 10.638:1 ✓）
-     点踩 cool = --accent-solid 底 + --accent-fg 白字（5.148:1 ✓，同 .btn-primary） */
+     点赞/点踩**统一琥珀**（Kevin 2026-12-07）：复用火焰按钮同源的主题变量
+     --heat-has-bg / --heat-has-border / --heat-has-fg，与 .heat-btn[data-has="true"] 同一套强弱语言——
+     浅色 = 实心 #d97706 + #16181d 深字（5.574:1 ≥4.5；白字在 #d97706 上仅 3.186:1 ✗）；
+     深色 = 18% 淡化底 + #fbbf24 亮字（6.967:1 ≥4.5）。 */
 .player-download {
   /* 文字按钮在 .player-action 里不许被压缩换行：固定自身宽度（图标 + 2 字），
      仍靠 .player-card-foot 的 margin-left:auto 钉在卡片右下角（卡 padding 16 ≥8） */
@@ -1974,15 +2016,15 @@ main {
   opacity: 0.6;
   cursor: progress;
 }
-.vote-btn[data-mine="true"][data-kind="heat"] {
-  background: var(--orange);
-  border-color: var(--orange);
-  color: #16181d;
-}
-.vote-btn[data-mine="true"][data-kind="cool"] {
-  background: var(--accent-solid);
-  border-color: var(--accent-solid);
-  color: var(--accent-fg);
+/* 点赞/点踩激活态统一琥珀（Kevin 2026-12-07）：不分 heat/cool，都走
+   --heat-has-bg / --heat-has-border / --heat-has-fg（原 cool 的蓝色规则已删）。
+   必须带 :hover:not(:disabled) 变体：.vote-btn:hover:not(:disabled) 特异度 (0,3,0) 更高，
+   否则 hover 会把选中态的字色/描边退回 --fg / --border。 */
+.vote-btn[data-mine="true"],
+.vote-btn[data-mine="true"]:hover:not(:disabled) {
+  background: var(--heat-has-bg);
+  border-color: var(--heat-has-border);
+  color: var(--heat-has-fg);
 }
 
 /* 未登录时点投票出现的引导行（内含 SignInButton）：
@@ -1999,7 +2041,7 @@ main {
   color: var(--muted);
 }
 
-/* ---------- /submit 页内切换：媒体源 / 播放器（?type=player） ---------- */
+/* ---------- 提交模态顶部切换：媒体源 / 播放器（原 /submit 页内切换，类名沿用） ---------- */
 .submit-type-switch {
   display: flex;
   gap: 8px;
@@ -2023,13 +2065,94 @@ main {
   color: var(--fg);
   text-decoration: none;
 }
-.submit-type-tab[aria-current="page"] {
+.submit-type-tab[aria-current="page"],
+.submit-type-tab[aria-selected="true"] {
   background: var(--accent-solid);
   border-color: var(--accent-solid);
   color: var(--accent-fg);
 }
-.submit-type-tab[aria-current="page"]:hover {
+.submit-type-tab[aria-current="page"]:hover,
+.submit-type-tab[aria-selected="true"]:hover {
   color: var(--accent-fg);
+}
+
+/* ---------- 提交模态（src/components/SubmitDialog.tsx，取代原 /submit 独立页） ----------
+   层级：页头 40 < 管理 modal 60 < 提交模态 80 < 全局 toast 100 ⇒ toast 仍压在模态之上。
+   遮罩点击 / Esc 关闭由组件管（提交中禁止关闭）；面板自身滚动，body 滚动在打开时锁定。 */
+.submit-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: color-mix(in srgb, var(--fg) 45%, transparent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  box-sizing: border-box;
+}
+.submit-dialog-panel {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  width: min(560px, 100%);
+  max-width: 100%;
+  box-sizing: border-box;
+  /* 先给 vh 兜底，再用 dvh（移动端地址栏收起时不吃亏） */
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  outline: none;
+}
+/* 吸顶标题栏：面板有内边距时 sticky 直接贴 padding 盒顶（面板 padding 归零，内边距下放到 head/body） */
+.submit-dialog-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  background: var(--card);
+  border-bottom: 1px solid var(--border);
+}
+.submit-dialog-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+.submit-dialog-close {
+  width: 44px;
+  height: 44px;
+  font-size: 16px;
+}
+.submit-dialog-body {
+  padding: 16px 18px 18px;
+  display: grid;
+  gap: 14px;
+  /* grid 项默认 min-width:auto：长内容（导入深链等）不得把面板撑出横向溢出 */
+  min-width: 0;
+}
+.submit-dialog-body > *,
+.submit-dialog-form {
+  min-width: 0;
+}
+/* 表单自带 .form 卡片边框，模态里再嵌一层会双重描边：去掉外层卡片感即可，其余样式不动 */
+.submit-dialog-form {
+  display: grid;
+  gap: 12px;
+}
+@media (max-width: 480px) {
+  .submit-dialog-backdrop {
+    padding: 8px;
+  }
+  .submit-dialog-head {
+    padding: 12px 14px;
+  }
+  .submit-dialog-body {
+    padding: 14px;
+  }
 }
 
 /* 播放器表单：平台多选（fieldset/legend 清掉浏览器默认边框与内边距） */
