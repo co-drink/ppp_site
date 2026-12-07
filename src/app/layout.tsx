@@ -8,7 +8,7 @@ import { ToastProvider } from "@/components/Toast";
 export const metadata: Metadata = {
   metadataBase: new URL("https://love3p.com"),
   title: {
-    default: "PPP — 可插拔载荷协议",
+    default: "PPP — 一个安全方便的开放媒体源协议",
     template: "%s · PPP",
   },
   description: "PPP（Pluggable Payload Protocol / 可插拔载荷协议）对外站点：已服务的接口、讨论区与协议规范。",
@@ -22,7 +22,7 @@ export const metadata: Metadata = {
   },
   manifest: "/manifest.webmanifest",
   openGraph: {
-    title: "PPP — 可插拔载荷协议",
+    title: "PPP — 一个安全方便的开放媒体源协议",
     description: "PPP（Pluggable Payload Protocol / 可插拔载荷协议）对外站点：已服务的接口、讨论区与协议规范。",
     images: ["/og-image.png"],
     type: "website",
