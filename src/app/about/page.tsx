@@ -45,7 +45,7 @@ export default function AboutPage() {
       </ul>
 
       <p style={{ marginTop: 18 }}>
-        完整清单见 <Link href="/">已服务的接口</Link>，协议条款见{" "}
+        完整清单见 <Link href="/">社区媒体源</Link>，协议条款见{" "}
         <Link href="/spec">/spec</Link>，想接入请走 <SubmitTrigger mode="source">提交新源</SubmitTrigger>（打开提交模态）。
       </p>
 

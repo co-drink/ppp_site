@@ -1,7 +1,7 @@
 {
   "name": "PPP",
   "short_name": "PPP",
-  "description": "PPP（Pluggable Payload Protocol / 可插拔载荷协议）对外站点：已服务的接口、讨论区与协议规范。",
+  "description": "PPP（Pluggable Payload Protocol / 可插拔载荷协议）对外站点：社区媒体源与播放器索引、Bunker 讨论区与协议规范。",
   "start_url": "/",
   "scope": "/",
   "display": "browser",

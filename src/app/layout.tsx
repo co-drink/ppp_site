@@ -12,7 +12,7 @@ export const metadata: Metadata = {
     default: "PPP — 一个安全方便的开放媒体源协议",
     template: "%s · PPP",
   },
-  description: "PPP（Pluggable Payload Protocol / 可插拔载荷协议）对外站点：已服务的接口、讨论区与协议规范。",
+  description: "PPP（Pluggable Payload Protocol / 可插拔载荷协议）对外站点：社区媒体源与播放器索引、Bunker 讨论区与协议规范。",
   icons: {
     icon: [
       { url: "/favicon-32.png", sizes: "32x32", type: "image/png" },
@@ -24,7 +24,7 @@ export const metadata: Metadata = {
   manifest: "/manifest.webmanifest",
   openGraph: {
     title: "PPP — 一个安全方便的开放媒体源协议",
-    description: "PPP（Pluggable Payload Protocol / 可插拔载荷协议）对外站点：已服务的接口、讨论区与协议规范。",
+    description: "PPP（Pluggable Payload Protocol / 可插拔载荷协议）对外站点：社区媒体源与播放器索引、Bunker 讨论区与协议规范。",
     images: ["/og-image.png"],
     type: "website",
     locale: "zh_CN",
