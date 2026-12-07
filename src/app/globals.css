@@ -80,6 +80,9 @@ body {
   font-size: 15px;
   line-height: 1.65;
   -webkit-text-size-adjust: 100%;
+  /* 底部标签栏防遮：与 .bottom-tabs 的 `height: calc(56px + env(safe-area-inset-bottom))`
+     用**同一个和** ⇒ 滚到底时页脚最后一行恰好停在栏顶之上（env 在桌面 = 0，纯 56px）。 */
+  padding-bottom: calc(56px + env(safe-area-inset-bottom, 0px));
 }
 
 a {
@@ -113,7 +116,7 @@ table {
   max-width: 100%;
 }
 
-/* ---------- 顶栏（移动优先：品牌 + 登录区 + ☰ 菜单） ---------- */
+/* ---------- 顶栏（移动优先：品牌 + 登录区；导航已移到固定底部标签栏 .bottom-tabs） ---------- */
 .site-header {
   position: sticky;
   top: 0;
@@ -150,35 +153,22 @@ table {
   filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.25));
 }
 
-/* 桌面导航：手机屏默认收起，≥768px 展开 */
-.site-nav {
-  display: none;
-  gap: 18px;
-  flex-wrap: wrap;
-  font-size: 14px;
+/* 品牌文字（2026-12-08 恢复）：PPP 全称已不在导航里，全站只有这里还能看到 */
+.brand-name {
+  font-weight: 700;
 }
-.site-nav a {
-  color: var(--muted);
-  display: inline-flex;
-  align-items: center;
-}
-.site-nav a:hover {
-  color: var(--fg);
-  text-decoration: none;
-}
-/* 首项副文案（PPP 后的小字）：次要色、11px，整体 nowrap；
-   头部是 nowrap flex，副文案过长时靠外层 flex-wrap（.site-nav 已 wrap）与
-   auth-slot 的 min-width:0 兜底，不撑破横向滚动 */
-.nav-sub {
-  font-size: 11px;
+.brand-full {
   font-weight: 400;
+  font-size: 11.5px;
   color: var(--muted);
-  margin-left: 6px;
+  margin-left: -2px; /* 贴着 700 的 PPP，与参考稿 .brand small 的观感一致 */
   white-space: nowrap;
 }
-.site-nav a:hover .nav-sub,
-.nav-panel a:hover .nav-sub {
-  color: inherit;
+/* ≤480px 只留「PPP」：390 下再塞全称会把账户按钮挤到换行 */
+@media (max-width: 480px) {
+  .brand-full {
+    display: none;
+  }
 }
 
 .auth-slot {
@@ -190,42 +180,61 @@ table {
   min-width: 0;
 }
 
-/* ☰ 菜单按钮：始终 ≥44×44 */
-.nav-toggle {
+/* ---------- 固定底部标签栏（src/components/BottomTabs.tsx；移动 + 桌面同一套） ----------
+   参考稿：scratch/nav-v2-desktop.html（A 方案：宽屏两项居中）+ nav-variants.html（V2 移动形态）。
+   层级：页头 40 < 底部标签栏 60 < 管理 modal 61 < 提交模态 80 < toast 100。 */
+.bottom-tabs {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 60;
+  display: flex;
+  justify-content: center; /* 桌面：两项居中，与移动端上下关系一致（参考稿 A 方案） */
+  align-items: center;
+  gap: 8px;
+  /* 栏内容 56px + 底部安全区单独垫在栏内 ⇒ 栏高随安全区一起长；
+     env=0（桌面 / 无安全区）时就是 56px。box-sizing:border-box 下 height 含 padding+border。 */
+  height: calc(56px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  border-top: 1px solid var(--border);
+  /* 毛玻璃：半透明底浅/夜间各自可读（--bg 浅 #f7f8fa / 夜 #101216），blur 12 与参考稿一致 */
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+.bottom-tab {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--card);
-  color: var(--fg);
-  font-size: 18px;
-  line-height: 1;
-  cursor: pointer;
-}
-
-/* 展开的菜单：普通文档流里占满一行（把内容往下推，不覆盖） */
-.nav-panel {
-  flex: 1 0 100%;
-  display: grid;
-  gap: 2px;
-  padding: 4px 0 2px;
-}
-.nav-panel a {
-  display: flex;
-  align-items: center;
+  gap: 7px;
+  /* 触控目标 ≥44×44：min-height 定高，宽度由 padding 18×2 + 图标 + 文字（≈100px+）保证 */
   min-height: 44px;
-  padding: 0 10px;
-  border-radius: 8px;
-  font-size: 15px;
-  color: var(--fg);
-}
-.nav-panel a:hover {
-  background: var(--code-bg);
+  padding: 8px 18px;
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.2;
+  white-space: nowrap;
   text-decoration: none;
+}
+.bottom-tab:hover {
+  color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+  text-decoration: none;
+}
+/* 选中态：实心 var(--accent-solid)（#0071BB = rgb(0,113,187)）+ 白字，与参考稿一致 */
+.bottom-tab[aria-current="page"] {
+  background: var(--accent-solid);
+  color: #fff;
+  font-weight: 600;
+}
+.bottom-tab[aria-current="page"]:hover {
+  background: var(--accent-solid);
+  color: #fff;
+}
+.bottom-tab .ms-icon {
+  flex: 0 0 auto;
 }
 
 main {
@@ -271,13 +280,6 @@ main {
     flex-wrap: nowrap;
     gap: 16px;
     padding: 8px 20px;
-  }
-  .site-nav {
-    display: flex;
-  }
-  .nav-toggle,
-  .nav-panel {
-    display: none;
   }
   main {
     padding: 24px 20px 64px;
@@ -1664,10 +1666,12 @@ main {
   font-size: 13px;
   margin: 6px 0 10px;
 }
+/* 管理弹窗遮罩：61 > 底部标签栏 60（2026-12-08 起导航是 fixed 在视口底部的 .bottom-tabs，
+   同为 60 时会按 DOM 顺序压到遮罩上面 —— 栏必须被遮罩盖住），仍 < 提交模态 80 / toast 100。 */
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 60;
+  z-index: 61;
   background: color-mix(in srgb, var(--fg) 45%, transparent);
   display: flex;
   align-items: center;
@@ -2045,7 +2049,7 @@ main {
 }
 
 /* ---------- 提交模态（src/components/SubmitDialog.tsx，取代原 /submit 独立页） ----------
-   层级：页头 40 < 管理 modal 60 < 提交模态 80 < 全局 toast 100 ⇒ toast 仍压在模态之上。
+   层级：页头 40 < 底部标签栏 60 < 管理 modal 61 < 提交模态 80 < 全局 toast 100 ⇒ toast 仍压在模态之上。
    遮罩点击 / Esc 关闭由组件管（提交中禁止关闭）；面板自身滚动，body 滚动在打开时锁定。 */
 .submit-dialog-backdrop {
   position: fixed;
@@ -2150,7 +2154,7 @@ main {
 
    - 容器固定右下、`pointer-events:none` ⇒ 不拦截页面点击；单条 `pointer-events:auto`
      （原生 `<button>`）⇒ 点一下提前关闭；同屏最多 3 条、超出丢最早（见 Toast.tsx）。
-   - 层级 `z-index:100` > 顶栏 `.site-header` 40、`.modal-backdrop` 60 ⇒ 永远压在页头之上。
+   - 层级 `z-index:100` > 顶栏 `.site-header` 40、`.bottom-tabs` 60、`.modal-backdrop` 61 ⇒ 永远压在页头与底部标签栏之上。
    - **常驻空 live region**：`role="status"` 节点必须先存在于 DOM，之后插入的内容
      才会被读屏播报（容器 `aria-live="polite"` + `aria-atomic="false"` 只播新增那条，
      `error` 单条自带 `role="alert"`）。

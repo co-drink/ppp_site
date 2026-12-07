@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import "./globals.css";
 import AuthBar from "@/components/AuthBar";
-import MobileNav from "@/components/MobileNav";
+import BottomTabs from "@/components/BottomTabs";
 import { ToastProvider } from "@/components/Toast";
 import { SubmitDialogHost } from "@/components/SubmitDialog";
 
@@ -47,40 +47,28 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
-// 导航只留两项（Kevin 2026-12-07 口径）：PPP（首页）+ Bunker。
+// 导航只留两项（Kevin 2026-12-07 口径，2026-12-08 改为**固定底部标签栏**）：媒体源（首页）+ Bunker。
 // /spec、/about 路由仍在，只是不再给导航入口（/spec 仍由页脚指引）；
 // 提交已从独立路由 /submit 改成全局提交模态（SubmitDialogHost），/submit 直接 404。
-type NavItem = { href: string; label: string; sub?: string };
-
-const NAV: NavItem[] = [
-  { href: "/", label: "PPP", sub: "(Pluggable Payload Protocol)" },
-  { href: "/bunker", label: "Bunker｜帮客讨论舱" },
-];
+// 导航本体在 src/components/BottomTabs.tsx（usePathname 判当前页），头部只留品牌 + 账户。
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="zh-CN">
       <body>
         <header className="site-header">
-          {/* 2026-12-07 Kevin：头部只留 Logo、去掉文字「PPP」（同屏只让导航第一项出现 PPP）。
-              纯图标链接必须有可读名称 ⇒ aria-label="PPP 首页"；触控 min-height 44 与 gap 8 由 .brand 保持。 */}
-          <Link href="/" className="brand" aria-label="PPP 首页">
+          {/* 2026-12-08 Kevin：PPP 全称已不在导航里 ⇒ 品牌恢复文字（Logo + PPP + 全称小字），
+              否则全站再也看不到 Pluggable Payload Protocol。≤480px 只留「PPP」（.brand-full 隐藏）。
+              logo 紧挨可见文字 ⇒ alt=""（装饰性），链接可读名由「PPP」文字本身给出。 */}
+          <Link href="/" className="brand">
             {/* 项目 logo：直接用源件 public/ppp-icon.svg（品牌渐变底 + 纯白图形的单一真源）；尺寸/圆角由 .brand-logo 定 */}
-            <img src="/ppp-icon.svg" alt="PPP" className="brand-logo" />
+            <img src="/ppp-icon.svg" alt="" className="brand-logo" />
+            <span className="brand-name">PPP</span>
+            <span className="brand-full">(Pluggable Payload Protocol)</span>
           </Link>
-          <nav className="site-nav" aria-label="主导航">
-            {NAV.map((item) => (
-              <Link key={item.href} href={item.href}>
-                {item.label}
-                {/* 首项副文案：小字 + 次要色，跟在「PPP」后面；不参与读屏逐字验收以外的内容 */}
-                {item.sub ? <span className="nav-sub">{item.sub}</span> : null}
-              </Link>
-            ))}
-          </nav>
           <div className="auth-slot">
             <AuthBar />
           </div>
-          <MobileNav items={NAV} />
         </header>
         {/* ToastProvider 是 client 组件（`src/components/Toast.tsx`），
             这里只包住 children，根布局本身仍是 server component。
@@ -108,6 +96,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             媒体源由社区提交，PPP 不存储、不分发任何媒体内容。
           </p>
         </footer>
+        {/* 底部标签栏：两项真链接（媒体源 / Bunker），fixed 在视口底部，z-index 60
+            （< 管理 modal 61 < 提交模态 80 < toast 100）。放 </body> 前：
+            页脚在它之前 ⇒ body 的 padding-bottom 把内容整体垫高 56px + 安全区，滚到底不被遮。 */}
+        <BottomTabs />
       </body>
     </html>
   );

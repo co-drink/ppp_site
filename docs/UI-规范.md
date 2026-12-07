@@ -87,7 +87,7 @@
     `src/app/page.tsx:100-102` / `src/components/PlayersSection.tsx:41-43`（区块右上角提交入口：
     「提交新媒体源」/「提交新播放器」，`data-testid` 分别 `sources-submit` / `players-submit`）、
     `src/components/PlayerVoteButtons.tsx:88-89,105-106`（播放器投票「点赞」/「点踩」，`aria-pressed` 在 `87,104`）。
-  - 存量待补：移动端 ☰ 按钮目前只有 `aria-label`（`MobileNav.tsx:23`）、无 `title`（按钮块 `18-27`）—— 待实现补齐。
+  - 2026-12-08：移动端 ☰ 汉堡菜单已随顶部导航一起删除（改固定底部标签栏，见 §导航），此条待补项作废。
 - 图标本身：传 `title` → `role="img"` + `<title>`；**不传 `title` 即装饰性**，
   渲染 `aria-hidden="true"`（语义由外层按钮的 `aria-label` 承担）。
   - 依据：`src/components/Icon.tsx:11-12,34-35,39`；实际调用均不传 `title`
@@ -95,7 +95,7 @@
     `src/components/OriginalUrlRow.tsx:76`、`src/components/PlayerVoteButtons.tsx:93,110`、
     `src/app/page.tsx:104`、`src/components/PlayersSection.tsx:45,84`、`src/components/SourcesTab.tsx:107`
     → 装饰性、不进读屏树）。
-  - 装饰性字形同理：`src/components/MobileNav.tsx:26`（`<span aria-hidden="true">` 包 ☰/✕）。
+  - 装饰性字形同理：`src/components/BottomTabs.tsx`（`<Icon>` 两枚 tab 图标，语义由可见文字「媒体源 / Bunker」承担）。
 - 点击目标 **≥ 44×44px**。
   - 依据（样式以**选择器 + 文件**引用，行号仅辅助；均在 `src/app/globals.css`）：
     `.import-uri-btn`（`width:44px` @679 + `min-height:44px` @681，高度交给 flex stretch 随行高拉伸，
@@ -103,7 +103,7 @@
     `.card-core .admin-edit`（`width:44px` @524 + `min-height:44px` @528）、
     `.heat-btn`（`min-width:44px` @394 + `height:44px` @396，注释 @393）、
     `.vote-btn`（`min-width:44px` @1877 + `height:44px` @1879，宽度随计数自适应，注释 @1876）、
-    `.nav-toggle`（44×44 @170-171）、`.btn`（`min-height:44px /* 触控目标 ≥44 */` @241）、
+    `.bottom-tab`（`min-height:44px` + `padding:8px 18px`，底部标签栏两项）、`.btn`（`min-height:44px /* 触控目标 ≥44 */`）、
     `.copy-chip`（`min-height:44px` @553）、`.brand`（`min-height:44px` @126）。
 
 ### 1.6 例外：文案里的 emoji 不换图标（已收窄到内页，过渡态）

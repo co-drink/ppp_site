@@ -49,6 +49,12 @@ export const MATERIAL_SYMBOLS = {
   /** symbols/web/download/materialsymbolsoutlined/download_24px.svg（播放器卡片「下载」按钮图标） */
   download:
     "M480-320 280-520l56-58 104 104v-326h80v326l104-104 56 58-200 200ZM240-160q-33 0-56.5-23.5T160-240v-120h80v120h480v-120h80v120q0 33-23.5 56.5T720-160H240Z",
+  /** symbols/web/grid_view/materialsymbolsoutlined/grid_view_24px.svg（底部标签栏「媒体源」图标） */
+  grid_view:
+    "M120-520v-320h320v320H120Zm0 400v-320h320v320H120Zm400-400v-320h320v320H520Zm0 400v-320h320v320H520ZM200-600h160v-160H200v160Zm400 0h160v-160H600v160Zm0 400h160v-160H600v160Zm-400 0h160v-160H200v160Zm400-400Zm0 240Zm-240 0Zm0-240Z",
+  /** symbols/web/chat/materialsymbolsoutlined/chat_24px.svg（底部标签栏「Bunker」图标） */
+  chat:
+    "M240-400h320v-80H240v80Zm0-120h480v-80H240v80Zm0-120h480v-80H240v80ZM80-80v-720q0-33 23.5-56.5T160-880h640q33 0 56.5 23.5T880-800v480q0 33-23.5 56.5T800-240H240L80-80Zm126-240h594v-480H160v525l46-45Zm-46 0v-480 480Z",
   /** symbols/web/open_in_new/materialsymbolsoutlined/open_in_new_24px.svg（「导入到播放器」按钮前缀图标） */
   open_in_new:
     "M200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h280v80H200v560h560v-280h80v280q0 33-23.5 56.5T760-120H200Zm188-212-56-56 372-372H560v-80h280v280h-80v-144L388-332Z",
