@@ -239,7 +239,8 @@ main {
   padding: 18px 14px 36px;
   text-align: center;
   color: var(--muted);
-  font-size: 14px;
+  font-size: 12.5px;
+  line-height: 1.7;
 }
 /* 页脚四行：/spec 指引 · ToS/Privacy · 版权 · 一句声明 */
 .site-footer p {
@@ -261,8 +262,8 @@ main {
 .site-footer .footer-note {
   margin: 10px auto 0;
   max-width: 640px;
-  font-size: 13px;
-  line-height: 1.6;
+  font-size: 12px;
+  line-height: 1.65;
 }
 
 @media (min-width: 768px) {
