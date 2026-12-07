@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 // title 用 absolute 绕开 layout.tsx 的 template「%s · PPP」，否则会拼成「… · PPP」
 export const metadata: Metadata = {
-  title: { absolute: "PPP｜一个安全方便的开放媒体源协议" },
+  title: { absolute: "PPP｜可插拔载荷协议 · Pluggable Payload Protocol" },
 };
 
 /**
