@@ -332,27 +332,42 @@ main {
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 14px;
-  padding: 16px;
+  /* 高度闸（Kevin 2026-12-07）：16 → 12，配合 row-gap 8 / 核心行 44 / 底部行 44，
+     1 行描述的卡片 246.4 → ~182（降幅 ≥26%）；44px 触控目标一个都不减。 */
+  padding: 12px;
+  /* 加热按钮绝对定位在卡片右上角，锚点是 .card-head（见下） */
+  position: relative;
   display: grid;
-  gap: 12px;
+  gap: 8px;
   min-width: 0;
 }
 .card:hover {
   border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
 }
 .card-head {
+  position: relative; /* 加热按钮的定位锚点：恒贴卡片内容区右上角，随 padding 自动对齐 */
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
   min-width: 0;
+  /* 标题侧让出 52px：右上角 44×44 加热按钮绝对定位后，标题与「仅限成人」徽标一律不被压住 */
+  padding-right: 52px;
 }
-/* 头部右上角：「增加当量」加热按钮（StakeButton），靠右贴齐卡片内容右缘 */
+/* 头部右上角：「增加当量」加热按钮（StakeButton）绝对定位，
+   头部高度只由标题行决定（标题 17×1.4 ≈ 23.8px；带徽标 ≈ 27.5px），不再被 44px 按钮撑到 44。 */
 .card-head-actions {
-  margin-left: auto;
-  flex: 0 0 auto;
+  position: absolute;
+  top: 0;
+  right: 0;
   display: flex;
   align-items: center;
+}
+/* 未登录点加热时 StakeButton 会换成「连接钱包」提示条（比图标按钮宽）：
+   该态回到普通流让头部自然变高，提示条绝不浮到标题/徽标上面。 */
+.card-head-actions:has(.auth-bar) {
+  position: static;
+  margin-left: auto;
 }
 .card-title {
   margin: 0;
@@ -463,15 +478,9 @@ main {
   outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
   outline-offset: 1px;
 }
-.card .ppp-import-hint {
-  position: static;
-  max-width: 100%;
-  min-height: 1.5em;
-  padding: 2px 0 0;
-  border: none;
-  background: none;
-  text-align: left;
-}
+/* 卡片内的「导入到播放器」提示行沿用上面的绝对定位版本（锚点 .ppp-import 已 position:relative）。
+   原来在这里把它改回 static + min-height:1.5em，空提示也常驻 18px ⇒ .card-core 被从 44 撑到 62；
+   高度闸要求核心行 ≤48，故删掉该覆盖：提示只在点击后浮出 4s，卡片高度恒定、零抖动。 */
 
 /* 弱化复制按钮：次要色、小字号、极浅边框；不抢主按钮视线，但触控 ≥44px */
 .copy-chip {
@@ -511,10 +520,10 @@ main {
   align-items: center;
   gap: 4px 16px;
   min-width: 0;
-  /* 高度闸：44（两段等高触控行）+ 4（上内边距）= 48 ≤ 48px。
+  /* 高度闸：44（两段等高触控行）+ 0（上内边距已删，Kevin 2026-12-07：48 → 44）= 44px。
      顶部虚线已移除（Kevin 2026-12-07：底部行再弱化一档），分隔改由留白承担：
-     卡片 grid gap 12 + 本行 padding-top 4 = 16px 呼吸，不再画线。 */
-  padding-top: 4px;
+     卡片 grid gap 8 + 本行 0 = 8px 呼吸，不再画线。 */
+  padding-top: 0;
 }
 @media (prefers-color-scheme: dark) {
   .card-foot {
@@ -744,8 +753,11 @@ main {
 .card-desc {
   margin: 0;
   font-size: 14px;
-  line-height: 1.6;
+  /* 行高 1.6 → 1.43（22.4 → 20px）：两行截断不变，给高度闸再省一行 2.4px */
+  line-height: 1.43;
   color: var(--muted);
+  /* 让开右上角 44×44 加热按钮（按钮底边落在描述首行内），描述文字绝不压到图标下 */
+  padding-right: 52px;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -868,6 +880,25 @@ main {
   font-size: 18px;
   font-weight: 700;
   margin: 0 0 10px;
+}
+/* 区块标题行：h2 左 + 右上角「提交」图标入口（≥44×44），同一行、靠右对齐。
+   下边距从 .section-title 移到本行，标题与列表的间距不变（10px）。 */
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  min-width: 0;
+}
+.section-head .section-title {
+  margin: 0;
+  min-width: 0;
+}
+/* 右上角提交入口（Link）：复用 .icon-btn 的 44×44 触控与描边，只补链接态 */
+.section-head .icon-btn {
+  text-decoration: none;
+  flex: 0 0 auto;
 }
 
 /* ---------- 首页两容器：支持 PPP 的播放器（上）+ 社区媒体源（下） ----------
@@ -1027,9 +1058,10 @@ main {
 }
 
 @media (min-width: 1024px) {
-  /* 源卡片保持单列满宽（不再双列），只放大内边距 */
+  /* 源卡片保持单列满宽（不再双列）：宽屏只放大左右内边距（12 → 16），
+     上下仍是 12 —— 高度闸与窄屏一致，1280 下卡片高度与 800 同值。 */
   .card {
-    padding: 18px 20px;
+    padding: 12px 16px;
   }
   /* 播放器卡片：左区（名称 + 版本 + 支持平台）与右区（下载 + 两枚投票图标）同一行，
      右区靠右、留出间距；<1024px 保持上面的上下堆叠 */

@@ -1,5 +1,5 @@
 {
-  "name": "PPP — 播放器侧归一化协议",
+  "name": "PPP — 可插拔载荷协议",
   "short_name": "PPP",
   "start_url": "/",
   "display": "standalone",

@@ -1,12 +1,15 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { permanentRedirect } from "next/navigation";
 import SourcesTab from "@/components/SourcesTab";
 import PlayersSection from "@/components/PlayersSection";
+import Icon from "@/components/Icon";
 
 export const dynamic = "force-dynamic";
 
-export const metadata = {
-  title: "社区媒体源",
+// title 用 absolute 绕开 layout.tsx 的 template「%s · PPP」，否则会拼成「… · PPP」
+export const metadata: Metadata = {
+  title: { absolute: "PPP｜一个安全方便的开放媒体源协议" },
 };
 
 /**
@@ -51,8 +54,10 @@ export default async function HomePage({
           <h1 className="hero-title" id="hero-title">
             一个链接，把媒体源装进播放器
           </h1>
+          {/* 副文案 2026-12-07 起改口径：Pluggable Payload Protocol / 可插拔载荷协议。
+              整段单行书写：JSX 会把跨行文本折成一个空格，插进中文标点里就错了。 */}
           <p className="hero-sub">
-            PPP 是一个开放的媒体源协议：源由社区提交，链接自带来源与分级，复制就能在播放器里用。
+            <strong>PPP (Pluggable Payload Protocol / 可插拔载荷协议)</strong>，是一种将媒体内容解耦为“可插拔载荷”的传输标准。所有内容源均被视为<strong>外部载荷</strong>，由用户自主装载至播放器中。「LunaBox｜流播」不对载荷内容进行存储记录或分发，仅负责标准化的视图呈现。
           </p>
           <div className="hero-cta">
             <Link className="btn btn-primary" href="#sources">
@@ -86,7 +91,19 @@ export default async function HomePage({
         <PlayersSection />
 
         <section id="sources" className="home-sources" aria-label="社区媒体源列表">
-          <h2 className="section-title">社区媒体源</h2>
+          <div className="section-head">
+            <h2 className="section-title">社区媒体源</h2>
+            {/* 区块右上角提交入口：官方 add 图标，44×44 触控 */}
+            <Link
+              className="icon-btn"
+              href="/submit"
+              aria-label="提交新媒体源"
+              title="提交新媒体源"
+              data-testid="sources-submit"
+            >
+              <Icon name="add" size={20} />
+            </Link>
+          </div>
           <SourcesTab />
         </section>
       </div>

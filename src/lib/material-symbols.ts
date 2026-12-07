@@ -15,6 +15,8 @@
 export const MATERIAL_SYMBOL_VIEW_BOX = "0 -960 960 960";
 
 export const MATERIAL_SYMBOLS = {
+  /** symbols/web/add/materialsymbolsoutlined/add_24px.svg（区块标题行右上角「提交」入口图标） */
+  add: "M440-440H200v-80h240v-240h80v240h240v80H520v240h-80v-240Z",
   /** symbols/web/expand_more/materialsymbolsoutlined/expand_more_24px.svg */
   expand_more: "M480-345 240-585l56-56 184 184 184-184 56 56-240 240Z",
   /** symbols/web/expand_less/materialsymbolsoutlined/expand_less_24px.svg */

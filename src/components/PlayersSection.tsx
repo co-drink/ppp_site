@@ -30,9 +30,21 @@ export default async function PlayersSection() {
 
   return (
     <section id="players" className="home-players" aria-labelledby="players-title">
-      <h2 className="section-title" id="players-title">
-        支持 PPP 的播放器
-      </h2>
+      <div className="section-head">
+        <h2 className="section-title" id="players-title">
+          支持 PPP 的播放器
+        </h2>
+        {/* 区块右上角提交入口：官方 add 图标，44×44 触控 */}
+        <Link
+          className="icon-btn"
+          href="/submit?type=player"
+          aria-label="提交新播放器"
+          title="提交新播放器"
+          data-testid="players-submit"
+        >
+          <Icon name="add" size={20} />
+        </Link>
+      </div>
 
       {players.length === 0 ? (
         <div className="notice notice-empty" data-testid="players-empty">

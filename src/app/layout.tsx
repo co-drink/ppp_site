@@ -8,10 +8,10 @@ import { ToastProvider } from "@/components/Toast";
 export const metadata: Metadata = {
   metadataBase: new URL("https://love3p.com"),
   title: {
-    default: "PPP — 播放器侧归一化协议",
+    default: "PPP — 可插拔载荷协议",
     template: "%s · PPP",
   },
-  description: "PPP（Player-side Presentation Protocol）对外站点：已服务的接口、讨论区与协议规范。",
+  description: "PPP（Pluggable Payload Protocol / 可插拔载荷协议）对外站点：已服务的接口、讨论区与协议规范。",
   icons: {
     icon: [
       { url: "/favicon-32.png", sizes: "32x32", type: "image/png" },
@@ -22,8 +22,8 @@ export const metadata: Metadata = {
   },
   manifest: "/manifest.webmanifest",
   openGraph: {
-    title: "PPP — 播放器侧归一化协议",
-    description: "PPP（Player-side Presentation Protocol）对外站点：已服务的接口、讨论区与协议规范。",
+    title: "PPP — 可插拔载荷协议",
+    description: "PPP（Pluggable Payload Protocol / 可插拔载荷协议）对外站点：已服务的接口、讨论区与协议规范。",
     images: ["/og-image.png"],
     type: "website",
     locale: "zh_CN",
@@ -83,7 +83,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <ToastProvider>{children}</ToastProvider>
         </main>
         <footer className="site-footer">
-          PPP · Player-side Presentation Protocol · 规范文档见 <Link href="/spec">/spec</Link>
+          PPP · Pluggable Payload Protocol · 规范文档见 <Link href="/spec">/spec</Link>
         </footer>
       </body>
     </html>

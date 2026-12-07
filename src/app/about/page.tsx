@@ -18,8 +18,9 @@ export default function AboutPage() {
         </div>
       </div>
       <p>
-        PPP（Player-side Presentation Protocol）是播放器侧的归一化协议：把不同内容源收敛成同一套
-        视图与地址（源与条目都是 <code>ppp://</code> 深链，v1.0 字母表里每个字母同时编码评级与形态），
+        PPP（Pluggable Payload Protocol / 可插拔载荷协议）把媒体内容解耦为“可插拔载荷”：内容源一律作为
+        <strong>外部载荷</strong>由你自主装载至播放器，播放器再把它们收敛成同一套视图与地址
+        （源与条目都是 <code>ppp://</code> 深链，v1.0 字母表里每个字母同时编码评级与形态），
         播放器只写一次 UI，源方按 L0（纯 JSON 静态档）或 HPP（L1 插件）任一形态接入。
       </p>
 
