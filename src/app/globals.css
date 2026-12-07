@@ -2044,41 +2044,6 @@ main {
   color: var(--muted);
 }
 
-/* ---------- 提交模态顶部切换：媒体源 / 播放器（原 /submit 页内切换，类名沿用） ---------- */
-.submit-type-switch {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin: 0 0 16px;
-}
-.submit-type-tab {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0 18px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--card);
-  color: var(--muted);
-  font-size: 14px;
-  font-weight: 600;
-}
-.submit-type-tab:hover {
-  border-color: var(--accent);
-  color: var(--fg);
-  text-decoration: none;
-}
-.submit-type-tab[aria-current="page"],
-.submit-type-tab[aria-selected="true"] {
-  background: var(--accent-solid);
-  border-color: var(--accent-solid);
-  color: var(--accent-fg);
-}
-.submit-type-tab[aria-current="page"]:hover,
-.submit-type-tab[aria-selected="true"]:hover {
-  color: var(--accent-fg);
-}
-
 /* ---------- 提交模态（src/components/SubmitDialog.tsx，取代原 /submit 独立页） ----------
    层级：页头 40 < 管理 modal 60 < 提交模态 80 < 全局 toast 100 ⇒ toast 仍压在模态之上。
    遮罩点击 / Esc 关闭由组件管（提交中禁止关闭）；面板自身滚动，body 滚动在打开时锁定。 */

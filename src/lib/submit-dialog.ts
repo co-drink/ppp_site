@@ -8,8 +8,8 @@
  * 入口全走 `src/components/SubmitTrigger.tsx`。
  */
 
-/** 模态里两个 tab：媒体源（缺省）/ 播放器。 */
-export type SubmitMode = "source" | "player";
+/** 模态三种模式：媒体源（缺省）/ 播放器 / Bunker 发帖。打开时由入口定死，面板内不再切换。 */
+export type SubmitMode = "source" | "player" | "post";
 
 export type SubmitDialogState = {
   readonly open: boolean;

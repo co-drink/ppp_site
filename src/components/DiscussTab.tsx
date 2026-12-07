@@ -3,7 +3,7 @@ import { query } from "@/lib/db";
 import { getSessionAddress } from "@/lib/session";
 import { fmtTime, shortAddress } from "@/lib/format";
 import SignInButton from "@/components/SignInButton";
-import NewPostForm from "@/components/NewPostForm";
+import SubmitTrigger from "@/components/SubmitTrigger";
 
 type PostRow = {
   id: number;
@@ -27,8 +27,11 @@ export default async function DiscussTab() {
   const address = await getSessionAddress();
 
   // 未连接钱包：站点仍可浏览，仅发帖需要登录（降级只读）。
+  // 已登录：发帖走提交模态（mode="post"，与首页 / Bunker 其它入口同一个对话框、无切换 tab）。
   const composer: React.ReactNode = address ? (
-    <NewPostForm />
+    <SubmitTrigger mode="post" className="btn" testid="bunker-new-post">
+      ＋ 发布新帖
+    </SubmitTrigger>
   ) : (
     <div className="notice">
       连接钱包后参与讨论

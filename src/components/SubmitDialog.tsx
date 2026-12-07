@@ -12,13 +12,22 @@ import { AUTH_CHANGE_EVENT } from "@/lib/wallet-client";
 import { shortAddress } from "@/lib/format";
 import SubmitForm from "@/components/SubmitForm";
 import PlayerSubmitForm from "@/components/PlayerSubmitForm";
+import NewPostForm from "@/components/NewPostForm";
 import SignInButton from "@/components/SignInButton";
 
-/** 面板顶部两个小 tab（取代旧提交页的 `.submit-type-switch`，样式类名沿用）。 */
-const TABS: { mode: SubmitMode; label: string; testid: string }[] = [
-  { mode: "source", label: "媒体源", testid: "submit-tab-source" },
-  { mode: "player", label: "播放器", testid: "submit-tab-player" },
-];
+/** 面板标题按 mode 定（面板内已无切换 tab，mode 由打开它的入口决定）。 */
+const TITLES: Record<SubmitMode, string> = {
+  source: "提交媒体源",
+  player: "提交播放器",
+  post: "发布到 Bunker",
+};
+
+/** 未登录引导文案按 mode 定（提交 vs 发布）。 */
+const NOTICE: Record<SubmitMode, string> = {
+  source: "连接钱包后即可提交（表单可先填写，提交时会要求登录）",
+  player: "连接钱包后即可提交（表单可先填写，提交时会要求登录）",
+  post: "连接钱包后即可发布（帖子可先填写，提交时会要求登录）",
+};
 
 /** 面板内可聚焦元素（焦点陷阱 + 首个可交互元素用）。 */
 const FOCUSABLE =
@@ -52,8 +61,6 @@ export function SubmitDialogHost({ children }: { children: ReactNode }) {
 }
 
 function SubmitDialog({ mode, trigger }: { mode: SubmitMode; trigger: HTMLElement | null }) {
-  /** tab 用本地 state：开模态时按 `openSubmitDialog(mode)` 定初始值，页内可互切。 */
-  const [tab, setTab] = useState<SubmitMode>(mode);
   /** 提交中禁止关闭（Esc / 遮罩 / 关闭按钮）；真源是表单提交按钮的 disabled 态。 */
   const [busy, setBusy] = useState(false);
   /** 未登录引导：`null` = 尚未取到（按未登录处理，保证一打开就能看到引导）。 */
@@ -61,11 +68,6 @@ function SubmitDialog({ mode, trigger }: { mode: SubmitMode; trigger: HTMLElemen
   const panelRef = useRef<HTMLDivElement>(null);
   /** 触发元素放 ref：关闭时组件正在卸载，要拿到打开时记下的那个节点还焦点。 */
   const triggerRef = useRef<HTMLElement | null>(trigger);
-
-  // 外部再次 openSubmitDialog(其它 mode) 时同步 tab（本组件不重挂）
-  useEffect(() => {
-    setTab(mode);
-  }, [mode]);
 
   // 开：锁 body 滚动 + 焦点移入面板首个可交互元素；
   // 关（卸载）：恢复滚动（原值是空串 ⇒ document.body.style.overflow 又变回空）+ 焦点还给触发按钮。
@@ -83,7 +85,7 @@ function SubmitDialog({ mode, trigger }: { mode: SubmitMode; trigger: HTMLElemen
     };
   }, []);
 
-  // 提交中禁止关闭：两个表单都用 `<button type="submit" disabled={busy}>` 上报忙碌，
+  // 提交中禁止关闭：三份表单都用 `<button type="submit" disabled={busy}>` 上报忙碌，
   // 这里只观察 DOM（不改表单一行逻辑）。表单被「成功态」顶掉时按钮消失 ⇒ 视为不忙。
   useEffect(() => {
     const panel = panelRef.current;
@@ -191,7 +193,7 @@ function SubmitDialog({ mode, trigger }: { mode: SubmitMode; trigger: HTMLElemen
       >
         <div className="submit-dialog-head">
           <h2 className="submit-dialog-title" id="submit-dialog-title">
-            提交{tab === "player" ? "播放器" : "媒体源"}
+            {TITLES[mode]}
           </h2>
           <button
             className="icon-btn submit-dialog-close"
@@ -205,46 +207,31 @@ function SubmitDialog({ mode, trigger }: { mode: SubmitMode; trigger: HTMLElemen
         </div>
 
         <div className="submit-dialog-body">
-          <div className="submit-type-switch" role="tablist" aria-label="提交类型">
-            {TABS.map((t) => (
-              <button
-                key={t.mode}
-                type="button"
-                role="tab"
-                id={`submit-tab-${t.mode}`}
-                aria-selected={tab === t.mode}
-                aria-controls="submit-dialog-tabpanel"
-                className="submit-type-tab"
-                data-testid={t.testid}
-                onClick={() => setTab(t.mode)}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-
-          <div
-            id="submit-dialog-tabpanel"
-            role="tabpanel"
-            aria-labelledby={`submit-tab-${tab}`}
-            className="submit-dialog-form"
-          >
-            {/* 未登录引导（旧提交页顶部那条 notice 搬到这里）：两份表单都能先填，
+          {/* 无切换 tab：mode 由打开它的入口决定，面板只渲染对应表单。
+              aria-labelledby 仍指向随 mode 变化的标题（对话框标题即面板标题）。 */}
+          <div className="submit-dialog-form">
+            {/* 未登录引导（旧提交页顶部那条 notice 搬到这里）：三份表单都能先填，
                 提交时才要求登录 —— 不是报错。 */}
             {address === null ? (
               <div className="notice" data-testid="submit-dialog-signin">
-                连接钱包后即可提交（表单可先填写，提交时会要求登录）
+                {NOTICE[mode]}
                 <SignInButton />
               </div>
             ) : (
               <p className="page-sub" data-testid="submit-dialog-identity">
-                以 {shortAddress(address)} 的身份提交。
+                以 {shortAddress(address)} 的{mode === "post" ? "身份发布。" : "身份提交。"}
               </p>
             )}
 
             {/* 表单本体直接复用：地址预览 / 校验 / 成功态导入链、错误码中文映射、
                 401 引导与 router.refresh() 都留在表单里，这里不复制任何逻辑。 */}
-            {tab === "player" ? <PlayerSubmitForm /> : <SubmitForm />}
+            {mode === "player" ? (
+              <PlayerSubmitForm />
+            ) : mode === "post" ? (
+              <NewPostForm />
+            ) : (
+              <SubmitForm />
+            )}
           </div>
         </div>
       </div>
