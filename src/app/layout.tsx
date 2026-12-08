@@ -5,6 +5,8 @@ import AuthBar from "@/components/AuthBar";
 import BottomTabs from "@/components/BottomTabs";
 import { ToastProvider } from "@/components/Toast";
 import { SubmitDialogHost } from "@/components/SubmitDialog";
+import Analytics from "@/components/Analytics";
+import { GTM_ID } from "@/lib/analytics";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://love3p.com"),
@@ -56,6 +58,18 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="zh-CN">
       <body>
+        {/* GTM 官方 <noscript> 兜底：必须紧跟 <body> 开头（容器 ID 取自单一真源，
+            显式 `NEXT_PUBLIC_GTM_ID=` 置空时整段不渲染）。iframe 无 JS 才可见。 */}
+        {GTM_ID ? (
+          <noscript>
+            <iframe
+              src={`https://www.googletagmanager.com/ns.html?id=${GTM_ID}`}
+              height="0"
+              width="0"
+              style={{ display: "none", visibility: "hidden" }}
+            />
+          </noscript>
+        ) : null}
         <header className="site-header">
           {/* 2026-12-08 Kevin：PPP 全称已不在导航里 ⇒ 品牌恢复文字（Logo + PPP + 全称小字），
               否则全站再也看不到 Pluggable Payload Protocol。≤480px 只留「PPP」（.brand-full 隐藏）。
@@ -102,6 +116,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             （< 管理 modal 61 < 提交模态 80 < toast 100）。放 </body> 前：
             页脚在它之前 ⇒ body 的 padding-bottom 把内容整体垫高 56px + 安全区，滚到底不被遮。 */}
         <BottomTabs />
+        {/* 分析脚本（GA4 + GTM，next/script afterInteractive，见 src/components/Analytics.tsx）：
+            放 body 末尾即可，不进 <head>；两个 env 都置空时本组件渲染 null。 */}
+        <Analytics />
       </body>
     </html>
   );

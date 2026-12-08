@@ -59,6 +59,13 @@ npm run check-spec # 校验 content/ 副本与上游真源一致（不一致 / �
 | `AUTH_SECRET` | `openssl rand -base64 32` 生成（会话 / 挑战 JWT 的 HMAC 密钥） |
 | `SITE_DOMAIN` | 挑战消息里的域名行（缺省 `love3p.com`） |
 | `ADMIN_ADDRESSES` | 逗号分隔管理员**钱包地址**；**当前留空 = 不开放任何 admin 能力**（`/admin` 恒 404） |
+| `NEXT_PUBLIC_GA_ID` | GA4 Measurement ID。**构建时**置空串（`NEXT_PUBLIC_GA_ID=`）= 不注入 gtag；未设置 = 回落默认 `G-4QB1EYR2GH` |
+| `NEXT_PUBLIC_GTM_ID` | GTM 容器 ID。置空 = 不注入 GTM（含 `<body>` 开头的 noscript iframe）；未设置 = 回落默认 `GTM-T4JG38R2` |
+
+> **分析脚本（GA4 + GTM）**：注入点 `src/components/Analytics.tsx`（ID 单一来源 `src/lib/analytics.ts`），
+> 全部 `next/script` `strategy="afterInteractive"`——hydration 后异步加载、不阻塞首屏；
+> SPA 路由切换由 `usePathname()` 补发 `page_view`。**关掉 = 构建期把上面两个 env 置空后重新 `next build`**
+> （NEXT_PUBLIC_* 在构建期内联，改 `next start` 的进程 env 无效）；隐私口径见 `/privacy`。
 
 **降级（未连接钱包时不会 500）**：讨论区 / 源列表 / 规范全部可读；发帖、回复、提交、删除等写接口
 一律 401 并提示「连接钱包」；`/admin` 恒 404。
@@ -76,7 +83,7 @@ POST /api/auth/verify（viem 验签 + 消费一次性 nonce + upsert users）→
 - 校验：媒体源原始地址必须 `https://` 且 ≤500 字；名称 ≤80；标题 ≤120；正文 ≤5000。
 - 限流（按地址）：写操作 10 分钟最多 10 次；新源提交 24 小时最多 3 次 —— **内存计数，仅单实例有效**（多进程各自计数）。
 - 讨论区纯文本：React 默认转义 + `white-space: pre-wrap`；仅 `/spec` 使用 `dangerouslySetInnerHTML`。
-- 无任何外部跟踪脚本。
+- 分析脚本（GA4 + GTM）按需注入，其余无外部跟踪/广告脚本。
 
 ## 许可证
 
