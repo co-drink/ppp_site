@@ -518,7 +518,8 @@
       （`openGraph.title`）、`src/app/page.tsx:12`（首页 `title.absolute`，绕开 `%s · PPP` 模板）。
   - **「Pluggable Payload Protocol / 可插拔载荷协议」是 PPP 三字母的名词含义**，
     **只在技术向位置出现**（规范、术语表、about 技术段、页脚指向 `/spec` 处）。
-    - 依据（已实现）：页脚 `src/app/layout.tsx:86`（`PPP · Pluggable Payload Protocol · 规范文档见 /spec`）、
+    - 依据（已实现）：`src/app/layout.tsx` 头部 `.brand-full`（`PPP (Pluggable Payload Protocol)`，
+      ≤480px 收起；页脚 2026-12-08 起已删去 `PPP · Pluggable Payload Protocol ·` 前缀，避免与头部重复）、
       `src/app/about/page.tsx:21`（技术定义段）、`content/PPP.spec.md:1,3,41`（规范标题 / 定位声明 / 术语表）、
       `public/site.webmanifest:4`、`src/app/quick/page.tsx`（速查页技术正文）。
   - 口径出处：commit `0d37978`（message 记录 Kevin 原话：句子用「一个安全方便的开放媒体源协议」，

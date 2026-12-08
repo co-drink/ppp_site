@@ -80,20 +80,22 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <SubmitDialogHost>{children}</SubmitDialogHost>
           </ToastProvider>
         </main>
+        {/* 页脚 2 行（Kevin 2026-12-08）：行 1 = 版权/法务/规范链接，行 2 = 许可 + 不存储声明。
+            每行是 flex-wrap 的一组 items，**靠 gap 分隔、不用「·」字符**（换行时行首不会留孤立圆点）。
+            品牌全称只在头部（.brand-full）出现，页脚不再重复 "PPP · Pluggable Payload Protocol ·"。
+            ≤600px 隐藏行 2 的两项许可（.footer-license，许可全文在 /terms 与仓内 LICENSE），
+            保证窄屏总行数 ≤4。 */}
         <footer className="site-footer">
-          <p className="footer-line">
-            PPP · Pluggable Payload Protocol · 规范文档见 <Link href="/spec">/spec</Link>
+          <p className="footer-row">
+            <span className="footer-item">© PPP 2024-2026</span>
+            <Link href="/terms" className="footer-item">Terms of Service</Link>
+            <Link href="/privacy" className="footer-item">Privacy Policy</Link>
+            <Link href="/spec" className="footer-item">规范文档 /spec</Link>
           </p>
-          {/* 法务链接（英语标题，Kevin 2026-12-07）+ 版权 + 一句最短声明 */}
-          <p className="footer-line footer-links">
-            <Link href="/terms">Terms of Service</Link>
-            <span aria-hidden="true"> · </span>
-            <Link href="/privacy">Privacy Policy</Link>
-          </p>
-          <p className="footer-line">© PPP 2024-2026</p>
-          <p className="footer-note">
-            本站内容以 CC BY-NC-ND 4.0、协议规范以 AGPL-3.0 发布（详见仓内 LICENSE / LICENSE.zh.md）。
-            媒体源由社区提交，PPP 不存储、不分发任何媒体内容。
+          <p className="footer-row">
+            <span className="footer-item footer-license">本站内容 CC BY-NC-ND 4.0</span>
+            <span className="footer-item footer-license">协议规范 AGPL-3.0</span>
+            <span className="footer-item">PPP 不存储、不分发任何媒体内容</span>
           </p>
         </footer>
         {/* 底部标签栏：两项真链接（媒体源 / Bunker），fixed 在视口底部，z-index 60

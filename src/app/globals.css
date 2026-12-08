@@ -269,28 +269,38 @@ main {
   font-size: 12.5px;
   line-height: 1.7;
 }
-/* 页脚四行：/spec 指引 · ToS/Privacy · 版权 · 一句声明 */
+/* 页脚 2 行（2026-12-08 Kevin 口径）：行 1 = 版权 + ToS/Privacy + /spec，行 2 = 许可 + 不存储声明。
+   每行 = 一组 flex items，靠 gap 分隔（不用「·」字符 ⇒ 换行不会在行首留孤立圆点）。 */
 .site-footer p {
   margin: 0;
 }
-/* 0,2,0 才能压过上面的 `.site-footer p{margin:0}`（0,1,1）——
-   否则 max-width + margin:auto 的中心对齐会被 reset 掉，页脚末行整体偏左。 */
-.site-footer .footer-line {
+/* 0,2,0 才能压过上面的 `.site-footer p{margin:0}`（0,1,1）。
+   line-height 继承 .site-footer 的 1.7 ⇒ 行高 = 12.5 × 1.7 = 21.25px，量测行数用它。 */
+.site-footer .footer-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 4px 14px;
   margin: 5px 0;
 }
-.footer-links a {
+.site-footer .footer-row:last-child {
+  margin-top: 10px;
+}
+.footer-row a {
   color: var(--muted);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.footer-links a:hover {
+.footer-row a:hover {
   color: var(--fg);
 }
-.site-footer .footer-note {
-  margin: 10px auto 0;
-  max-width: 640px;
-  font-size: 12px;
-  line-height: 1.65;
+/* ≤600px 只留行 2 的「不存储」声明（许可全文在 /terms 与仓内 LICENSE / LICENSE.zh.md），
+   用 display:none 而非 opacity —— 读屏也不该念隐藏项。保证窄屏页脚总行数 ≤4。 */
+@media (max-width: 600px) {
+  .site-footer .footer-license {
+    display: none;
+  }
 }
 
 @media (min-width: 768px) {
