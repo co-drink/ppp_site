@@ -35,8 +35,8 @@ const RAW_SPACE_RE = /[\u0000-\u0020\u007f]/;
 const PORT_RE = /^\d{1,5}$/;
 const IPV6_LITERAL_RE = /^\[[0-9A-Fa-f:.]+\]$/;
 const HEX64_RE = /^[0-9a-f]{64}$/;
-/** v1.2 `sourceId`（§0.1 / §3.2）：8 位小写字母 + 数字、无前缀。 */
-const SOURCE_ID_RE = /^[a-z0-9]{8}$/;
+/** v1.2 `sourceId`：现行 8 位无前缀；**过渡期容忍** v1.1 的 `ppp_` + 10 位（存量回填后收紧）。 */
+const SOURCE_ID_RE = /^(?:[a-z0-9]{8}|ppp_[a-z0-9]{10})$/;
 
 /** 必须按 IPv4 网段拦下的保留地址（base, prefix）。 */
 const BLOCKED_V4: Array<[number, number]> = [

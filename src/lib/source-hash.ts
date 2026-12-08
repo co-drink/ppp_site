@@ -479,14 +479,18 @@ const TIER_BY_LETTER: Record<string, ImportTier> = (() => {
 const HEX64_RE = /^[0-9a-f]{64}$/;
 
 /**
- * `sourceId`（v1.2 §0.1 / §3.2）：源登记侧分配的**稳定不透明标识**，
+ * `sourceId`（v1.2 §0.1 / §3.2）：源登记侧分配的**稳定不透明标识**，现行形态
  * `^[a-z0-9]{8}$`（8 位小写字母 / 数字、无前缀）。
  * 库里 `sources.source_id` 是唯一真相源（由主键确定性派生）；
  * **MUST NOT** 由 URL / 域名 / 路径 / 内容哈希 / 提交者地址派生。
+ *
+ * **过渡期容忍**：库中存量仍可能是 v1.1 的 `ppp_` + 10 位。部署新代码与库内回填
+ * 不可能同时发生，若只认新形态，两者错位期间线上会整体 500。故本正则暂同时接受
+ * 两形态（旧形态只用于读库出链）；存量回填完成并验证后，下一次提交收紧为单形态。
  */
-export const SOURCE_ID_RE = /^[a-z0-9]{8}$/;
+export const SOURCE_ID_RE = /^(?:[a-z0-9]{8}|ppp_[a-z0-9]{10})$/;
 
-/** 值是否是合法的 `sourceId`（8 位 `[a-z0-9]`，无前缀）。 */
+/** 值是否是合法的 `sourceId`（现行 8 位；过渡期容忍 v1.1 的 `ppp_` + 10 位）。 */
 export function isSourceId(value: unknown): value is string {
   return typeof value === "string" && SOURCE_ID_RE.test(value);
 }
