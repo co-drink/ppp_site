@@ -236,6 +236,24 @@ table {
 .bottom-tab .ms-icon {
   flex: 0 0 auto;
 }
+/* 底部标签栏文案双语（Kevin 2026-12-08 口径）：宽屏 `Sources｜媒体源` / `Bunker｜帮客讨论舱`，
+   窄屏 ≤600px 只留英文 `Sources` / `Bunker`。
+   用 `display:none` 而非 opacity/width —— 读屏会把 opacity:0 / width:0 的文本也念出来，
+   只有 display:none 才从可及性树里消失。断点 600 与 .brand-full 的 480 各管各的元素，互不影响。 */
+.tab-label-desktop {
+  display: inline;
+}
+.tab-label-mobile {
+  display: none;
+}
+@media (max-width: 600px) {
+  .tab-label-desktop {
+    display: none;
+  }
+  .tab-label-mobile {
+    display: inline;
+  }
+}
 
 main {
   max-width: 1080px;

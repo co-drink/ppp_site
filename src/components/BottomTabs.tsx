@@ -15,11 +15,24 @@ import type { MaterialSymbolName } from "@/lib/material-symbols";
  * 当前页判定：`/` → 媒体源；`/bunker` 与 `/posts/*` → Bunker；
  * 其它页（/terms /privacy /spec /about …）**两项都不高亮**。
  */
-type Tab = { href: string; label: string; icon: MaterialSymbolName };
+/**
+ * 每项两份文案（Kevin 2026-12-08 口径）：宽屏双语 `Sources｜媒体源` / `Bunker｜帮客讨论舱`，
+ * 窄屏（≤600px）只留英文 `Sources` / `Bunker`。两份都在 DOM 里，靠 CSS 媒体查询
+ * `display:none` 二选一（**不能用 opacity/width**，否则读屏会把两份都念出来）。
+ * 分隔符统一全角 `｜` 且不加空格，与 h1「Bunker｜帮客讨论舱」一致。
+ */
+type Tab = {
+  href: string;
+  /** 宽屏可见：双语（全角｜无空格） */
+  labelDesktop: string;
+  /** 窄屏可见：纯英文 */
+  labelMobile: string;
+  icon: MaterialSymbolName;
+};
 
 const TABS: Tab[] = [
-  { href: "/", label: "媒体源", icon: "grid_view" },
-  { href: "/bunker", label: "Bunker", icon: "chat" },
+  { href: "/", labelDesktop: "Sources｜媒体源", labelMobile: "Sources", icon: "grid_view" },
+  { href: "/bunker", labelDesktop: "Bunker｜帮客讨论舱", labelMobile: "Bunker", icon: "chat" },
 ];
 
 /** 去掉末尾斜杠（`/bunker/` ≡ `/bunker`）；根路径 `/` 保持原样。 */
@@ -49,9 +62,13 @@ export default function BottomTabs() {
             className="bottom-tab"
             aria-current={active ? "page" : undefined}
           >
-            {/* 图标是装饰：语义由可见文字「媒体源 / Bunker」承担（aria-hidden，见 Icon） */}
+            {/* 图标是装饰：语义由可见文字承担（aria-hidden，见 Icon）。
+                两份文案都渲染，靠 CSS 按断点 display:none 掉另一份 ⇒ 可见文本本身就是
+                accessible name（窄屏 = 英文，宽屏 = 双语），故**不加 aria-label**，
+                免得覆盖可见文本、违反「标签在名称中」。 */}
             <Icon name={tab.icon} size={20} />
-            <span className="bottom-tab-label">{tab.label}</span>
+            <span className="tab-label tab-label-desktop">{tab.labelDesktop}</span>
+            <span className="tab-label tab-label-mobile">{tab.labelMobile}</span>
           </Link>
         );
       })}
