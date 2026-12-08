@@ -203,6 +203,30 @@ END $ppp_rating_class$;
 --    故这里只保证列存在（避免建索引时列还没回填）。──
 ALTER TABLE sources ADD COLUMN IF NOT EXISTS url_norm text;
 
+-- ── 稳定源标识（v1.1 §0.1 / §3.2 / §3.9）：sources.source_id = 导入深链里的 `&id=` 值。
+--    规范口径：`^ppp_[a-z0-9]{10}$`（`ppp_` + 10 位小写字母 / 数字，共 14 字符），
+--    源登记侧分配的**稳定不透明标识**；MUST NOT 由 URL / 域名 / 路径 / 内容哈希派生
+--    （镜像替换会改域名，派生即失效）；跨内容版本与跨 URL 变更稳定 ——
+--    管理员改 URL / 重算 sha256 / 重新发布一律**不动**本列。
+--    生成：随机 40 bit（uuid 去横线 = hex，天然落在 [a-z0-9]），只给 NULL 行回填一次。
+--    幂等：ADD COLUMN IF NOT EXISTS + 只 UPDATE NULL 行 + CREATE ... IF NOT EXISTS；
+--    连跑两次 npm run migrate 不新增行、不重生成已有值。
+ALTER TABLE sources ADD COLUMN IF NOT EXISTS source_id text;
+UPDATE sources SET source_id = 'ppp_' || substr(replace(gen_random_uuid()::text,'-',''),1,10)
+ WHERE source_id IS NULL;
+-- 新 INSERT 不带 source_id 时由 DB 默认值生成一次（应用层无需参与，也绝不重复生成）。
+ALTER TABLE sources ALTER COLUMN source_id SET DEFAULT
+  'ppp_' || substr(replace(gen_random_uuid()::text,'-',''),1,10);
+ALTER TABLE sources ALTER COLUMN source_id SET NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_sources_source_id ON sources (source_id);
+-- 字符集硬约束：只允许规范形态（`ppp_` + 10 位小写字母 / 数字）。
+DO $ppp_source_id$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'sources_source_id_check') THEN
+    ALTER TABLE sources ADD CONSTRAINT sources_source_id_check
+      CHECK (source_id ~ '^ppp_[a-z0-9]{10}$');
+  END IF;
+END $ppp_source_id$;
+
 -- 4) 每地址对每个源的质押额（撤回即减少，随时可撤，Star 不消耗）。
 CREATE TABLE IF NOT EXISTS source_stakes (
   source_id int NOT NULL REFERENCES sources(id) ON DELETE CASCADE,

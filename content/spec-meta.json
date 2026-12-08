@@ -1,8 +1,8 @@
 {
-  "version": "1.0.8",
-  "date": "2026-12-05",
-  "syncedAt": "2026-12-07T13:06:14+08:00",
+  "version": "1.1",
+  "date": "2026-12-08",
+  "syncedAt": "2026-12-08T12:54:38+08:00",
   "source": "https://raw.githubusercontent.com/co-drink/pppig/main/PPP.spec.md",
-  "bytes": 276939,
-  "sha256": "7500bb4228e1e5a444a781743072237de0aa8f90fb2d984d851c26355ebc9e0a"
+  "bytes": 298340,
+  "sha256": "dbb6e716fd1e03ef20d09a503bfa04a242d97b5e1025e26a3fa43f66b288cee0"
 }

@@ -468,6 +468,18 @@ const TIER_BY_LETTER: Record<string, ImportTier> = (() => {
 const HEX64_RE = /^[0-9a-f]{64}$/;
 
 /**
+ * `sourceId`（v1.1 §0.1 / §3.2）：源登记侧分配的**稳定不透明标识**，
+ * `^ppp_[a-z0-9]{10}$`（前缀 `ppp_` + 10 位小写字母 / 数字，共 14 字符）。
+ * 库里 `sources.source_id` 是唯一真相源；**MUST NOT** 由 URL / 域名 / 路径 / 内容哈希派生。
+ */
+export const SOURCE_ID_RE = /^ppp_[a-z0-9]{10}$/;
+
+/** 值是否是合法的 `sourceId`（14 字符，`ppp_` + 10 位 `[a-z0-9]`）。 */
+export function isSourceId(value: unknown): value is string {
+  return typeof value === "string" && SOURCE_ID_RE.test(value);
+}
+
+/**
  * 评级输入（`rate` 字母 a–x / 五选一类 `g|pg|pg13|r|nc17` / null）→ 表内档位；
  * 非法值抛错（与站点实现同口径，**不静默降级**）。
  */
@@ -507,16 +519,20 @@ export function rateForSource(url: string, rating: string | null = null): string
 }
 
 /**
- * 源 → 导入深链（v1.0 唯一形态）：`ppp://<rate>?src=<enc>[&sha256=<hex>]`。
+ * 源 → 导入深链（v1.1 形态）：
+ * `ppp://<rate>?src=<enc>[&sha256=<hex>][&id=<sourceId>]`。
  *
  * - 字母 = `rateForSource(url, rating)`（`sha256(url) % 2` 在评级类的两个子字母里取）；
  * - `sha256` 为 64 位小写 hex 才追加 `&sha256=`，否则省略（**绝不**生成占位值）；
+ * - `id` = 库里的 `sources.source_id`（v1.1 稳定源标识），**必须**是 `^ppp_[a-z0-9]{10}$`；
+ *   参数顺序固定：`src` 全部 → `sha256` → `label`（本函数暂无）→ `id`；
  * - 只收 https 绝对地址、禁 fragment（与 `buildImportUri` 同口径）。
  */
 export function buildSourceImportUri(
   url: string,
   sha256: string | null,
-  rate: string | null = null
+  rate: string | null,
+  id: string
 ): string {
   if (typeof url !== "string" || !/^https:\/\//i.test(url)) {
     throw new Error("ppp:// 地址非法：只接受 https:// 绝对地址（拒绝 http / 相对路径）");
@@ -524,9 +540,14 @@ export function buildSourceImportUri(
   if (url.includes("#")) {
     throw new Error("ppp:// 地址非法：禁止 fragment（「#」必须编码为 %23）");
   }
+  if (!isSourceId(id)) {
+    throw new Error(
+      `ppp:// 地址非法：id 必须是源登记侧分配的 sourceId（^ppp_[a-z0-9]{10}$，实际「${id}」）`
+    );
+  }
   const letter = rateForSource(url, rate);
   const src = encodeURIComponent(url);
   const hash = typeof sha256 === "string" && HEX64_RE.test(sha256) ? `&sha256=${sha256}` : "";
-  return `ppp://${letter}?src=${src}${hash}`;
+  return `ppp://${letter}?src=${src}${hash}&id=${id}`;
 }
 

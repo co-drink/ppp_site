@@ -255,6 +255,34 @@ console.log(
   `sources.url_norm 列：存在；本次回填 ${backfilled} 行；uq_sources_url_norm 唯一索引：存在`
 );
 
+// ── 稳定源标识（v1.1 §0.1 / §3.2 / §3.9）：sources.source_id —— 列 / 默认值 / 唯一索引在建表段
+//    （db/schema.sql）里幂等确保；这里只做**只读**校验并打印，不改任何数据。
+//    连跑两次 npm run migrate：NULL 数恒 0、distinct = 总数（第二次不新增、不重生成已有值）。
+const sidCol = await client.query(
+  "select column_name, is_nullable, column_default from information_schema.columns " +
+    "where table_schema = 'public' and table_name = 'sources' and column_name = 'source_id'"
+);
+if (!sidCol.rows.length) throw new Error("sources.source_id 缺失");
+const sidStats = await client.query(
+  "select count(*)::int as total, count(*) filter (where source_id is null)::int as nulls, " +
+    "count(distinct source_id)::int as distincts from sources"
+);
+const sidIdx = await client.query(
+  "select indexname from pg_indexes where schemaname = 'public' and indexname = 'uq_sources_source_id'"
+);
+if (!sidIdx.rows.length) throw new Error("uq_sources_source_id 索引缺失");
+const s = sidStats.rows[0];
+if (s.nulls !== 0) throw new Error(`sources.source_id 仍有 ${s.nulls} 行 NULL`);
+if (s.distincts !== s.total) throw new Error("sources.source_id 存在重复值");
+console.log(
+  `sources.source_id 列：存在（NOT NULL，默认值=随机 40bit；${
+    sidCol.rows[0].is_nullable === "NO" ? "已置 NOT NULL" : "未置 NOT NULL！"
+  }）`
+);
+console.log(
+  `sources.source_id 校验：total=${s.total} null=${s.nulls} distinct=${s.distincts}；uq_sources_source_id 唯一索引：存在`
+);
+
 // ── 播放器种子（幂等，Kevin 2026-12-06）：LunaBox 首条社区播放器。──
 // ON CONFLICT DO NOTHING（无冲突目标 = 任何唯一键都不覆盖已有行）：连跑两次 npm run migrate
 // 只插一次，已有人工修改过的行**一字不改**；下载地址不入库（派生 = repo_url + '/releases'）。

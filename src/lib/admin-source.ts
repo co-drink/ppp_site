@@ -54,6 +54,8 @@ type ExistingSourceRow = {
   rate: string | null;
   status: string;
   approved_at: Date | null;
+  /** 稳定源标识（v1.1）：发链 / 预览 / 重发都用它，**编辑与重发一律不改**。 */
+  source_id: string;
 };
 
 export type SourceUpdateResult = {
@@ -81,12 +83,20 @@ function asText(v: unknown): string {
   return typeof v === "string" ? v : "";
 }
 
-/** 导入深链：`rate` 非法（历史脏数据）时退化为「无评级」，绝不因构造失败把更新整个打回。 */
-function safeImportUri(url: string, sha256: string | null, rate: string | null): string {
+/**
+ * 导入深链：`rate` 非法（历史脏数据）时退化为「无评级」，绝不因构造失败把更新整个打回。
+ * `source_id` 原样取自库（v1.1：改 URL / 改 sha256 / 重发都不改它）。
+ */
+function safeImportUri(
+  url: string,
+  sha256: string | null,
+  rate: string | null,
+  sourceId: string
+): string {
   const hash = typeof sha256 === "string" && HEX64_RE.test(sha256) ? sha256 : null;
   const safeRate = typeof rate === "string" && RATE_RE.test(rate) ? rate : null;
   try {
-    return buildSourceImportUri(url, hash, safeRate);
+    return buildSourceImportUri(url, hash, safeRate, sourceId);
   } catch {
     return "";
   }
@@ -101,7 +111,7 @@ export async function updateAdminSource(
   body: Record<string, unknown>
 ): Promise<SourceUpdateResult> {
   const existing = await queryOne<ExistingSourceRow>(
-    `select id, name, url, url_norm, description, risk_level, protocol, content_type, sha256, rate, status, approved_at
+    `select id, name, url, url_norm, description, risk_level, protocol, content_type, sha256, rate, status, approved_at, source_id
        from sources where id = $1`,
     [id]
   );
@@ -213,7 +223,7 @@ export async function updateAdminSource(
       contentType: existing.content_type,
       sha256: existing.sha256,
       rate: existing.rate,
-      importUri: safeImportUri(existing.url, existing.sha256, existing.rate),
+      importUri: safeImportUri(existing.url, existing.sha256, existing.rate, existing.source_id),
       hashReason: null,
       republished: false,
     };
@@ -222,7 +232,7 @@ export async function updateAdminSource(
   try {
     const rows = await query<ExistingSourceRow>(
       `update sources set ${sets.join(", ")} where id = $${vals.length + 1}
-       returning id, name, url, url_norm, description, risk_level, protocol, content_type, sha256, rate, status, approved_at`,
+       returning id, name, url, url_norm, description, risk_level, protocol, content_type, sha256, rate, status, approved_at, source_id`,
       [...vals, id]
     );
     const row = rows[0];
@@ -238,7 +248,7 @@ export async function updateAdminSource(
       contentType: row.content_type,
       sha256: row.sha256,
       rate: row.rate,
-      importUri: safeImportUri(row.url, row.sha256, row.rate),
+      importUri: safeImportUri(row.url, row.sha256, row.rate, row.source_id),
       hashReason,
       republished: runChain,
     };

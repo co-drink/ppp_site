@@ -51,12 +51,15 @@ export default function AboutPage() {
 
       <h2 style={{ fontSize: 18, marginTop: 24 }}>在播放器中打开：ppp:// 导入深链</h2>
       <p>
-        导入深链是 <code>ppp://&lt;导入字母&gt;?src=&lt;百分号编码的 https 地址&gt;[&amp;sha256=…]</code>。
+        导入深链是 <code>ppp://&lt;导入字母&gt;?src=&lt;百分号编码的 https 地址&gt;[&amp;sha256=…][&amp;id=…]</code>
+        （<code>id</code> 是源登记侧分配的稳定标识，v1.1 新增；播放器按它判断本地已导入 → 更新、未导入 → 新增）。
         字母同时编码评级与形态：未分级 c→d、G g→h、PG k→l、PG-13 o→p、R s→t、NC-17 w→x
         （宽 → 严两个子级，按媒体源原始地址 sha256 取模 2 确定性选出，同一源永远同一个字母）。
         裸地址 <code>ppp://&lt;peer&gt;/&lt;item&gt;</code> 与旧的 <code>ppp://i/…</code> 已废除。列表与详情页给出的主链接
         就是这样的深链，点「导入本地播放器中」即可（若浏览器未注册 ppp:// 处理器，链接会同时复制到剪贴板）。上面的示例对应：
       </p>
+      {/* 示例深链：这里演示的是**协议形态**（源在协议仓库里，未在本站登记），
+          故不挂 `sha256` 也不挂 `id` —— `id` 只能来自源登记侧（v1.1 §3.2：MUST NOT 编造 / 派生）。 */}
       <p>
         <code data-testid="ppp-deeplink">
           {buildImportUri("https://cdn.jsdelivr.net/gh/co-drink/ppp_bili_kn@main/manifest.json")}

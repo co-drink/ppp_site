@@ -44,7 +44,7 @@ function Code({ children }: { children: string }) {
 // 纯文本数据串（表格描述、表头）里的技术标识符 → 行内 <code>。
 // 正文已手写 <code>，这里只兜底不带标记的字符串；长词在前，避免 ppp 被 ppp://… 抢先截断。
 const IDENTIFIERS = [
-  "ppp://<导入字母>?src=…",
+  "ppp://<导入字母>?src=…&id=ppp_xxxxxxxxxx",
   "Access-Control-Allow-Origin",
   "Cache-Control",
   "episodes[]",
@@ -132,7 +132,8 @@ const LIST_FIELDS: [string, string][] = [
   ["name", "展示名"],
   ["rate", "评级字母（a–x），清单唯一评级字段，必须等于 importUri 首段字母"],
   ["mature", "由 rate 派生：rate ∈ {u,v,w,x} ⇔ true；不是第二个真相源"],
-  ["importUri", "可直接消费的导入地址，一律 query 形态 ppp://<导入字母>?src=…"],
+  ["importUri", "可直接消费的导入地址，一律 query 形态 ppp://<导入字母>?src=…（v1.1 起带 &id=）"],
+  ["id", "源登记侧分配的稳定源标识 sourceId（^ppp_[a-z0-9]{10}$，v1.1）；仅用于本地「新增 / 更新」判定"],
   ["sha256", "源文档响应体原始字节的 SHA-256；null = 未声明，不等于校验通过"],
   ["url", "媒体源原始地址（https 绝对地址）"],
   ["peerId", "目标源 peerId，可为 null（拉取后才知道）"],
@@ -177,7 +178,7 @@ export default function QuickPage() {
           <strong>两大类 = 条目 / 导入</strong>；导入有两种写法（<code>query</code> 形、<code>path</code> 形），故写法共三种 —— 下面三行即三种写法。
         </p>
         <Code>{`条目  ppp://<条目字母>/<peerId>/<itemId>[#ep][?qn=&token=&lang=&ep=&h.*]
-导入  ppp://<导入字母>?src=…[&src=…][&sha256=…][&label=…]
+导入  ppp://<导入字母>?src=…[&src=…][&sha256=…][&label=…][&id=ppp_xxxxxxxxxx]
       ppp://<导入字母>/<host>/<path>[?query]`}</Code>
         <ul className="q-list">
           <li>

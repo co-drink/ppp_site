@@ -84,6 +84,8 @@ const REAL = {
 };
 
 const SHA = "39b127f2f334a2223afccf9265ff72cb80657e74273b5a953e9e58ef39074e67";
+/** v1.1 稳定源标识（站点侧来自 `sources.source_id`，这里用固定值做逐字节断言）。 */
+const SRC_ID = "ppp_0a1b2c3d4e";
 
 /** `sha256(identity) % 2` → 宽 / 严（与实现同口径：摘要末位十六进制奇偶）。 */
 const strictOf = (identity) => parseInt(createHash("sha256").update(identity, "utf8").digest("hex").slice(-1), 16) % 2;
@@ -166,6 +168,25 @@ test("导入无 sha256 时省略 &sha256，仍可往返；中文 / 空格走百�
   ok(!/[\u4e00-\u9fa5 ]/.test(uri), `不能出现原始中文 / 空格：${uri}`);
   eq(parseImportUri(uri).url, url);
   eq(buildImportUri(parseImportUri(uri).url, { rate: "pg13" }), uri);
+});
+
+test("v1.1 `id`：build 放在最后（src → sha256 → id）、parse 还原、非法 / 矛盾重复值抛错", () => {
+  const url = "https://cdn.example.com/路径 a/x.json?raw=1";
+  const uri = buildImportUri(url, { rate: "pg13", sha256: SHA, id: SRC_ID });
+  ok(/^ppp:\/\/[a-z]\?src=[^&]+&sha256=[0-9a-f]{64}&id=ppp_[a-z0-9]{10}$/.test(uri), `参数顺序/形态：${uri}`);
+  const back = parseImportUri(uri);
+  eq(back.id, SRC_ID, "parse 必须还原 id");
+  eq(back.url, url, "挂 id 不影响 src 还原");
+  eq(buildImportUri(back.url, { rate: back.rate, sha256: back.sha256, id: back.id }), uri, "带 id 的 round-trip 逐字节相等");
+  eq(parseImportUri(buildImportUri(url, { rate: "pg13" })).id, null, "不带 id → null");
+
+  throws(() => buildImportUri(url, { rate: "pg13", id: "ppp_xyz" }), /非法/, "build 时 id 形态非法");
+  const base = buildImportUri(url, { rate: "pg13" });
+  throws(() => parseImportUri(`${base}&id=`), /非法/, "空 id");
+  throws(() => parseImportUri(`${base}&id=ppp_ABCDEFGHIJ`), /非法/, "大写 id");
+  throws(() => parseImportUri(`${base}&id=ppp_0123456789ab`), /非法/, "id 过长");
+  throws(() => parseImportUri(`${base}&id=${SRC_ID}&id=ppp_ffffffffff`), /矛盾/, "矛盾重复值");
+  eq(parseImportUri(`${base}&id=${SRC_ID}&id=${SRC_ID}`).id, SRC_ID, "同值重复不矛盾");
 });
 
 test("path 形态：ppp://<导入字母>/<host>/<path> 可解析（含 NC-17 的 x / R 的 s）", () => {
@@ -352,8 +373,12 @@ test("rateFor ≡ rateForSource（6 评级 × 3 源），buildImportUri ≡ buil
     for (const tier of TIERS) {
       const rating = ratingArg(tier);
       eq(rateFor(url, rating), rateForSource(url, rating), `${name}/${tier}/rate 口径`);
-      eq(buildImportUri(url, { rate: rating }), buildSourceImportUri(url, null, rating), `${name}/${tier}/无哈希`);
-      eq(buildImportUri(url, { rate: rating, sha256: SHA }), buildSourceImportUri(url, SHA, rating), `${name}/${tier}/带哈希`);
+      eq(buildImportUri(url, { rate: rating }), buildSourceImportUri(url, null, rating, SRC_ID).replace(`&id=${SRC_ID}`, ""), `${name}/${tier}/无哈希`);
+      eq(
+        buildImportUri(url, { rate: rating, sha256: SHA, id: SRC_ID }),
+        buildSourceImportUri(url, SHA, rating, SRC_ID),
+        `${name}/${tier}/带哈希 + id`
+      );
       // importUri 首段字母必须就是 rate 本身
       eq(buildImportUri(url, { rate: rating }).slice(6, 7), rateFor(url, rating), `${name}/${tier}/rate 与链接同位`);
       // 用库里存的 rate 字母反推：类不变、字母不变（回填幂等的前提）
@@ -362,7 +387,11 @@ test("rateFor ≡ rateForSource（6 评级 × 3 源），buildImportUri ≡ buil
   }
   // 非法评级两处都抛
   throws(() => buildImportUri("https://cdn.example.com/a.json", { rate: "x-rated" }), /非法/);
-  throws(() => buildSourceImportUri("https://cdn.example.com/a.json", null, "x-rated"), /非法/);
+  throws(() => buildSourceImportUri("https://cdn.example.com/a.json", null, "x-rated", SRC_ID), /非法/);
+  // v1.1：id 必须是 sourceId 形态，乱给一律抛（绝不生成占位值）
+  for (const bad of ["", "ppp_", "ppp_ABCDEFGHIJ", "ppp_012345678", "ppp_0123456789a", "abc0123456"]) {
+    throws(() => buildSourceImportUri("https://cdn.example.com/a.json", SHA, null, bad), /非法/, `id=${bad}`);
+  }
   throws(() => rateForSource("https://cdn.example.com/a.json", "y"), /非法/);
 });
 
@@ -371,16 +400,18 @@ test("rateFor ≡ rateForSource（6 评级 × 3 源），buildImportUri ≡ buil
 test("三条真实源：未分级 → c/d，黄果短剧（nc17）→ w/x，且不含 ppp://a?", () => {
   const unrated = [REAL["哔哩哔哩（未分级）"], REAL["fanmingming 直播源"]];
   for (const url of unrated) {
-    const uri = buildSourceImportUri(url, SHA, null);
+    const uri = buildSourceImportUri(url, SHA, null, SRC_ID);
+    ok(uri.endsWith(`&id=${SRC_ID}`), `id 必须是最后一个参数：${uri}`);
+    ok(new RegExp("&id=ppp_[a-z0-9]{10}$").test(uri), `id 形态必须是 ppp_+10：${uri}`);
     ok(uri.startsWith("ppp://c?") || uri.startsWith("ppp://d?"), `未分级源必须是 c/d：${uri}`);
     ok(!uri.includes("ppp://a?"), `不得再生成 ppp://a?：${uri}`);
     ok(parseImportUri(uri).rate === uri.slice(6, 7), `rate 必须等于 importUri 首段字母：${uri}`);
   }
-  const adult = buildSourceImportUri(REAL["黄果短剧（NC-17）"], SHA, "nc17");
+  const adult = buildSourceImportUri(REAL["黄果短剧（NC-17）"], SHA, "nc17", SRC_ID);
   ok(adult.startsWith("ppp://w?") || adult.startsWith("ppp://x?"), `NC-17 源必须是 w/x：${adult}`);
   eq(rateClass(parseImportUri(adult).rate), "nc17");
   eq(matureFromRate(parseImportUri(adult).rate), true);
-  console.log(`PASS  真实源：${unrated[0]}\n   →  ${buildSourceImportUri(unrated[0], SHA, null)}`);
+  console.log(`PASS  真实源：${unrated[0]}\n   →  ${buildSourceImportUri(unrated[0], SHA, null, SRC_ID)}`);
   console.log(`PASS  真实源：${REAL["黄果短剧（NC-17）"]}\n   →  ${adult}`);
 });
 

@@ -26,6 +26,8 @@ type SourceRow = {
   sha256: string | null;
   /** 评级唯一字段（v1.0.4）：字母 a–x；类名 / mature 都由它推导。 */
   rate: string | null;
+  /** 稳定源标识（v1.1）：导入深链的 `&id=`，跨 URL / 内容变更不变。 */
+  source_id: string;
 };
 
 type ExistingSource = { id: number; name: string; rate: string | null };
@@ -47,7 +49,7 @@ async function duplicateFromDb(urlNorm: string): Promise<Response> {
  * `ratingLabel` / `mature` 都是 `rate` 的派生视图，`importUri` 的字母 = `rate`。
  */
 function toSourceEntry(r: SourceRow): Record<string, unknown> {
-  const { trust_weight, sha256, rate: rawRate, protocol, content_type, ...rest } = r;
+  const { trust_weight, sha256, rate: rawRate, protocol, content_type, source_id, ...rest } = r;
   const hash = typeof sha256 === "string" && HEX64_RE.test(sha256) ? sha256 : null;
   const rate = typeof rawRate === "string" && rawRate ? rawRate : null;
   return {
@@ -60,7 +62,8 @@ function toSourceEntry(r: SourceRow): Record<string, unknown> {
     rate,
     ratingLabel: rateLabel(rate),
     sha256: hash,
-    importUri: buildSourceImportUri(r.url, hash, rate),
+    sourceId: source_id, // v1.1 稳定源标识（= importUri 的 `&id=`）
+    importUri: buildSourceImportUri(r.url, hash, rate, source_id),
     hashComputed: hash !== null,
   };
 }
@@ -69,7 +72,7 @@ function toSourceEntry(r: SourceRow): Record<string, unknown> {
 export async function GET() {
   try {
     const rows = await query<SourceRow>(
-      "select id, name, protocol, url, content_type, description, risk_level, submitted_by_address, created_at, approved_at, trust_weight, sha256, rate " +
+      "select id, name, protocol, url, content_type, description, risk_level, submitted_by_address, created_at, approved_at, trust_weight, sha256, rate, source_id " +
         "from sources where status = 'active' order by trust_weight desc, created_at desc, id asc"
     );
     return jsonOk({ sources: rows.map(toSourceEntry) });
@@ -163,9 +166,11 @@ export async function POST(req: Request) {
   const verdict = autoRate(v.value.url, detected.protocol, detected.mature);
 
   try {
-    const rows = await query<{ id: number }>(
+    // source_id（v1.1）：**不传**，由 `sources.source_id` 的 DB 默认值在 INSERT 时生成一次
+    // （随机 40bit，`^ppp_[a-z0-9]{10}$`，与 URL / 哈希无关；此后任何编辑 / 重发都不再改它）。
+    const rows = await query<{ id: number; source_id: string }>(
       `insert into sources (name, protocol, url, url_norm, content_type, description, risk_level, status, submitted_by_address, approved_at, sha256, rate)
-       values ($1, $2, $3, $4, $5, $6, $7, 'active', $8, now(), $9, $10) returning id`,
+       values ($1, $2, $3, $4, $5, $6, $7, 'active', $8, now(), $9, $10) returning id, source_id`,
       [
         name,
         detected.protocol,
@@ -190,7 +195,8 @@ export async function POST(req: Request) {
         mature: matureFromRate(verdict.rate),
         ratingSource: verdict.reason,
         ratingSummary: verdict.summary,
-        importUri: buildSourceImportUri(v.value.url, hash.sha256, verdict.rate),
+        sourceId: rows[0].source_id,
+        importUri: buildSourceImportUri(v.value.url, hash.sha256, verdict.rate, rows[0].source_id),
         message: "已提交并直接上线",
         hashComputed: hash.sha256 !== null,
         hashReason: hash.reason,

@@ -73,9 +73,10 @@ export async function POST(req: Request) {
   // 故只能按人工声明的 protocol 判（hpp / null → NC-17，l0 无 mature 声明 → 未分级）。
   const verdict = autoRate(v.value.url, v.value.protocol, null);
   try {
-    const rows = await query<{ id: number }>(
+    // source_id（v1.1）：不传 → DB 默认值在 INSERT 时生成一次（与 URL / 哈希无关）。
+    const rows = await query<{ id: number; source_id: string }>(
       `insert into sources (name, protocol, url, url_norm, content_type, description, risk_level, status, submitted_by_address, approved_at, rate)
-       values ($1, $2, $3, $4, $5, $6, $7, 'active', $8, now(), $9) returning id`,
+       values ($1, $2, $3, $4, $5, $6, $7, 'active', $8, now(), $9) returning id, source_id`,
       [
         v.value.name,
         v.value.protocol,
@@ -92,6 +93,7 @@ export async function POST(req: Request) {
       {
         ok: true,
         id: rows[0].id,
+        sourceId: rows[0].source_id,
         status: "active",
         rate: verdict.rate,
         ratingLabel: rateLabel(verdict.rate),

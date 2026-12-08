@@ -31,6 +31,8 @@ type Row = {
   trust_weight: string;
   sha256: string | null;
   rate: string | null;
+  /** v1.1 稳定源标识：`sources.source_id`，与 `importUri` 里的 `&id=` 逐字一致。 */
+  source_id: string;
 };
 
 const HEX64_RE = /^[0-9a-f]{64}$/;
@@ -38,7 +40,7 @@ const HEX64_RE = /^[0-9a-f]{64}$/;
 export async function GET() {
   try {
     const rows = await query<Row>(
-      "select name, protocol, url, content_type, description, trust_weight, sha256, rate " +
+      "select name, protocol, url, content_type, description, trust_weight, sha256, rate, source_id " +
         "from sources where status = 'active' order by trust_weight desc, created_at desc, id asc"
     );
     const body = {
@@ -59,7 +61,9 @@ export async function GET() {
           url: r.url,
           srcPpp: null, // 未拉取源文档 → 无法确定（§3.10）
           sha256,
-          importUri: buildSourceImportUri(r.url, sha256, rate),
+          // v1.1：`id` = 稳定源标识（与 importUri 的 `&id=` 同值，逐字相等）
+          id: r.source_id,
+          importUri: buildSourceImportUri(r.url, sha256, rate, r.source_id),
           rate,
           ratingLabel: rateLabel(rate),
           mature: matureFromRate(rate), // 派生视图，唯一真相源是 rate

@@ -26,6 +26,8 @@ type SourceRow = {
   sha256: string | null;
   /** 评级唯一字段：字母 a–x；首页只由它推导「仅限成人」提示。 */
   rate: string | null;
+  /** 稳定源标识（v1.1）：导入深链 `&id=` 的值，跨 URL / 内容变更不变。 */
+  source_id: string;
 };
 
 /**
@@ -43,7 +45,7 @@ type SourceRow = {
  */
 export default async function SourcesTab() {
   const rows = await query<SourceRow>(
-    "select id, name, protocol, url, content_type, description, risk_level, submitted_by_address, created_at, trust_weight, sha256, rate " +
+    "select id, name, protocol, url, content_type, description, risk_level, submitted_by_address, created_at, trust_weight, sha256, rate, source_id " +
       "from sources where status = 'active' order by trust_weight desc, created_at desc, id asc"
   );
   const address = await getSessionAddress();
@@ -66,7 +68,7 @@ export default async function SourcesTab() {
     <div className="card-list card-list-sources" data-testid="sources-list">
       {rows.map((s) => {
         const rate = typeof s.rate === "string" && s.rate ? s.rate : null;
-        const importUri = buildSourceImportUri(s.url, s.sha256, rate);
+        const importUri = buildSourceImportUri(s.url, s.sha256, rate, s.source_id);
         const intro = plainIntro(s.description);
         return (
           <article className="card" key={s.id} data-source-id={s.id}>

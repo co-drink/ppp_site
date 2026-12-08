@@ -35,6 +35,8 @@ const RAW_SPACE_RE = /[\u0000-\u0020\u007f]/;
 const PORT_RE = /^\d{1,5}$/;
 const IPV6_LITERAL_RE = /^\[[0-9A-Fa-f:.]+\]$/;
 const HEX64_RE = /^[0-9a-f]{64}$/;
+/** v1.1 `sourceId`（§0.1 / §3.2）：`ppp_` + 10 位小写字母 / 数字，共 14 字符。 */
+const SOURCE_ID_RE = /^ppp_[a-z0-9]{10}$/;
 
 /** 必须按 IPv4 网段拦下的保留地址（base, prefix）。 */
 const BLOCKED_V4: Array<[number, number]> = [
@@ -398,6 +400,11 @@ export type BuildImportOptions = {
   /** 内容哈希（64 位小写 hex）；给了才追加 `&sha256=`。 */
   sha256?: string | null;
   /**
+   * 稳定源标识 `sourceId`（v1.1 §3.2，`^ppp_[a-z0-9]{10}$`）：给了才追加 `&id=`。
+   * 只用于**已登记源**发链；站点外的协议形态示例不要编造值。
+   */
+  id?: string | null;
+  /**
    * 评级：`rate` 字母（a–x）或五选一类（`g|pg|pg13|r|nc17`）；null / 缺省 = 未分级。
    * 字母由 `sha256(源 URL) % 2` 在该类的两个子字母里确定性选出（宽 → 严）。
    */
@@ -413,6 +420,11 @@ export type ParsedImportUri = {
   ratingLabel: string;
   /** 内容哈希（无则 null）。 */
   sha256: string | null;
+  /**
+   * 稳定源标识 `sourceId`（v1.1，`^ppp_[a-z0-9]{10}$`；无则 null）。
+   * 只用于播放器本地「新增 / 更新」判定，**不参与**信任 / 评级 / 风险判定。
+   */
+  id: string | null;
   /** 形态：query（ppp://<letter>?src=…）或 path（ppp://<letter>/<host>/<path>）。 */
   form: 'query' | 'path';
 };
@@ -435,7 +447,7 @@ export function rateFor(url: string, rating?: string | null): string {
  * 字母由 `sha256(url) % 2` 在该评级的两个子级里确定。
  */
 export function buildImportUri(httpsUrl: string, opts: BuildImportOptions = {}): string {
-  const { sha256 = null, rate = null } = opts ?? {};
+  const { sha256 = null, rate = null, id = null } = opts ?? {};
   validateSourceUrl(httpsUrl);
   if (sha256 !== null && sha256 !== undefined) {
     if (typeof sha256 !== 'string' || !HEX64_RE.test(sha256)) {
@@ -450,7 +462,15 @@ export function buildImportUri(httpsUrl: string, opts: BuildImportOptions = {}):
     throwInvalid('地址含无法编码的字符（孤立代理项）');
   }
   const hash = typeof sha256 === 'string' && HEX64_RE.test(sha256) ? `&sha256=${sha256}` : '';
-  return `ppp://${letter}?src=${encoded}${hash}`;
+  // 参数顺序固定（v1.1 §3.2）：`src` 全部 → `sha256` → `label`（本站暂无）→ `id`。
+  let srcId = '';
+  if (id !== null && id !== undefined) {
+    if (typeof id !== 'string' || !SOURCE_ID_RE.test(id)) {
+      throwInvalid('id 必须是源登记侧分配的 sourceId（^ppp_[a-z0-9]{10}$）');
+    }
+    srcId = `&id=${id}`;
+  }
+  return `ppp://${letter}?src=${encoded}${hash}${srcId}`;
 }
 
 /** 单字母检查 + 形态检查（导入）。未分配 / 条目字母 / 旧形态一律抛错。 */
@@ -491,7 +511,8 @@ function requireEntryLetter(letter: string): TierKey {
 /**
  * 导入深链 → `{ url, letter, ratingClass, ratingLabel, sha256 }`。
  *
- * 接受 `ppp://<导入字母>?src=…[&sha256=…]` 与 `ppp://<导入字母>/<host>/<path>`。
+ * 接受 `ppp://<导入字母>?src=…[&sha256=…][&id=…]` 与 `ppp://<导入字母>/<host>/<path>`。
+ * `id`（v1.1 §3.2，可选）= 源登记侧分配的稳定 `sourceId`；格式非法 / 空值 / 同一深链内矛盾重复值 → BAD_PARAM。
  * 拒绝：裸条目、`ppp://a?src=`（a 现在是条目字母）、`ppp://i/…`、`ppp://add?…`、
  * 未分配字母（y / z 及未知字母）、fragment、非 https 源、内网主机。
  */
@@ -518,8 +539,8 @@ export function parseImportUri(pppUri: string): ParsedImportUri {
     if (!query) throwInvalid('缺少查询参数（至少一个 src）');
     const params = new URLSearchParams(query);
     for (const key of params.keys()) {
-      if (key !== 'src' && key !== 'sha256') {
-        throwInvalid(`未知查询参数「${key}」（导入只认 src 与 sha256）`);
+      if (key !== 'src' && key !== 'sha256' && key !== 'id') {
+        throwInvalid(`未知查询参数「${key}」（导入只认 src / sha256 / id）`);
       }
     }
     const srcs = params.getAll('src');
@@ -532,11 +553,25 @@ export function parseImportUri(pppUri: string): ParsedImportUri {
       if (!HEX64_RE.test(rawHash)) throwInvalid('sha256 必须是 64 位小写 hex');
       sha256 = rawHash;
     }
+    // `id`（v1.1）：可选；格式非法 / 空值 / 同一深链内矛盾重复值 → BAD_PARAM（复用既有码）。
+    const ids = params.getAll('id');
+    let id: string | null = null;
+    if (ids.length) {
+      const first = ids[0];
+      if (!SOURCE_ID_RE.test(first)) {
+        throwInvalid(`id 必须是 ^ppp_[a-z0-9]{10}$（v1.1 稳定源标识 sourceId），实际「${first}」`);
+      }
+      if (ids.some((value) => value !== first)) {
+        throwInvalid('同一深链内的 id 出现矛盾重复值');
+      }
+      id = first;
+    }
     return {
       url,
       rate: head,
       ratingLabel: RATING_LABELS[tier],
       sha256,
+      id,
       form: 'query',
     };
   }
@@ -565,6 +600,7 @@ export function parseImportUri(pppUri: string): ParsedImportUri {
     rate: letter,
     ratingLabel: RATING_LABELS[tier],
     sha256: null,
+    id: null, // path 形态不带 id（§3.2：`id` 只在导入 query 形态）
     form: 'path',
   };
 }
