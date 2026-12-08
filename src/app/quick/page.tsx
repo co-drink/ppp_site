@@ -353,8 +353,33 @@ ppp://c/cdn.example.com/gh/x/repo@main/manifest.json   ; path 形态（等价、
 缓存  每次访问现查现发 Cache-Control: no-store（地址会因备域 / 重发而变，绝不用 301、不缓存）`}</Code>
       </Sec>
 
+      <Sec id="mirror" title="十、备用域名 m=（容灾）" specId="32-参数表" specLabel="§3.2">
+        <Code>{`形态  ppp://<导入字母>?src=<主地址>&m=<备1>&m=<备2>&sha256=<hex64>&id=<sourceId>
+顺序  src（全部）→ m（按声明序）→ sha256 → id   ；生成侧固定，解析侧不得因顺序拒绝
+硬线  m 必须与 sha256 同现（否则无法证明是同一份内容）；每个 m 必须是绝对 https、禁 fragment
+身份  加 / 删 m 不改变 addressIdentity —— 仍是同一个源，不会多出一条记录、不分裂缓存`}</Code>
+        <ul className="q-list">
+          <li>
+            <strong>加域后地址会变</strong>：导入地址里多了 <code>&amp;m=…</code>，所以<strong>要重新导入一次</strong>播放器；
+            已导入的旧地址仍指向同一源（不带新备域），不会失效。
+          </li>
+          <li>
+            <strong>回退顺序</strong>：主 <code>src</code> → 各 <code>m</code>（按声明序）；每个候选独立跑前置三检 + 哈希校验，
+            主 <code>src</code> 不符即 <code>SHA256_MISMATCH</code> 且不回退，备选不符只作废该候选。
+          </li>
+          <li>
+            <strong>站点侧计价</strong>：第 1/2/3/5/8… 条按斐波那契扣 FUEL，<b>扣了不退</b>；
+            仅该源提交者本人或站管可加，加域前会实拉一次比对哈希。
+          </li>
+          <li>
+            <strong>长度双限</strong>：生成方整串编码后 ≤2048（超长不得输出）；本站只在 ≤800 时出二维码，
+            更长的地址只给「复制」与短链。
+          </li>
+        </ul>
+      </Sec>
+
       <p className="q-foot">
-        本页只是索引与速查，<strong>规范全文以 <Link href="/spec">/spec</Link>（v1.0.4）为准</strong>；冲突时以全文为准。
+        本页只是索引与速查，<strong>规范全文以 <Link href="/spec">/spec</Link> 顶部标明的版本为准</strong>；冲突时以全文为准。
       </p>
     </div>
   );

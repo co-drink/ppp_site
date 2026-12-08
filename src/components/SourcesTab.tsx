@@ -185,7 +185,13 @@ export default async function SourcesTab() {
                 </a>
               )}
             </div>
-            {/* 统计行（CR §3.3）：片总量 · 今日 +N，行尾常驻「统计说明」；items 为 null 时组件自己返回 null */}
+            {/* 加过备用域名 ⇒ 导入地址已与最初那条不同：必须明说「要重新导入」，
+                否则用户会以为「加了备域就等于原地址自动容灾」。新地址用上面那行的复制按钮取。 */}
+            {activeMirrors.length > 0 && (
+              <p className="card-updated" data-testid="source-address-updated">
+                地址已更新（已含 {activeMirrors.length} 个备用域名），请重新导入播放器；新地址用上方复制按钮获取。
+              </p>
+            )}
             {stats && <SourceStatsRow stats={stats} />}
             {/* 底部弱化行：发布者 · 相对时间 + 原始地址 + 复制；此行之后卡片内不再有按钮
                 （原底部的「增加当量」已移到头部右上） */}
