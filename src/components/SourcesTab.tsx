@@ -1,5 +1,5 @@
 import { matureFromRate } from "@/lib/ppp-uri";
-import { buildSourceImportUri } from "@/lib/source-hash";
+import { buildSourceImportUriSafe } from "@/lib/source-hash";
 import { query } from "@/lib/db";
 import { getSessionAddress, isAdmin } from "@/lib/session";
 import { hexEncode, plainIntro } from "@/lib/plain";
@@ -114,7 +114,11 @@ export default async function SourcesTab() {
       {rows.map((s, i) => {
         const rate = typeof s.rate === "string" && s.rate ? s.rate : null;
         const mirrors = mirrorsBySource.get(s.id) ?? [];
-        const importUri = buildSourceImportUri(s.url, s.sha256, rate, s.source_id, mirrors);
+        // Safe 版：镜像再多也不会让首页 500（超 2048 时从尾部退镜像），极端脏数据返回 null
+        const built = buildSourceImportUriSafe(s.url, s.sha256, rate, s.source_id, mirrors);
+        const importUri = built?.uri ?? "";
+        // 实际接入的镜像（可能被退掉几条）——加号按钮的「已有 N 个」与下一档价格按它算
+        const activeMirrors = built?.mirrors ?? [];
         const intro = plainIntro(s.description);
         const stats = toStatsView(statsList[i]);
         // 加备用域名：只有**提交者本人**或管理员（服务端判定，非 CSS 隐藏）；价格 = 下一条的斐波那契档
@@ -123,7 +127,7 @@ export default async function SourcesTab() {
           !!s.submitted_by_address &&
           s.submitted_by_address.toLowerCase() === address.toLowerCase();
         const canAddMirror = admin || isSubmitter;
-        const nextMirrorFee = mirrorFee(mirrors.length + 1);
+        const nextMirrorFee = mirrorFee(activeMirrors.length + 1);
         return (
           <article className="card" key={s.id} data-source-id={s.id}>
             {/* 头部行：左 = 名称 +（必要时）仅限成人徽标；右上角 = 「增加当量」加热按钮 */}
@@ -148,8 +152,16 @@ export default async function SourcesTab() {
                 .card-core align-items:stretch ⇒ 左侧地址块决定行高，右侧按钮伸满同高、上下沿对齐。
                 明文只在浏览器端 useEffect 解码（SSR HTML / RSC payload 无 ppp://） */}
             <div className="card-core">
-              <ImportUriRow code={hexEncode(importUri)} />
-              <ImportPlayerButton code={hexEncode(importUri)} />
+              {importUri ? (
+                <>
+                  <ImportUriRow code={hexEncode(importUri)} />
+                  <ImportPlayerButton code={hexEncode(importUri)} />
+                </>
+              ) : (
+                <p className="card-desc" data-testid="source-uri-unavailable">
+                  该源的导入地址暂时无法生成，请联系管理员。
+                </p>
+              )}
               {/* 加备用域名（v1.1 `m=`）：仅提交者本人 / 管理员渲染（服务端判定）；加号占位图标 */}
               {canAddMirror && (
                 <AddMirrorButton

@@ -1,8 +1,8 @@
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import QRCode from "qrcode";
-import { queryOne } from "@/lib/db";
-import { buildSourceImportUri } from "@/lib/source-hash";
+import { query, queryOne } from "@/lib/db";
+import { buildSourceImportUriSafe } from "@/lib/source-hash";
 import CopyImportButton from "./CopyImportButton";
 import { shouldRenderQr } from "./qr-limit";
 
@@ -80,15 +80,25 @@ export default async function ShortLinkPage({ params }: Params) {
   // ③ 只有 active 源才有短链（pending / archived / 已删 = 404）
   if (!row || row.status !== "active") notFound();
 
-  // ④ 拼当前导入地址（同一函数，卡片 / API / 短链三处同一口径）
-  let uri: string;
-  try {
-    uri = buildSourceImportUri(row.url, row.sha256, row.rate, row.source_id);
-  } catch (err) {
-    // 库里 source_id 形态与 buildSourceImportUri 的 SOURCE_ID_RE 不符（改算法那单须同步改 RE）
-    console.error("[short-link] 导入地址拼接失败:", err instanceof Error ? err.message : err);
+  // ④ 拼当前导入地址（同一函数，卡片 / API / 短链三处同一口径）——
+  //    备用域名必须一并带上，否则「短链给的地址」与「卡片上的地址」不一致。
+  //    用 Safe 版：镜像再多也不会让短链 500，只退掉尾部拼不进去的那几条。
+  const mirrorRows = await query<{ url: string }>(
+    "select url from source_mirrors where source_id = $1 and deleted_at is null order by position asc",
+    [row.id]
+  ).catch(() => [] as Array<{ url: string }>);
+  const built = buildSourceImportUriSafe(
+    row.url,
+    row.sha256,
+    row.rate,
+    row.source_id,
+    mirrorRows.map((m) => m.url)
+  );
+  if (!built) {
+    console.error("[short-link] 导入地址拼接失败（源地址或 id 非法）:", row.source_id);
     notFound();
   }
+  const uri = built.uri;
 
   // ⑤ 非导航请求：保持「短链 = 一次跳转」的语义，不进落地页
   if (!(await isNavigationRequest())) redirect(uri);

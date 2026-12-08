@@ -11,7 +11,8 @@
  *   `sources.mature` 两列均已 deprecated（保留但不再写入）。
  */
 import { query } from "@/lib/db";
-import { buildSourceImportUri } from "@/lib/source-hash";
+import { buildSourceImportUriSafe } from "@/lib/source-hash";
+import { mirrorsBySourceIds } from "@/lib/source-mirrors";
 import { matureFromRate, rateLabel } from "@/lib/ppp-uri";
 
 export const dynamic = "force-dynamic";
@@ -22,6 +23,7 @@ const HEADERS: Record<string, string> = {
 };
 
 type Row = {
+  id: number;
   name: string;
   /** 自动识别结果；NULL = 自动识别失败（清单里直接省略该字段，不输出 null）。 */
   protocol: string | null;
@@ -40,9 +42,11 @@ const HEX64_RE = /^[0-9a-f]{64}$/;
 export async function GET() {
   try {
     const rows = await query<Row>(
-      "select name, protocol, url, content_type, description, trust_weight, sha256, rate, source_id " +
+      "select id, name, protocol, url, content_type, description, trust_weight, sha256, rate, source_id " +
         "from sources where status = 'active' order by trust_weight desc, created_at desc, id asc"
     );
+    // 备用域名要与卡片 / 短链同一口径（否则清单给的 importUri 比页面上少 &m=）
+    const mirrors = await mirrorsBySourceIds(rows.map((r) => r.id));
     const body = {
       // 清单口径版本：跟规范文档的字段口径同步（v1.0.4 评级合并为 rate）。
       ppp: "1.0",
@@ -63,7 +67,14 @@ export async function GET() {
           sha256,
           // v1.1：`id` = 稳定源标识（与 importUri 的 `&id=` 同值，逐字相等）
           id: r.source_id,
-          importUri: buildSourceImportUri(r.url, sha256, rate, r.source_id),
+          importUri:
+            buildSourceImportUriSafe(
+              r.url,
+              sha256,
+              rate,
+              r.source_id,
+              mirrors.get(r.id) ?? []
+            )?.uri ?? "",
           rate,
           ratingLabel: rateLabel(rate),
           mature: matureFromRate(rate), // 派生视图，唯一真相源是 rate

@@ -5,7 +5,8 @@ import { assertBalance, chargeFee } from "@/lib/fuel-ledger";
 import { requireSession } from "@/lib/session";
 import { checkRateLimit, checkSubmitLimit } from "@/lib/ratelimit";
 import { validateSource, jsonError, jsonOk, jsonFail } from "@/lib/validate";
-import { buildSourceImportUri, computeSourceSha256 } from "@/lib/source-hash";
+import { buildSourceImportUri, buildSourceImportUriSafe, computeSourceSha256 } from "@/lib/source-hash";
+import { mirrorsBySourceIds } from "@/lib/source-mirrors";
 import { detectSource } from "@/lib/source-detect";
 import { autoRate } from "@/lib/auto-rate";
 import { duplicateSourceResponse, matureFromRate, rateLabel } from "@/lib/ppp-uri";
@@ -51,7 +52,7 @@ async function duplicateFromDb(urlNorm: string): Promise<Response> {
  * 行 → 对外条目：评级只有一个字段 `rate`（字母 a–x）；
  * `ratingLabel` / `mature` 都是 `rate` 的派生视图，`importUri` 的字母 = `rate`。
  */
-function toSourceEntry(r: SourceRow): Record<string, unknown> {
+function toSourceEntry(r: SourceRow, mirrors: string[] = []): Record<string, unknown> {
   const { trust_weight, sha256, rate: rawRate, protocol, content_type, source_id, ...rest } = r;
   const hash = typeof sha256 === "string" && HEX64_RE.test(sha256) ? sha256 : null;
   const rate = typeof rawRate === "string" && rawRate ? rawRate : null;
@@ -66,7 +67,8 @@ function toSourceEntry(r: SourceRow): Record<string, unknown> {
     ratingLabel: rateLabel(rate),
     sha256: hash,
     sourceId: source_id, // v1.1 稳定源标识（= importUri 的 `&id=`）
-    importUri: buildSourceImportUri(r.url, hash, rate, source_id),
+    importUri:
+      buildSourceImportUriSafe(r.url, hash, rate, source_id, mirrors)?.uri ?? "",
     hashComputed: hash !== null,
   };
 }
@@ -78,7 +80,8 @@ export async function GET() {
       "select id, name, protocol, url, content_type, description, risk_level, submitted_by_address, created_at, approved_at, trust_weight, sha256, rate, source_id " +
         "from sources where status = 'active' order by trust_weight desc, created_at desc, id asc"
     );
-    return jsonOk({ sources: rows.map(toSourceEntry) });
+    const mirrors = await mirrorsBySourceIds(rows.map((r) => r.id));
+    return jsonOk({ sources: rows.map((r) => toSourceEntry(r, mirrors.get(r.id) ?? [])) });
   } catch {
     return jsonError("数据库不可用", 500);
   }

@@ -11,7 +11,7 @@ import { query, withTransaction } from "./db";
 import { StarsError, type Tx } from "./stars";
 import { chargeFee } from "./fuel-ledger";
 import { mirrorFee } from "./fuel";
-import { computeSourceSha256 } from "./source-hash";
+import { computeSourceSha256, buildSourceImportUriSafe, MAX_MIRRORS } from "./source-hash";
 
 export type AddMirrorInput = {
   /** 站内源 id（`sources.id`，不是 `source_id` 稳定标识）。 */
@@ -44,9 +44,15 @@ export function validateMirrorUrl(raw: unknown): { ok: true; value: string } | {
 async function requireSourceForMirror(tx: Tx, sourceId: number) {
   const rows = await tx.query<{
     id: number;
-    submitted_by_address: string | null;
+    url: string;
     sha256: string | null;
-  }>("select id, submitted_by_address, sha256 from sources where id = $1", [sourceId]);
+    rate: string | null;
+    source_id: string;
+    submitted_by_address: string | null;
+  }>(
+    "select id, url, sha256, rate, source_id, submitted_by_address from sources where id = $1",
+    [sourceId]
+  );
   if (rows.length === 0) throw new StarsError("SOURCE_NOT_FOUND", 404, "源不存在");
   return rows[0];
 }
@@ -126,6 +132,34 @@ export async function addSourceMirror(
       if (dup.length > 0) throw new StarsError("MIRROR_EXISTS", 409, "该备用地址已存在");
 
       const position = existing + 1;
+      // 站点侧上限（协议层不设）：Kevin 定斐波那契 ≤20 条
+      if (position > MAX_MIRRORS) {
+        throw new StarsError(
+          "MIRROR_LIMIT",
+          400,
+          `每个源最多 ${MAX_MIRRORS} 个备用域名`
+        );
+      }
+      // 长度自检：先拿这条去拼一次地址，超过 2048 就不让付钱（付了却拼不出地址最坑）
+      const prev = await tx.query<{ url: string }>(
+        "select url from source_mirrors where source_id = $1 and deleted_at is null order by position asc",
+        [input.sourceId]
+      );
+      if (
+        buildSourceImportUriSafe(
+          source.url,
+          registered,
+          source.rate,
+          source.source_id,
+          [...prev.map((r) => r.url), url]
+        )?.mirrors.length !== prev.length + 1
+      ) {
+        throw new StarsError(
+          "MIRROR_TOO_LONG",
+          400,
+          "加入这条后导入地址会超过 2048 字符（二维码上限），请减少备用域名"
+        );
+      }
       const fee = mirrorFee(position);
 
       const charged = await chargeFee(tx, addr, {
@@ -180,4 +214,25 @@ export async function listSourceMirrors(sourceId: number): Promise<
     feePaid: Number(r.fee_paid),
     createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : r.created_at,
   }));
+}
+
+/**
+ * 批量取「源 → 有效备用地址列表」（按 position 升序）。
+ *
+ * 首页卡片、短链落地页、`/api/sources`、`/api/sources.json` 都要把 `&m=` 拼进 `importUri`，
+ * 否则「卡片上的地址」和「接口给的地址」不一致。一次查全表再分组，避免 N+1。
+ */
+export async function mirrorsBySourceIds(ids: number[]): Promise<Map<number, string[]>> {
+  const map = new Map<number, string[]>();
+  if (ids.length === 0) return map;
+  const rows = await query<{ source_id: number; url: string }>(
+    "select source_id, url from source_mirrors where deleted_at is null and source_id = any($1::int[]) order by source_id, position asc",
+    [ids]
+  );
+  for (const r of rows) {
+    const list = map.get(r.source_id) ?? [];
+    list.push(r.url);
+    map.set(r.source_id, list);
+  }
+  return map;
 }

@@ -547,6 +547,12 @@ export function rateForSource(url: string, rating: string | null = null): string
 export const IMPORT_URI_MAX = 2048;
 
 /**
+ * 站点侧的备用域名条数上限（Kevin 定：斐波那契计价、**最多 20 条**）。
+ * 协议层不设上限（只受整串 ≤2048 约束），这条是站点策略，防「付了钱却拼不出地址」。
+ */
+export const MAX_MIRRORS = 20;
+
+/**
  * 备用域名参数串（v1.1 §3.2：`&m=` 可重复、按声明顺序、**排在 `sha256` 之前**）。
  * 每个 `m` 必须是绝对 https、不含 fragment——与主地址同口径；非法即抛（不静默跳过）。
  */
@@ -605,3 +611,33 @@ export function buildSourceImportUri(
   return uri;
 }
 
+
+/**
+ * 「永不 500」版构建：备用域名可能把整串顶过 2048（或库里有历史脏值），
+ * 渲染层（首页卡片 / 短链落地页 / 清单 API）不能因此整页报错。
+ *
+ * 策略：先按 `MAX_MIRRORS` 截断，再**从尾部逐条退**，直到整串能被 `buildSourceImportUri`
+ * 接受；返回实际采用的镜像列表（`dropped` = 退掉的条数，调用方可据此提示）。
+ * 只有「连 0 条镜像都构建失败」（源地址 / id 本身非法）才返回 `null`。
+ */
+export function buildSourceImportUriSafe(
+  url: string,
+  sha256: string | null,
+  rate: string | null,
+  id: string,
+  mirrors: string[] = []
+): { uri: string; mirrors: string[]; dropped: number } | null {
+  const capped = mirrors.slice(0, MAX_MIRRORS);
+  for (let n = capped.length; n >= 0; n -= 1) {
+    try {
+      return {
+        uri: buildSourceImportUri(url, sha256, rate, id, capped.slice(0, n)),
+        mirrors: capped.slice(0, n),
+        dropped: mirrors.length - n,
+      };
+    } catch {
+      /* 继续减少，直到能拼出来 */
+    }
+  }
+  return null;
+}
