@@ -143,7 +143,7 @@ ALTER TABLE sources ADD COLUMN IF NOT EXISTS trust_weight numeric(20,6) NOT NULL
 
 -- 2) 账本：delta > 0 入账、< 0 质押流出；available = sum(delta)。
 --    unique(kind, ref) 部分唯一索引 = 幂等防双花的关键（deposit 的 ref = tx_hash）。
---    内部表名保留 star_ledger；用户可见口径统一为 TNT / Mt。
+--    内部表名保留 star_ledger；用户可见口径统一为 FUEL（展示名，2026-12-08 起）。
 CREATE TABLE IF NOT EXISTS star_ledger (
   id bigserial PRIMARY KEY,
   address text NOT NULL,
@@ -167,6 +167,8 @@ CREATE TABLE IF NOT EXISTS star_deposits (
   log_index int,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+-- 入账当时的兑换率（1 USDC = rate FUEL）。可空 = 老行没有记录；**只写不改**（历史不追溯）。
+ALTER TABLE star_deposits ADD COLUMN IF NOT EXISTS rate numeric;
 
 -- ── 成人标记（v0.8 §3.10 / §3.8）。
 --    幂等加列：连跑两次 npm run migrate 不报错（ADD COLUMN IF NOT EXISTS）。
@@ -203,29 +205,56 @@ END $ppp_rating_class$;
 --    故这里只保证列存在（避免建索引时列还没回填）。──
 ALTER TABLE sources ADD COLUMN IF NOT EXISTS url_norm text;
 
--- ── 稳定源标识（v1.1 §0.1 / §3.2 / §3.9）：sources.source_id = 导入深链里的 `&id=` 值。
---    规范口径：`^ppp_[a-z0-9]{10}$`（`ppp_` + 10 位小写字母 / 数字，共 14 字符），
---    源登记侧分配的**稳定不透明标识**；MUST NOT 由 URL / 域名 / 路径 / 内容哈希派生
---    （镜像替换会改域名，派生即失效）；跨内容版本与跨 URL 变更稳定 ——
---    管理员改 URL / 重算 sha256 / 重新发布一律**不动**本列。
---    生成：随机 40 bit（uuid 去横线 = hex，天然落在 [a-z0-9]），只给 NULL 行回填一次。
---    幂等：ADD COLUMN IF NOT EXISTS + 只 UPDATE NULL 行 + CREATE ... IF NOT EXISTS；
---    连跑两次 npm run migrate 不新增行、不重生成已有值。
-ALTER TABLE sources ADD COLUMN IF NOT EXISTS source_id text;
-UPDATE sources SET source_id = 'ppp_' || substr(replace(gen_random_uuid()::text,'-',''),1,10)
- WHERE source_id IS NULL;
--- 新 INSERT 不带 source_id 时由 DB 默认值生成一次（应用层无需参与，也绝不重复生成）。
-ALTER TABLE sources ALTER COLUMN source_id SET DEFAULT
-  'ppp_' || substr(replace(gen_random_uuid()::text,'-',''),1,10);
-ALTER TABLE sources ALTER COLUMN source_id SET NOT NULL;
-CREATE UNIQUE INDEX IF NOT EXISTS uq_sources_source_id ON sources (source_id);
--- 字符集硬约束：只允许规范形态（`ppp_` + 10 位小写字母 / 数字）。
+-- ── 稳定源标识（v1.2 §0.1 / §3.2 / §3.9）：sources.source_id = 导入深链里的 `&id=` 值。
+--    规范口径：`^[a-z0-9]{8}$`（8 位小写字母 / 数字、无前缀），源登记侧分配的**稳定不透明
+--    标识**；MUST **只依赖该源在登记库里的标识（本表主键 id）生成**，MUST NOT 由 URL / 域名 /
+--    路径 / 内容哈希 / 提交者地址派生 —— 镜像替换会改域名、源可转让换人维护、内容随版本变化、
+--    提交者常只是转载者，任何派生值都会漂移，漂移就把同一源拆成两个。
+--    实现：GENERATED ALWAYS AS (ppp_source_id(id)) STORED —— 由主键确定性派生，INSERT..RETURNING
+--    直接拿到终值，应用层不参与、也不会重复生成；跨内容版本与跨 URL 变更天然稳定
+--    （管理员改 URL / 重算 sha256 / 重新发布一律不动本列，因为 id 不变）。
+--    v1.1 旧形态（`ppp_` + 10 位）已作废：v1.2 起整列重算，旧值不保留（无兼容层）。
+--    幂等：函数 CREATE OR REPLACE + DO 块只在「列还不是生成列」时重建；连跑两次不重复执行。
+CREATE OR REPLACE FUNCTION ppp_source_id(p_id bigint) RETURNS text
+LANGUAGE plpgsql IMMUTABLE STRICT AS $ppp_sid_fn$
+DECLARE
+  v bigint;
+  s text := '';
+  d int;
+  alpha text := '0123456789abcdefghijklmnopqrstuvwxyz';
+BEGIN
+  -- 用 md5(id) 的前 48 位做基数，转 8 位 base36（字母表 [0-9a-z] ⊂ [a-z0-9]，规范允许）。
+  v := ('x' || substr(md5(p_id::text), 1, 12))::bit(48)::bigint;
+  FOR i IN 1..8 LOOP
+    d := (v % 36)::int;
+    s := substr(alpha, d + 1, 1) || s;
+    v := v / 36;
+  END LOOP;
+  RETURN s;
+END $ppp_sid_fn$;
+
 DO $ppp_source_id$ BEGIN
+  -- 只在旧形态（普通列 / 旧约束）存在时迁移一次；已是生成列就跳过。
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+     WHERE table_schema = current_schema()
+       AND table_name = 'sources'
+       AND column_name = 'source_id'
+       AND is_generated <> 'ALWAYS'
+  ) THEN
+    ALTER TABLE sources DROP CONSTRAINT IF EXISTS sources_source_id_check;
+    DROP INDEX IF EXISTS uq_sources_source_id;
+    ALTER TABLE sources DROP COLUMN source_id;
+    ALTER TABLE sources ADD COLUMN source_id text
+      GENERATED ALWAYS AS (ppp_source_id(id)) STORED;
+    ALTER TABLE sources ALTER COLUMN source_id SET NOT NULL;
+  END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'sources_source_id_check') THEN
     ALTER TABLE sources ADD CONSTRAINT sources_source_id_check
-      CHECK (source_id ~ '^ppp_[a-z0-9]{10}$');
+      CHECK (source_id ~ '^[a-z0-9]{8}$');
   END IF;
 END $ppp_source_id$;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_sources_source_id ON sources (source_id);
 
 -- 4) 每地址对每个源的质押额（撤回即减少，随时可撤，Star 不消耗）。
 CREATE TABLE IF NOT EXISTS source_stakes (
@@ -269,3 +298,58 @@ CREATE TABLE IF NOT EXISTS player_votes (
   PRIMARY KEY (address, player_id)
 );
 CREATE INDEX IF NOT EXISTS idx_player_votes_player ON player_votes (player_id);
+
+-- ── 运行时可配置项（settings，2026-12-08 阶段 A）：key → value 单表。──
+-- 当前唯一项：`fuel_usdc_rate` = 1 USDC 兑换多少 FUEL（正整数，后台可改）。
+-- 种子只在 key 缺失时写入（ON CONFLICT DO NOTHING）：连跑两次 npm run migrate
+-- **不覆盖**管理员改过的人工值（硬验收 2）。
+CREATE TABLE IF NOT EXISTS settings (
+  key text PRIMARY KEY,
+  value text NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+INSERT INTO settings (key, value) VALUES ('fuel_usdc_rate', '1000')
+ ON CONFLICT (key) DO NOTHING;
+
+-- ── 源的备用地址（source_mirrors，阶段 A 数据层；UI 属后一阶段）。──
+-- 每条备用地址按斐波那契计费（第 n 个 = fib(n+1) FUEL，见 src/lib/fuel.ts#mirrorFee），
+-- 扣费写 star_ledger(kind='mirror_fee', ref='mirror:<source_id>:<position>')，
+-- unique(source_id, position) 与该 ref 的 unique(kind, ref) 双重防重复扣。
+-- **扣了就扣**：删备域不退费（本阶段只有新增接口，删除留 soft-delete 列 deleted_at）。
+CREATE TABLE IF NOT EXISTS source_mirrors (
+  id bigserial PRIMARY KEY,
+  source_id int NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+  url text NOT NULL,
+  position int NOT NULL,
+  fee_paid numeric(20,6) NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  deleted_at timestamptz,
+  UNIQUE (source_id, position)
+);
+CREATE INDEX IF NOT EXISTS idx_source_mirrors_source ON source_mirrors (source_id) WHERE deleted_at IS NULL;
+
+-- ── 源统计（CR-源统计stats能力与日更口径 §3.2，2026-12-08）：每源一行，**惰性计算**。──
+-- 口径：
+--   · `as_of` = 上游数据观测时刻（L0 取文档 generatedAt/updatedAt；L1 取插件返回的 asOf），
+--     **绝不填当前时间**；拿不到就不写行（或保留旧行）。
+--   · `captured_at` = 本站**上次成功**写入的时刻（限流依据：24h 内直接返回，不再打上游）。
+--   · `attempts` / `last_attempt_at` / `failed` 只服务于限流与 stale：
+--     抢锁 = `update ... where last_attempt_at is null or last_attempt_at < now() - interval '1 hour'`；
+--     连续 2 次失败且 24h 内 → 当天不再打上游；失败只置 `failed = true`（保留旧数值）。
+--   · `null` 与 `0` 严格区分：null = 拿不到（禁止编数），0 = 确实没有。
+-- 幂等：CREATE TABLE IF NOT EXISTS；连跑两次 npm run migrate 不报错、不改已有行。
+CREATE TABLE IF NOT EXISTS source_stats (
+  source_id int PRIMARY KEY REFERENCES sources(id) ON DELETE CASCADE,
+  as_of timestamptz NOT NULL,
+  items int,
+  episodes int,
+  daily_new int,
+  daily_new_episodes int,
+  confidence_items text NOT NULL CHECK (confidence_items IN ('exact','estimate')),
+  confidence_daily text NOT NULL CHECK (confidence_daily IN ('exact','estimate')),
+  algo_note text,
+  captured_at timestamptz NOT NULL DEFAULT now(),
+  attempts int NOT NULL DEFAULT 0,
+  last_attempt_at timestamptz,
+  failed boolean NOT NULL DEFAULT false
+);

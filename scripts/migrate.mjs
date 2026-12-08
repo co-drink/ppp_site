@@ -275,7 +275,7 @@ const s = sidStats.rows[0];
 if (s.nulls !== 0) throw new Error(`sources.source_id 仍有 ${s.nulls} 行 NULL`);
 if (s.distincts !== s.total) throw new Error("sources.source_id 存在重复值");
 console.log(
-  `sources.source_id 列：存在（NOT NULL，默认值=随机 40bit；${
+  `sources.source_id 列：存在（NOT NULL，GENERATED ALWAYS AS ppp_source_id(id) STORED；${
     sidCol.rows[0].is_nullable === "NO" ? "已置 NOT NULL" : "未置 NOT NULL！"
   }）`
 );
@@ -337,6 +337,37 @@ for (const r of stars.rows) {
 if (!stars.rows.some((r) => r.table_name === "sources" && r.column_name === "trust_weight")) {
   throw new Error("sources.trust_weight 缺失");
 }
+
+// ── 阶段 A（2026-12-08）：settings / star_deposits.rate / source_mirrors —— 只读校验。──
+// **只读不写**：连跑两次 npm run migrate 输出逐字一致；`fuel_usdc_rate` 的种子是
+// ON CONFLICT DO NOTHING，人工改过的值这里打印的仍是改后的值（硬验收 2：不被重置）。
+const fuelRateSeed = await client.query("select value from settings where key = $1", [
+  "fuel_usdc_rate",
+]);
+if (!fuelRateSeed.rows.length) throw new Error("settings.fuel_usdc_rate 种子缺失");
+console.log(
+  `settings.fuel_usdc_rate：存在（当前值=${fuelRateSeed.rows[0].value}；种子 ON CONFLICT DO NOTHING，不覆盖人工值）`
+);
+const depRateCol = await client.query(
+  "select column_name, is_nullable from information_schema.columns " +
+    "where table_schema = 'public' and table_name = 'star_deposits' and column_name = 'rate'"
+);
+if (!depRateCol.rows.length) throw new Error("star_deposits.rate 缺失");
+console.log(
+  `star_deposits.rate 列：存在（${depRateCol.rows[0].is_nullable === "YES" ? "可空" : "NOT NULL"},记录入账当时的兑换率）`
+);
+const mirrorTbl = await client.query(
+  "select tablename from pg_tables where schemaname = 'public' and tablename = 'source_mirrors'"
+);
+if (!mirrorTbl.rows.length) throw new Error("source_mirrors 缺失");
+const mirrorUq = await client.query(
+  "select indexname from pg_indexes where schemaname = 'public' and tablename = 'source_mirrors' " +
+    "and indexdef like '%UNIQUE%'"
+);
+if (!mirrorUq.rows.length) throw new Error("source_mirrors 唯一索引缺失");
+console.log(
+  `source_mirrors 表：存在（${mirrorUq.rows.map((r) => r.indexname).join(", ")}；fee_paid = 该条实付 FUEL）`
+);
 
 await client.end();
 console.log("migrate 完成");

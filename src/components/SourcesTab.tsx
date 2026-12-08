@@ -8,8 +8,36 @@ import ImportPlayerButton from "@/components/ImportPlayerButton";
 import ImportUriRow from "@/components/ImportUriRow";
 import OriginalUrlRow from "@/components/OriginalUrlRow";
 import PublisherMeta from "@/components/PublisherMeta";
+import ShortLinkRow from "@/components/ShortLinkRow";
 import StakeButton from "@/components/StakeButton";
+import SourceStatsRow, { type SourceStatsView } from "@/components/SourceStatsRow";
+import { getSourceStats, type SourceStats } from "@/lib/source-stats";
 import SubmitTrigger from "@/components/SubmitTrigger";
+
+/** `asOf` 人读格式（服务端按 Asia/Shanghai 固定，避免 SSR / 客户端时区差异）。 */
+const AS_OF_FMT = new Intl.DateTimeFormat("zh-CN", {
+  timeZone: "Asia/Shanghai",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+
+/** 服务端统计 → 展示视图（`items` 为 null 时整行不显示，交给组件兜底）。 */
+function toStatsView(st: SourceStats | null): SourceStatsView | null {
+  if (!st) return null;
+  return {
+    items: st.items,
+    dailyNew: st.dailyNew,
+    confidenceItems: st.confidenceItems,
+    confidenceDaily: st.confidenceDaily,
+    algoNote: st.algoNote,
+    asOfText: AS_OF_FMT.format(new Date(st.asOf)),
+    failed: st.failed,
+  };
+}
 
 type SourceRow = {
   id: number;
@@ -40,8 +68,8 @@ type SourceRow = {
  *
  * 满宽卡片排版（Kevin 2026-12-07 定）：头部行（名称 + 仅限成人徽标，**右上角**是「增加当量」
  * 加热按钮）→ 描述行 → 核心行（地址全文 + 复制 + 导入按钮同一行，左右等高对齐）→ 底部弱化行
- * `发布者 {掩码地址|匿名提交} · {相对时间}` + `原始地址` + 复制（`PublisherMeta`），
- * **底部行之后不再有任何按钮**（「增加当量」已在头部右上）。
+ * `发布者 {掩码地址|匿名提交} · {相对时间}` + `原始地址` + 复制 + `短链 love3p.com/<sourceId>`
+ * （纯文本 + 点击复制），**底部行之后不再有任何按钮**（「增加当量」已在头部右上）。
  */
 export default async function SourcesTab() {
   const rows = await query<SourceRow>(
@@ -49,6 +77,11 @@ export default async function SourcesTab() {
       "from sources where status = 'active' order by trust_weight desc, created_at desc, id asc"
   );
   const address = await getSessionAddress();
+  // 源统计（CR-源统计stats能力与日更口径 §3.3）：**服务端**惰性取，绝不从浏览器打上游。
+  // 单源失败返回 null（该卡不显示统计行），一个源出错不影响整页。
+  const statsList = await Promise.all(
+    rows.map((s) => getSourceStats(s.id).catch(() => null))
+  );
   // 管理员编辑入口：**服务端判定**，非管理员连元素都不渲染（不是 CSS 隐藏），
   // 所以未登录 SSR HTML / RSC payload 里绝不出现 data-testid="source-admin-edit"。
   const admin = isAdmin(address);
@@ -66,10 +99,11 @@ export default async function SourcesTab() {
 
   return (
     <div className="card-list card-list-sources" data-testid="sources-list">
-      {rows.map((s) => {
+      {rows.map((s, i) => {
         const rate = typeof s.rate === "string" && s.rate ? s.rate : null;
         const importUri = buildSourceImportUri(s.url, s.sha256, rate, s.source_id);
         const intro = plainIntro(s.description);
+        const stats = toStatsView(statsList[i]);
         return (
           <article className="card" key={s.id} data-source-id={s.id}>
             {/* 头部行：左 = 名称 +（必要时）仅限成人徽标；右上角 = 「增加当量」加热按钮 */}
@@ -110,6 +144,8 @@ export default async function SourcesTab() {
                 </a>
               )}
             </div>
+            {/* 统计行（CR §3.3）：片总量 · 今日 +N，行尾常驻「统计说明」；items 为 null 时组件自己返回 null */}
+            {stats && <SourceStatsRow stats={stats} />}
             {/* 底部弱化行：发布者 · 相对时间 + 原始地址 + 复制；此行之后卡片内不再有按钮
                 （原底部的「增加当量」已移到头部右上） */}
             <div className="card-foot">
@@ -121,6 +157,8 @@ export default async function SourcesTab() {
               />
               {/* 原始地址行：单行省略、无展开、纯图标复制（弱于上面的核心行） */}
               <OriginalUrlRow code={hexEncode(s.url)} />
+              {/* 可见短链：love3p.com/<sourceId> 纯文本 + 点击复制（整段放不下就换行，不缩字） */}
+              <ShortLinkRow code={hexEncode(`love3p.com/${s.source_id}`)} />
             </div>
           </article>
         );

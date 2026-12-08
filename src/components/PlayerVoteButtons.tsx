@@ -22,7 +22,7 @@ type Props = {
 /**
  * 播放器三态投票（点赞 / 点踩 / 未选择，两者互斥）。
  * 只调 `POST /api/players/[id]/vote`：同一选项再点 → 传 `cancel` 回到未选择。
- * **不涉 TNT 账本**（不扣余额、不写 star_ledger）。
+ * **不涉 FUEL 账本**（不扣余额、不写 star_ledger）。
  * 成功后 `router.refresh()` 让服务端的计数与高亮重渲染。
  */
 export default function PlayerVoteButtons({ playerId, heat, cool, mine, address }: Props) {

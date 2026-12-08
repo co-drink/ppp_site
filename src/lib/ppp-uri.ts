@@ -35,8 +35,8 @@ const RAW_SPACE_RE = /[\u0000-\u0020\u007f]/;
 const PORT_RE = /^\d{1,5}$/;
 const IPV6_LITERAL_RE = /^\[[0-9A-Fa-f:.]+\]$/;
 const HEX64_RE = /^[0-9a-f]{64}$/;
-/** v1.1 `sourceId`（§0.1 / §3.2）：`ppp_` + 10 位小写字母 / 数字，共 14 字符。 */
-const SOURCE_ID_RE = /^ppp_[a-z0-9]{10}$/;
+/** v1.2 `sourceId`（§0.1 / §3.2）：8 位小写字母 + 数字、无前缀。 */
+const SOURCE_ID_RE = /^[a-z0-9]{8}$/;
 
 /** 必须按 IPv4 网段拦下的保留地址（base, prefix）。 */
 const BLOCKED_V4: Array<[number, number]> = [
@@ -400,7 +400,7 @@ export type BuildImportOptions = {
   /** 内容哈希（64 位小写 hex）；给了才追加 `&sha256=`。 */
   sha256?: string | null;
   /**
-   * 稳定源标识 `sourceId`（v1.1 §3.2，`^ppp_[a-z0-9]{10}$`）：给了才追加 `&id=`。
+   * 稳定源标识 `sourceId`（v1.2 §3.2，`^[a-z0-9]{8}$`）：给了才追加 `&id=`。
    * 只用于**已登记源**发链；站点外的协议形态示例不要编造值。
    */
   id?: string | null;
@@ -421,7 +421,7 @@ export type ParsedImportUri = {
   /** 内容哈希（无则 null）。 */
   sha256: string | null;
   /**
-   * 稳定源标识 `sourceId`（v1.1，`^ppp_[a-z0-9]{10}$`；无则 null）。
+   * 稳定源标识 `sourceId`（v1.2，`^[a-z0-9]{8}$`；无则 null）。
    * 只用于播放器本地「新增 / 更新」判定，**不参与**信任 / 评级 / 风险判定。
    */
   id: string | null;
@@ -466,7 +466,7 @@ export function buildImportUri(httpsUrl: string, opts: BuildImportOptions = {}):
   let srcId = '';
   if (id !== null && id !== undefined) {
     if (typeof id !== 'string' || !SOURCE_ID_RE.test(id)) {
-      throwInvalid('id 必须是源登记侧分配的 sourceId（^ppp_[a-z0-9]{10}$）');
+      throwInvalid('id 必须是源登记侧分配的 sourceId（^[a-z0-9]{8}$）');
     }
     srcId = `&id=${id}`;
   }
@@ -553,13 +553,13 @@ export function parseImportUri(pppUri: string): ParsedImportUri {
       if (!HEX64_RE.test(rawHash)) throwInvalid('sha256 必须是 64 位小写 hex');
       sha256 = rawHash;
     }
-    // `id`（v1.1）：可选；格式非法 / 空值 / 同一深链内矛盾重复值 → BAD_PARAM（复用既有码）。
+    // `id`（v1.2）：可选；格式非法 / 空值 / 同一深链内矛盾重复值 → BAD_PARAM（复用既有码）。
     const ids = params.getAll('id');
     let id: string | null = null;
     if (ids.length) {
       const first = ids[0];
       if (!SOURCE_ID_RE.test(first)) {
-        throwInvalid(`id 必须是 ^ppp_[a-z0-9]{10}$（v1.1 稳定源标识 sourceId），实际「${first}」`);
+        throwInvalid(`id 必须是 ^[a-z0-9]{8}$（v1.2 稳定源标识 sourceId），实际「${first}」`);
       }
       if (ids.some((value) => value !== first)) {
         throwInvalid('同一深链内的 id 出现矛盾重复值');

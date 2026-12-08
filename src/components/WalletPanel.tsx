@@ -11,7 +11,7 @@ type Deposit = {
   txHash: string;
   usdcAmount: number;
   stars: number;
-  tnt?: number; // 与 stars 同值的 TNT 口径新字段（stars 保留给旧调用方）
+  tnt?: number; // 与 stars 同值的 FUEL 口径新字段（stars 保留给旧调用方）
   blockNumber: number | null;
   logIndex: number | null;
   createdAt: string;
@@ -39,8 +39,8 @@ const ERROR_TEXT: Record<string, string> = {
   TX_ALREADY_CLAIMED: "这笔交易已经入账过了",
   TREASURY_NOT_CONFIGURED: "收款地址未配置",
   RPC_UNAVAILABLE: "链节点暂不可用，请稍后再试",
-  INSUFFICIENT_BALANCE: "可用 TNT 不足",
-  INSUFFICIENT_STAKE: "该源上已加热的 TNT 不足",
+  INSUFFICIENT_BALANCE: "可用 FUEL 不足",
+  INSUFFICIENT_STAKE: "该源上已加热的 FUEL 不足",
   INVALID_AMOUNT: "金额必须是正数且最多 6 位小数",
   SOURCE_NOT_FOUND: "源不存在",
   INVALID_ID: "源 id 不合法",
@@ -68,7 +68,16 @@ function fmtTime(iso: string): string {
  * /wallet 主体（客户端）：余额卡片 + 充值区 + 我的加热（可冷却）+ 最近充值。
  * 未登录时余额/加热/充值记录给出「连接钱包」引导，充值区照常可见（可先粘贴 tx hash）。
  */
-export default function WalletPanel({ address, treasury }: { address: string | null; treasury: string }) {
+export default function WalletPanel({
+  address,
+  treasury,
+  fuelRate = 1000,
+}: {
+  address: string | null;
+  treasury: string;
+  /** 当前兑换率（1 USDC = fuelRate FUEL）；由 /wallet 服务端读 settings 后传入。 */
+  fuelRate?: number;
+}) {
   const router = useRouter();
   const [me, setMe] = useState<Me | null>(null);
   const [loadErr, setLoadErr] = useState<string | null>(null);
@@ -138,7 +147,7 @@ export default function WalletPanel({ address, treasury }: { address: string | n
         });
         return;
       }
-      setDepositMsg({ kind: "ok", text: `入账成功：+${json.credited} Mt TNT，当前可用 ${json.balance} Mt TNT` });
+      setDepositMsg({ kind: "ok", text: `入账成功：+${json.credited} FUEL，当前可用 ${json.balance} FUEL` });
       setTxHash("");
       await load();
     } catch {
@@ -167,7 +176,7 @@ export default function WalletPanel({ address, treasury }: { address: string | n
         });
         return;
       }
-      setStakeMsg({ kind: "ok", text: `已为「${sourceName}」降低了 ${amount} Mt TNT 当量的辐射值。` });
+      setStakeMsg({ kind: "ok", text: `已为「${sourceName}」降低了 ${amount} FUEL 当量的辐射值。` });
       setStakeInput((m) => ({ ...m, [sourceId]: "" }));
       await load();
       router.refresh();
@@ -185,16 +194,16 @@ export default function WalletPanel({ address, treasury }: { address: string | n
       {/* ── 余额卡片 ── */}
       <div className="wallet-cards">
         <div className="wallet-card" data-testid="balance-available">
-          <div className="label">可用 TNT</div>
-          <div className="value">{me ? `${me.available} Mt TNT` : "—"}</div>
+          <div className="label">可用 FUEL</div>
+          <div className="value">{me ? `${me.available} FUEL` : "—"}</div>
         </div>
         <div className="wallet-card" data-testid="balance-staked">
           <div className="label">已加热</div>
-          <div className="value">{me ? `${me.staked} Mt TNT` : "—"}</div>
+          <div className="value">{me ? `${me.staked} FUEL` : "—"}</div>
         </div>
         <div className="wallet-card" data-testid="balance-total">
           <div className="label">总计</div>
-          <div className="value">{me ? `${me.total} Mt TNT` : "—"}</div>
+          <div className="value">{me ? `${me.total} FUEL` : "—"}</div>
         </div>
       </div>
       {needLogin && (
@@ -210,9 +219,9 @@ export default function WalletPanel({ address, treasury }: { address: string | n
 
       {/* ── 充值区 ── */}
       <section className="card" style={{ marginBottom: 22 }}>
-        <h3 style={{ margin: 0, fontSize: 16 }}>充值 · 加热用 TNT</h3>
+        <h3 style={{ margin: 0, fontSize: 16 }}>充值 · 加热用 FUEL</h3>
         <p className="chain-hint">
-          链：Base 主网（chainId 8453） · 币种：USDC（6 位小数） · 汇率：1 USDC = 1 Mt TNT · TNT 加热到源上随时可冷却，不消耗。
+          链：Base 主网（chainId 8453） · 币种：USDC（6 位小数） · 汇率：1 USDC = {fuelRate} FUEL · FUEL 加热到源上随时可冷却，不消耗。
         </p>
         <div className="addr-box" data-testid="treasury-address">
           <span className="chain-hint" style={{ margin: 0 }}>
@@ -271,7 +280,7 @@ export default function WalletPanel({ address, treasury }: { address: string | n
             {me.stakes.map((s) => (
               <div className="stake-row" key={s.sourceId}>
                 <span className="grow">
-                  {s.sourceName} · <span className="amount">{s.amount} Mt TNT</span>
+                  {s.sourceName} · <span className="amount">{s.amount} FUEL</span>
                 </span>
                 <input
                   type="text"
@@ -315,7 +324,7 @@ export default function WalletPanel({ address, treasury }: { address: string | n
           <div className="deposit-list" data-testid="deposits-list">
             {me.deposits.map((d) => (
               <div className="deposit-item" key={d.txHash}>
-                <span style={{ color: "var(--green)", fontWeight: 600 }}>+{d.tnt ?? d.stars} Mt TNT</span>
+                <span style={{ color: "var(--green)", fontWeight: 600 }}>+{d.tnt ?? d.stars} FUEL</span>
                 <span>USDC {d.usdcAmount}</span>
                 <code title={d.txHash}>{shortAddress(d.txHash) ?? d.txHash}</code>
                 <span>{fmtTime(d.createdAt)}</span>

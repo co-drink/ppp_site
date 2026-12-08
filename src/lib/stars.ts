@@ -5,8 +5,8 @@
 //   · 链上回执只用于「验证一笔充值」，且 from 必须等于当前会话地址；
 //   · 本模块不碰私钥、不代签、不缓存任何链上数据。
 import { randomUUID } from "node:crypto";
-import { formatUnits } from "viem";
 import { query, queryOne, withTransaction } from "./db";
+import { getFuelRate } from "./settings";
 
 export const USDC_DECIMALS = 6;
 
@@ -69,7 +69,7 @@ export function parseAmount(raw: unknown): { ok: true; value: string } | { ok: f
   return { ok: true, value: fromMicro(micro) };
 }
 
-type Tx = { query: typeof query };
+export type Tx = { query: typeof query };
 
 /** available = 账本 sum(delta)。**唯一**的余额来源。 */
 export async function getBalance(address: string): Promise<number> {
@@ -114,16 +114,17 @@ export async function recomputeTrustWeight(sourceId: number): Promise<number> {
   return recomputeWith({ query }, sourceId);
 }
 
-/** USDC（6 位小数的链上整数）→ Star 数量字符串，1 USDC = 1 Star。 */
-export function usdcToStars(amount: bigint): string {
-  return formatUnits(amount, USDC_DECIMALS);
+/** USDC（6 位小数）→ FUEL 数量字符串（= usdc × rate，整数微单位乘法，**不经过浮点**）。 */
+export function usdcToFuel(usdcAmount: string, rate: number): string {
+  const micro = toMicro(usdcAmount);
+  if (micro <= BigInt(0)) return "0.000000";
+  return fromMicro(micro * BigInt(rate));
 }
 
 export type CreditDepositInput = {
   address: string;
   txHash: string;
   usdcAmount: string; // 6 位小数字符串
-  stars: string; // 6 位小数字符串，1 USDC = 1 Star
   chainId: number;
   blockNumber: number;
   logIndex: number;
@@ -131,31 +132,40 @@ export type CreditDepositInput = {
 
 /**
  * 入账一笔已验证的充值（单事务）：
- *   star_deposits(tx_hash 主键) → star_ledger(unique(kind, ref)) → 余额。
+ *   star_deposits(tx_hash 主键，含入账当时的 rate) → star_ledger(unique(kind, ref)) → 余额。
+ * FUEL 数 = usdcAmount × rate（rate 从 settings 读，后台可改），numeric 精确乘法：
+ * 先把 USDC 的 6 位小数转成整数微单位（BigInt），乘以整数 rate，再格式化回 6 位小数。
  * 任一唯一键冲突即回滚并抛 409 TX_ALREADY_CLAIMED —— 防双花的关键。
  */
 export async function creditDeposit(
   input: CreditDepositInput
-): Promise<{ credited: number; balance: number }> {
+): Promise<{ credited: number; balance: number; rate: number }> {
   const address = input.address.toLowerCase();
+  const micro = toMicro(input.usdcAmount);
+  if (micro <= BigInt(0)) {
+    throw new StarsError("INVALID_AMOUNT", 400, "充值金额必须大于 0");
+  }
+  const rate = await getFuelRate();
+  const stars = fromMicro(micro * BigInt(rate));
   try {
     const balance = await withTransaction(async (tx) => {
       await tx.query(
-        "insert into star_deposits (tx_hash, address, usdc_amount, stars, chain_id, block_number, log_index) " +
-          "values ($1, $2, $3::numeric, $4::numeric, $5, $6, $7)",
+        "insert into star_deposits (tx_hash, address, usdc_amount, stars, chain_id, block_number, log_index, rate) " +
+          "values ($1, $2, $3::numeric, $4::numeric, $5, $6, $7, $8::numeric)",
         [
           input.txHash.toLowerCase(),
           address,
           input.usdcAmount,
-          input.stars,
+          stars,
           input.chainId,
           input.blockNumber,
           input.logIndex,
+          rate,
         ]
       );
       await tx.query(
         "insert into star_ledger (address, delta, kind, ref) values ($1, $2::numeric, 'deposit', $3)",
-        [address, input.stars, input.txHash.toLowerCase()]
+        [address, stars, input.txHash.toLowerCase()]
       );
       const rows = await tx.query<{ v: string }>(
         "select coalesce(sum(delta), 0)::text as v from star_ledger where address = $1",
@@ -163,7 +173,7 @@ export async function creditDeposit(
       );
       return Number(rows[0]?.v ?? "0");
     });
-    return { credited: Number(input.stars), balance };
+    return { credited: Number(stars), balance, rate };
   } catch (err) {
     if ((err as { code?: string }).code === "23505") {
       throw new StarsError("TX_ALREADY_CLAIMED", 409, "该交易已入账", { txHash: input.txHash });
@@ -172,8 +182,8 @@ export async function creditDeposit(
   }
 }
 
-/** 把当前地址锁进同一事务（同地址的质押/撤回串行，防并发超支）。 */
-async function lockAddress(tx: Tx, address: string): Promise<void> {
+/** 把当前地址锁进同一事务（同地址的质押/撤回/扣费串行，防并发超支）。 */
+export async function lockAddress(tx: Tx, address: string): Promise<void> {
   await tx.query("select pg_advisory_xact_lock(hashtext($1))", [`ppp:star:${address}`]);
 }
 
@@ -204,7 +214,7 @@ export async function stakeStars(
       );
       const availableMicro = toMicro(bal[0]?.v ?? "0");
       if (availableMicro < micro) {
-        throw new StarsError("INSUFFICIENT_BALANCE", 400, "可用 TNT 不足", {
+        throw new StarsError("INSUFFICIENT_BALANCE", 400, "可用 FUEL 不足", {
           available: Number(fromMicro(availableMicro)),
           requested: Number(amount),
         });
@@ -260,7 +270,7 @@ export async function unstakeStars(
       );
       const heldMicro = toMicro(held[0]?.v ?? "0");
       if (heldMicro < micro) {
-        throw new StarsError("INSUFFICIENT_STAKE", 400, "该源上已加热的 TNT 不足", {
+        throw new StarsError("INSUFFICIENT_STAKE", 400, "该源上已加热的 FUEL 不足", {
           staked: Number(fromMicro(heldMicro)),
           requested: Number(amount),
         });

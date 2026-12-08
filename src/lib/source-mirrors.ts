@@ -1,0 +1,143 @@
+// 源的备用地址（source_mirrors）—— 阶段 A：**数据层接口**，UI 后一阶段。
+//
+// 权限：只有**提交者本人**（`sources.submitted_by_address`，即提交该源的钱包地址）
+//       或管理员可以加备用地址；其他人一律 403。
+// 计费：第 n 条（n = 现有条数 + 1）= `mirrorFee(n)` FUEL，见 `@/lib/fuel`；
+//       扣费与插行在**同一事务**：权限/余额/唯一键任一失败 → 整体 ROLLBACK。
+// 幂等：`star_ledger.ref = 'mirror:<sourceId>:<position>'`（unique(kind, ref)）
+//       + `unique(source_id, position)`，并发/重试都不可能重复扣。
+// **扣了就扣**：删除备域不退费（本模块不提供删除，`deleted_at` 留给后一阶段软删）。
+import { query, withTransaction } from "./db";
+import { StarsError, type Tx } from "./stars";
+import { chargeFee } from "./fuel-ledger";
+import { mirrorFee } from "./fuel";
+
+export type AddMirrorInput = {
+  /** 站内源 id（`sources.id`，不是 `source_id` 稳定标识）。 */
+  sourceId: number;
+  url: string;
+  /** 是否管理员（路由层用 isAdmin 判好传进来）。 */
+  admin: boolean;
+};
+
+export type AddMirrorResult = {
+  id: number;
+  sourceId: number;
+  url: string;
+  position: number;
+  feePaid: number;
+  balance: number;
+};
+
+const URL_MAX = 500;
+
+/** 备用地址格式：https:// 开头、≤500 字（与源原始地址同一硬线）。 */
+export function validateMirrorUrl(raw: unknown): { ok: true; value: string } | { ok: false; error: string } {
+  const url = typeof raw === "string" ? raw.trim() : "";
+  if (!url) return { ok: false, error: "备用地址必填" };
+  if (url.length > URL_MAX) return { ok: false, error: `备用地址不超过 ${URL_MAX} 字` };
+  if (!/^https:\/\//.test(url)) return { ok: false, error: "备用地址必须以 https:// 开头" };
+  return { ok: true, value: url };
+}
+
+async function requireSourceForMirror(tx: Tx, sourceId: number) {
+  const rows = await tx.query<{ id: number; submitted_by_address: string | null }>(
+    "select id, submitted_by_address from sources where id = $1",
+    [sourceId]
+  );
+  if (rows.length === 0) throw new StarsError("SOURCE_NOT_FOUND", 404, "源不存在");
+  return rows[0];
+}
+
+async function countMirrors(tx: Tx, sourceId: number): Promise<number> {
+  const rows = await tx.query<{ n: number }>(
+    "select count(*)::int as n from source_mirrors where source_id = $1 and deleted_at is null",
+    [sourceId]
+  );
+  return Number(rows[0]?.n ?? 0);
+}
+
+/**
+ * 给某个源加一条备用地址（单事务）：
+ *   权限（提交者本人 / 管理员）→ 现有条数 → 价格 = mirrorFee(n+1) → 扣费 → 插入备域行。
+ * 返回新行 id / position / 实付 / 扣后余额；余额不足抛 400、无权限 403、源不存在 404。
+ */
+export async function addSourceMirror(
+  address: string,
+  input: AddMirrorInput
+): Promise<AddMirrorResult> {
+  const addr = address.toLowerCase();
+  const urlCheck = validateMirrorUrl(input.url);
+  if (!urlCheck.ok) throw new StarsError("INVALID_MIRROR_URL", 400, urlCheck.error);
+  const url = urlCheck.value;
+
+  try {
+    return await withTransaction(async (tx) => {
+      const source = await requireSourceForMirror(tx, input.sourceId);
+
+      const author = (source.submitted_by_address ?? "").trim().toLowerCase();
+      if (!input.admin && author !== addr) {
+        throw new StarsError(
+          "FORBIDDEN",
+          403,
+          "只有该源的提交者本人或管理员可以添加备用地址"
+        );
+      }
+
+      const existing = await countMirrors(tx, input.sourceId);
+      const position = existing + 1;
+      const fee = mirrorFee(position);
+
+      const charged = await chargeFee(tx, addr, {
+        kind: "mirror_fee",
+        ref: `mirror:${input.sourceId}:${position}`,
+        amount: fee,
+        sourceId: input.sourceId,
+      });
+
+      const rows = await tx.query<{ id: number }>(
+        "insert into source_mirrors (source_id, url, position, fee_paid) " +
+          "values ($1, $2, $3, $4::numeric) returning id",
+        [input.sourceId, url, position, fee]
+      );
+
+      return {
+        id: Number(rows[0].id),
+        sourceId: input.sourceId,
+        url,
+        position,
+        feePaid: fee,
+        balance: charged.balance,
+      };
+    });
+  } catch (err) {
+    if ((err as { code?: string }).code === "23505") {
+      throw new StarsError("CONFLICT", 409, "并发冲突，请重试");
+    }
+    throw err;
+  }
+}
+
+/** 读某源的全部有效备用地址（按 position 升序）。UI 后一阶段用，这里先给数据层。 */
+export async function listSourceMirrors(sourceId: number): Promise<
+  Array<{ id: number; url: string; position: number; feePaid: number; createdAt: string }>
+> {
+  const rows = await query<{
+    id: number;
+    url: string;
+    position: number;
+    fee_paid: string;
+    created_at: string | Date;
+  }>(
+    "select id, url, position, fee_paid, created_at from source_mirrors " +
+      "where source_id = $1 and deleted_at is null order by position asc",
+    [sourceId]
+  );
+  return rows.map((r) => ({
+    id: Number(r.id),
+    url: r.url,
+    position: Number(r.position),
+    feePaid: Number(r.fee_paid),
+    createdAt: r.created_at instanceof Date ? r.created_at.toISOString() : r.created_at,
+  }));
+}

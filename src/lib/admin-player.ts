@@ -5,7 +5,7 @@
  *
  * 红线（沿用 `@/lib/players` 的裁定）：
  *   1. 下载地址**派生** = `repoUrl + '/releases'`（`playerDownloadUrl`），**绝不落库**；
- *   2. 不碰 `player_votes` / TNT 账本 / `trust_weight`；
+ *   2. 不碰 `player_votes` / FUEL 账本 / `trust_weight`；
  *   3. 仓库地址变化必须 `normalizeGithubRepo` + `verifyGithubRepo`（公开 + 至少一条 Release）
  *      通过后才落库，否则按具体错误码拒绝；
  *   4. slug 语义：仓库变化 ⇒ 按 `<owner>-<repo>`（小写、非字母数字折成 `-`）重算，

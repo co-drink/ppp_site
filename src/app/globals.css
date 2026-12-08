@@ -484,7 +484,7 @@ main {
 /* ---------- 卡片右上角「增加当量」按钮：火焰图标 + 当量数字（.heat-count） ----------
    与播放器投票按钮 .vote-btn / .vote-count **同构**（自适应宽、44 高、不换行、数字 tabular-nums），
    但自成一类 —— 不改 .vote-* 的任何规则。卡上数字只写数值不写单位（0 显示 0，小数最多两位），
-   单位与完整口径在弹窗里；aria-label / title 带全量口径「增加当量（当前 N Mt TNT）」。 */
+   单位与完整口径在弹窗里；aria-label / title 带全量口径「增加当量（当前 N FUEL）」。 */
 .heat-btn {
   display: inline-flex;
   align-items: center;
@@ -724,7 +724,7 @@ main {
   max-width: 100%;
 }
 
-/* 卡片元信息行：`发布者 {掩码地址} · {相对时间}`（PublisherMeta）。
+/* 卡片元信息行：`👤 {掩码地址} · {相对时间}`（PublisherMeta）。
    弱化小字：12px + 次要色，可折行；视觉必须弱于卡片主按钮。 */
 .card-publisher {
   margin: 0;
@@ -732,6 +732,28 @@ main {
   line-height: 1.6;
   color: var(--muted);
   overflow-wrap: anywhere;
+  /* 图标 + 文字同一行、垂直居中（图标是独立 flex 项，故不再依赖 baseline 对齐：
+     inline 图标在高 16px、字号 11/11.5px 的组合下会偏低 1.5px）。
+     nowrap ⇒ 折行仍发生在文字内部，不会把图标单独甩到上一行。 */
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+}
+
+/* 「发布者」图标槽（Kevin 2026-12-08：三字换官方 person 小人图标）：
+   - 16px 图标放 line-height:0 的行内盒 ⇒ 图标高度不参与行盒高度计算，行高不变（11/11.5px 字号的
+     1.6 行盒 = 17.6/18.4px > 16px，故行高仍由文字决定，不撑高 .card-foot 的 44px 触控行）；
+   - 与后文间距 4px = 原「发布者」与地址之间的那个空格（11px 字号下 ≈3.5–4px），换图标不改断行落点；
+   - 颜色 currentColor 继承 --muted（描边实色，对卡片底 ≥3:1 非文本图形阈值）；
+   - flex:0 0 auto ⇒ 折行只发生在文字上，图标不被压缩。 */
+.card-publisher-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  line-height: 0;
+  margin-right: 4px;
+  color: var(--muted);
 }
 
 /* Material Symbols 内联图标（src/lib/material-symbols.ts，Apache-2.0，官方 path）：
@@ -884,6 +906,65 @@ main {
 .original-url .icon-btn,
 .original-url .icon-btn:hover {
   border-color: transparent;
+}
+/* 短链段（`.short-link` = 上面 `.original-url` 的结构 + 本类，见 ShortLinkRow.tsx）：
+   **整段换行优先于缩字** —— flex:0 0 auto ⇒ 一行放不下就把整块落到下一行，
+   文字永不出现省略号（放不下就换行，不缩字、不截断）。文字本体可点即复制。 */
+.card-foot .short-link {
+  flex: 0 0 auto;
+}
+
+/* ---------- 源统计行（CR-源统计 stats 能力与日更口径 §3.3） ----------
+   一行：`片总量 82 · 今日 +12` + 行尾常驻「统计说明」图标（44×44）。
+   数字沿用底部次要色（--muted：浅色 5.6:1 / 深色 4.9:1，均 ≥4.6）；
+   放不下时数字先换行、图标始终留在行尾，绝不横向溢出。 */
+.source-stats {
+  display: flex;
+  align-items: center;
+  gap: 0 4px;
+  min-height: 44px;
+  min-width: 0;
+}
+.source-stats-nums {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 2px;
+  margin: 0;
+  min-width: 0;
+  flex: 0 1 auto;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted);
+  /* 数字等宽，源之间上下对齐不跳动 */
+  font-variant-numeric: tabular-nums;
+}
+.source-stats-info {
+  color: var(--muted);
+}
+.source-stats-info:hover,
+.source-stats-info:focus-visible {
+  color: var(--fg);
+}
+.stats-note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--muted);
+}
+.stats-stale {
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--orange);
+}
+
+.card-foot .short-link .original-url-text {
+  max-width: none;
+  cursor: pointer;
+}
+.card-foot .short-link .original-url-text:hover {
+  color: var(--fg);
 }
 /* 反馈层 `.original-url-status`（绝对定位 + role=status）与「反馈出现时隐藏
    「原始地址」标签」的占位 hack 已一并删除：本行成败文案改由**全局 toast** 承担
@@ -2279,4 +2360,82 @@ main {
 /* 空提示不占位也不画边框：hint 是绝对定位浮层，空串时曾留下 18×6 的空框（视觉上像按钮下方一条细线） */
 .ppp-import-hint:empty {
   display: none;
+}
+
+/* ---------- 短链落地页 `/<sourceId>`（src/app/[id]/page.tsx） ----------
+   只有「导航请求」才出这一页：`302 → ppp://` 在浏览器里会被**静默丢弃**
+   （无用户手势禁止唤起外部协议），故改给真 <a> 让用户点，并配复制与本地二维码。
+   窄屏（390）零横溢：地址块 `break-all` 硬断、二维码固定 200px、按钮可换行。 */
+.shortlink-landing {
+  /* 单列、不铺满 1080 内容区：一屏就是一「张」导入卡，视线不横向游走 */
+  max-width: 560px;
+  min-width: 0;
+}
+.shortlink-landing .page-sub {
+  overflow-wrap: anywhere; /* 极端情况下连 sourceId 也不撑宽 */
+}
+.shortlink-landing-id {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  background: var(--code-bg);
+  border-radius: 6px;
+  padding: 1px 5px;
+}
+.shortlink-landing-card {
+  gap: 14px;
+}
+.shortlink-landing-actions {
+  display: flex;
+  flex-wrap: wrap; /* 390：两个按钮各占一行也不会溢出 */
+  gap: 10px;
+}
+.shortlink-landing-actions .btn {
+  flex: 1 1 auto; /* 等分剩余宽度；min-width:0 允许窄屏收缩到内容宽 */
+  min-width: 0;
+}
+.shortlink-landing-hint,
+.shortlink-landing-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.shortlink-landing-uri {
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  max-width: 100%;
+  overflow: hidden;
+}
+.shortlink-landing-uri code {
+  display: block;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--fg);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-all; /* `ppp://…` 是无空格长串：必须硬断，否则 390 直接横溢 */
+}
+.shortlink-landing-qr {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding-top: 2px;
+  border-top: 1px dashed var(--border);
+}
+.shortlink-landing-qr-box {
+  width: 200px;
+  max-width: 100%;
+  /* 二维码恒白底：暗色主题下也必须是浅底深码（反色码手机识别率差） */
+  background: #ffffff;
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+}
+.shortlink-landing-qr-box svg {
+  display: block;
+  width: 100%;
+  height: auto;
 }

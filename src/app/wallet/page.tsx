@@ -1,4 +1,5 @@
 import { getSessionAddress } from "@/lib/session";
+import { getFuelRate } from "@/lib/settings";
 import SignInButton from "@/components/SignInButton";
 import WalletPanel from "@/components/WalletPanel";
 
@@ -8,16 +9,18 @@ export const metadata = {
   title: "钱包",
 };
 
-/** /wallet —— TNT 余额、充值（Base USDC 验链入账）、我的加热与充值记录。 */
+/** /wallet —— FUEL 余额、充值（Base USDC 验链入账）、我的加热与充值记录。 */
 export default async function WalletPage() {
   const address = await getSessionAddress();
   const treasury = (process.env.TREASURY_ADDRESS ?? "").trim();
+  // 兑换率来自 settings（管理员可改）；读不到时回落 1000，页面绝不因此挂掉。
+  const fuelRate = await getFuelRate();
 
   return (
     <div>
-      <h1 className="page-title">钱包 · TNT</h1>
+      <h1 className="page-title">钱包 · FUEL</h1>
       <p className="page-sub">
-        1 USDC（Base）= 1 Mt TNT。TNT 加热到源上随时可冷却，不消耗；源按社区加热的 TNT 排序。
+        1 USDC（Base）= {fuelRate} FUEL。FUEL 加热到源上随时可冷却，不消耗；源按社区加热的 FUEL 排序。
       </p>
 
       {!address && (
@@ -33,7 +36,7 @@ export default async function WalletPage() {
         </p>
       )}
 
-      <WalletPanel address={address} treasury={treasury} />
+      <WalletPanel address={address} treasury={treasury} fuelRate={fuelRate} />
     </div>
   );
 }

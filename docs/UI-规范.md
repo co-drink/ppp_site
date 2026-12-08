@@ -81,7 +81,7 @@
 - **纯图标按钮必须有 `aria-label` + `title`**，值为**中文动作语**。
   - 依据（已实现）：`src/components/ImportUriRow.tsx:81-82`（复制：「复制导入链接」，`data-testid` 在 `83`）、
     `src/components/OriginalUrlRow.tsx:72-73`（「复制媒体源原始地址」，`data-testid` 在 `74`）、
-    `src/components/StakeButton.tsx:113-114`（加热：**`aria-label`/`title` = 「增加当量（当前 N Mt TNT）」**，
+    `src/components/StakeButton.tsx:113-114`（加热：**`aria-label`/`title` = 「增加当量（当前 N FUEL）」**，
     `data-testid="source-heat-btn"` 在 `115`）、
     `src/components/SourcesTab.tsx:103-105`（管理员编辑：「编辑该源（管理员）」，`data-testid="source-admin-edit"` 在 `105`）、
     `src/app/page.tsx:100-102` / `src/components/PlayersSection.tsx:41-43`（区块右上角提交入口：
@@ -450,7 +450,7 @@
   - 依据：`src/components/StakeButton.tsx:8-15`（`formatTnt` 实现与注释）、
     `StakeButton.tsx:105-106`（`tntText = formatTnt(tntOverride ?? tnt)`）。
 - 尺寸与无障碍：`min-width:44px`、`width:auto`、`height:44px`（数字到 5 位也不溢出）；
-  **`aria-label` / `title` = 「增加当量（当前 N Mt TNT）」**。
+  **`aria-label` / `title` = 「增加当量（当前 N FUEL）」**。
   - 依据：`src/app/globals.css:388-406`（`min-width:44px` @394、`width:auto` @395、`height:44px` @396）、
     `src/components/StakeButton.tsx:107,113-114`（`heatLabel` 模板）。
 - **质押成功后先用响应里的 `trustWeight` 就地更新，再 `router.refresh()`**：
@@ -461,7 +461,7 @@
 - 未登录：引导条旁**仍保留按钮与数字**（同排并列，放不下整体换行）。
   - 依据：`src/components/StakeButton.tsx:124-135`。
 - 弹窗标题 `增加当量 ·「{sourceName}」`，单位与完整口径只在弹窗里出现。
-  - 依据：`src/components/StakeButton.tsx:143-152`（弹窗文案，含 `Mt TNT` 与「加热后随时可冷却」）。
+  - 依据：`src/components/StakeButton.tsx:143-152`（弹窗文案，含 `FUEL` 与「加热后随时可冷却」）。
 
 ### 5.4 管理员编辑入口（服务端判定）
 

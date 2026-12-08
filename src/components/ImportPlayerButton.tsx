@@ -10,7 +10,7 @@ const OPEN_HINT = "已尝试在播放器中打开";
 const HINT_MS = 4000;
 
 /**
- * 主操作「导入到播放器」。
+ * 主操作「导入或更新到播放器」。
  *
  * 首页 HTML 不允许出现 `ppp://` 明文，所以**链接在浏览器里组装**：
  * 服务端只下发 hex 编码的导入链接（`code`），点击时解码 → 交给系统打开播放器
@@ -22,7 +22,7 @@ const HINT_MS = 4000;
 export default function ImportPlayerButton({
   code,
   uri,
-  label = "导入到播放器",
+  label = "导入或更新到播放器",
 }: {
   /** hex 编码的导入链接（首页用；避免明文出现在 HTML / RSC payload 里）。 */
   code?: string;

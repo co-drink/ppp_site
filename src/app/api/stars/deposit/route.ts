@@ -76,13 +76,12 @@ export async function POST(req: Request) {
   });
   if ("reason" in parsed) return jsonFail({ error: parsed.reason }, 400);
 
-  const stars = formatUnits(parsed.amount, USDC_DECIMALS);
+  const usdcAmount = formatUnits(parsed.amount, USDC_DECIMALS);
   try {
     const result = await creditDeposit({
       address: session.address,
       txHash,
-      usdcAmount: stars,
-      stars,
+      usdcAmount,
       chainId: CHAIN_ID,
       blockNumber: Number(receipt.blockNumber),
       logIndex: parsed.logIndex,
@@ -90,6 +89,7 @@ export async function POST(req: Request) {
     return jsonOk({
       credited: result.credited,
       balance: result.balance,
+      rate: result.rate, // 入账当时的兑换率（1 USDC = rate FUEL）
       txHash,
       confirmations,
     });

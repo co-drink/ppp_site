@@ -84,8 +84,8 @@ const REAL = {
 };
 
 const SHA = "39b127f2f334a2223afccf9265ff72cb80657e74273b5a953e9e58ef39074e67";
-/** v1.1 稳定源标识（站点侧来自 `sources.source_id`，这里用固定值做逐字节断言）。 */
-const SRC_ID = "ppp_0a1b2c3d4e";
+/** v1.2 稳定源标识（站点侧来自 `sources.source_id`，这里用固定值做逐字节断言）。 */
+const SRC_ID = "k3m9x2qa";
 
 /** `sha256(identity) % 2` → 宽 / 严（与实现同口径：摘要末位十六进制奇偶）。 */
 const strictOf = (identity) => parseInt(createHash("sha256").update(identity, "utf8").digest("hex").slice(-1), 16) % 2;
@@ -170,10 +170,10 @@ test("导入无 sha256 时省略 &sha256，仍可往返；中文 / 空格走百�
   eq(buildImportUri(parseImportUri(uri).url, { rate: "pg13" }), uri);
 });
 
-test("v1.1 `id`：build 放在最后（src → sha256 → id）、parse 还原、非法 / 矛盾重复值抛错", () => {
+test("v1.2 `id`：build 放在最后（src → sha256 → id）、parse 还原、非法 / 矛盾重复值抛错", () => {
   const url = "https://cdn.example.com/路径 a/x.json?raw=1";
   const uri = buildImportUri(url, { rate: "pg13", sha256: SHA, id: SRC_ID });
-  ok(/^ppp:\/\/[a-z]\?src=[^&]+&sha256=[0-9a-f]{64}&id=ppp_[a-z0-9]{10}$/.test(uri), `参数顺序/形态：${uri}`);
+  ok(/^ppp:\/\/[a-z]\?src=[^&]+&sha256=[0-9a-f]{64}&id=[a-z0-9]{8}$/.test(uri), `参数顺序/形态：${uri}`);
   const back = parseImportUri(uri);
   eq(back.id, SRC_ID, "parse 必须还原 id");
   eq(back.url, url, "挂 id 不影响 src 还原");
@@ -185,7 +185,7 @@ test("v1.1 `id`：build 放在最后（src → sha256 → id）、parse 还原�
   throws(() => parseImportUri(`${base}&id=`), /非法/, "空 id");
   throws(() => parseImportUri(`${base}&id=ppp_ABCDEFGHIJ`), /非法/, "大写 id");
   throws(() => parseImportUri(`${base}&id=ppp_0123456789ab`), /非法/, "id 过长");
-  throws(() => parseImportUri(`${base}&id=${SRC_ID}&id=ppp_ffffffffff`), /矛盾/, "矛盾重复值");
+  throws(() => parseImportUri(`${base}&id=${SRC_ID}&id=ffffffff`), /矛盾/, "矛盾重复值");
   eq(parseImportUri(`${base}&id=${SRC_ID}&id=${SRC_ID}`).id, SRC_ID, "同值重复不矛盾");
 });
 
@@ -402,7 +402,7 @@ test("三条真实源：未分级 → c/d，黄果短剧（nc17）→ w/x，且�
   for (const url of unrated) {
     const uri = buildSourceImportUri(url, SHA, null, SRC_ID);
     ok(uri.endsWith(`&id=${SRC_ID}`), `id 必须是最后一个参数：${uri}`);
-    ok(new RegExp("&id=ppp_[a-z0-9]{10}$").test(uri), `id 形态必须是 ppp_+10：${uri}`);
+    ok(new RegExp("&id=[a-z0-9]{8}$").test(uri), `id 形态必须是 8 位无前缀：${uri}`);
     ok(uri.startsWith("ppp://c?") || uri.startsWith("ppp://d?"), `未分级源必须是 c/d：${uri}`);
     ok(!uri.includes("ppp://a?"), `不得再生成 ppp://a?：${uri}`);
     ok(parseImportUri(uri).rate === uri.slice(6, 7), `rate 必须等于 importUri 首段字母：${uri}`);

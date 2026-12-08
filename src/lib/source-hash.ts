@@ -11,7 +11,8 @@
  *       链路本地 `169.254/16`（含 `169.254.169.254`）、IPv6 ULA `fc00::/7`、
  *       IPv6 链路本地 `fe80::/10`、`0.0.0.0/8`、组播 `224/4` 与 `ff00::/8`、广播 `255.255.255.255`；
  *  3. 连接时把**校验通过的地址钉进** `lookup`，杜绝二次解析（DNS rebinding）；
- *  4. 流式读取，累计 **> 1 MiB 立即中止**；整体 **8s 超时**（超时当失败）。
+ *  4. 流式读取，累计 **> 1 MiB 立即中止**（默认上限；`maxBytes` 可选覆盖，站点统计读取源文档时放宽到 2 MiB）；
+ *     整体 **8s 超时**（超时当失败）。
  *
  * **失败绝不抛给调用方**：一律返回 `{ sha256: null, reason: '<短原因>' }`，
  * 由调用方决定是否阻塞提交（提交路径：失败照常建源，`sha256 = null`）。
@@ -44,7 +45,7 @@ export type SourceHashResult = {
 
 type Addr = { address: string; family: number };
 
-const MAX_BYTES = 1024 * 1024; // 1 MiB：流式累计上限
+const MAX_BYTES = 1024 * 1024; // 1 MiB：流式累计上限（默认）
 const TIMEOUT_MS = 8000; // 抓取总超时（含 DNS / 重定向 / 读体）
 const MAX_REDIRECTS = 2; // 最多跟 2 跳，且每跳重新校验
 
@@ -293,13 +294,14 @@ async function openResponse(
  * 流式读取并增量哈希：累计 > 1 MiB 立即断开。
  * 同时把**原始字节**攒下来当 `body` 返回 —— 哈希与自动识别共用这一次抓取。
  */
-function readBody(res: IncomingMessage): Promise<{ sha256: string; body: string }> {
+function readBody(res: IncomingMessage, maxBytes: number): Promise<{ sha256: string; body: string }> {
   return new Promise((resolve, reject) => {
     const rawCl = res.headers["content-length"];
     const declared = typeof rawCl === "string" ? Number(rawCl) : Number.NaN;
-    if (Number.isFinite(declared) && declared > MAX_BYTES) {
+    const tooBig = `内容超过 ${maxBytes / (1024 * 1024)}MiB`;
+    if (Number.isFinite(declared) && declared > maxBytes) {
       res.destroy();
-      reject(hashErr("内容超过 1MiB"));
+      reject(hashErr(tooBig));
       return;
     }
     const hash = createHash("sha256");
@@ -314,9 +316,9 @@ function readBody(res: IncomingMessage): Promise<{ sha256: string; body: string 
     res.on("data", (chunk: Buffer) => {
       if (settled) return;
       size += chunk.length;
-      if (size > MAX_BYTES) {
+      if (size > maxBytes) {
         res.destroy();
-        done(() => reject(hashErr("内容超过 1MiB")));
+        done(() => reject(hashErr(tooBig)));
         return;
       }
       hash.update(chunk);
@@ -338,7 +340,8 @@ function readBody(res: IncomingMessage): Promise<{ sha256: string; body: string 
  */
 async function fetchHash(
   rawUrl: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  maxBytes: number
 ): Promise<{ sha256: string; body: string }> {
   let current: URL | null = null;
   try {
@@ -376,7 +379,7 @@ async function fetchHash(
       res.destroy();
       fail(`HTTP ${status}`);
     }
-    return await readBody(res);
+    return await readBody(res, maxBytes);
   }
 }
 
@@ -384,14 +387,22 @@ async function fetchHash(
  * 计算源文档 SHA-256。**任何失败都不抛**：返回 `{ sha256: null, reason, body: null }`。
  * 整体 8s 硬超时（含 DNS / 重定向 / 读体），保证提交接口不会被慢抓取拖住。
  * 成功时 `body` = 这次抓取的正文（识别协议 / 内容类型直接用它，**不再发第二次请求**）。
+ *
+ * `opts.maxBytes`：响应体上限（默认 1 MiB）。站点统计（`src/lib/source-stats.ts`）读源文档时
+ * 传 2 MiB —— 统计只要文档正文，口径见 CR-源统计stats §3.1（https-only / 8s / ≤2MB 不变）。
  */
-export async function computeSourceSha256(rawUrl: string): Promise<SourceHashResult> {
+export async function computeSourceSha256(
+  rawUrl: string,
+  opts: { maxBytes?: number } = {}
+): Promise<SourceHashResult> {
+  const maxBytes =
+    typeof opts.maxBytes === "number" && opts.maxBytes > 0 ? opts.maxBytes : MAX_BYTES;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
     const work = (async (): Promise<SourceHashResult> => {
       try {
-        const r = await fetchHash(rawUrl, controller.signal);
+        const r = await fetchHash(rawUrl, controller.signal, maxBytes);
         return { sha256: r.sha256, reason: null, body: r.body };
       } catch (err) {
         return { sha256: null, reason: reasonOf(err), body: null };
@@ -468,13 +479,14 @@ const TIER_BY_LETTER: Record<string, ImportTier> = (() => {
 const HEX64_RE = /^[0-9a-f]{64}$/;
 
 /**
- * `sourceId`（v1.1 §0.1 / §3.2）：源登记侧分配的**稳定不透明标识**，
- * `^ppp_[a-z0-9]{10}$`（前缀 `ppp_` + 10 位小写字母 / 数字，共 14 字符）。
- * 库里 `sources.source_id` 是唯一真相源；**MUST NOT** 由 URL / 域名 / 路径 / 内容哈希派生。
+ * `sourceId`（v1.2 §0.1 / §3.2）：源登记侧分配的**稳定不透明标识**，
+ * `^[a-z0-9]{8}$`（8 位小写字母 / 数字、无前缀）。
+ * 库里 `sources.source_id` 是唯一真相源（由主键确定性派生）；
+ * **MUST NOT** 由 URL / 域名 / 路径 / 内容哈希 / 提交者地址派生。
  */
-export const SOURCE_ID_RE = /^ppp_[a-z0-9]{10}$/;
+export const SOURCE_ID_RE = /^[a-z0-9]{8}$/;
 
-/** 值是否是合法的 `sourceId`（14 字符，`ppp_` + 10 位 `[a-z0-9]`）。 */
+/** 值是否是合法的 `sourceId`（8 位 `[a-z0-9]`，无前缀）。 */
 export function isSourceId(value: unknown): value is string {
   return typeof value === "string" && SOURCE_ID_RE.test(value);
 }
@@ -519,12 +531,12 @@ export function rateForSource(url: string, rating: string | null = null): string
 }
 
 /**
- * 源 → 导入深链（v1.1 形态）：
+ * 源 → 导入深链（v1.2 形态）：
  * `ppp://<rate>?src=<enc>[&sha256=<hex>][&id=<sourceId>]`。
  *
  * - 字母 = `rateForSource(url, rating)`（`sha256(url) % 2` 在评级类的两个子字母里取）；
  * - `sha256` 为 64 位小写 hex 才追加 `&sha256=`，否则省略（**绝不**生成占位值）；
- * - `id` = 库里的 `sources.source_id`（v1.1 稳定源标识），**必须**是 `^ppp_[a-z0-9]{10}$`；
+ * - `id` = 库里的 `sources.source_id`（v1.2 稳定源标识），**必须**是 `^[a-z0-9]{8}$`；
  *   参数顺序固定：`src` 全部 → `sha256` → `label`（本函数暂无）→ `id`；
  * - 只收 https 绝对地址、禁 fragment（与 `buildImportUri` 同口径）。
  */
@@ -542,7 +554,7 @@ export function buildSourceImportUri(
   }
   if (!isSourceId(id)) {
     throw new Error(
-      `ppp:// 地址非法：id 必须是源登记侧分配的 sourceId（^ppp_[a-z0-9]{10}$，实际「${id}」）`
+      `ppp:// 地址非法：id 必须是源登记侧分配的 sourceId（^[a-z0-9]{8}$，实际「${id}」）`
     );
   }
   const letter = rateForSource(url, rate);

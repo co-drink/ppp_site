@@ -1,5 +1,5 @@
 // POST /api/players/[id]/vote { vote: 'heat' | 'cool' | 'cancel' }
-// 三态投票：加热 +1 / 冷却 -1 / 未选择（cancel = 删行）。**不涉 TNT 账本**
+// 三态投票：加热 +1 / 冷却 -1 / 未选择（cancel = 删行）。**不涉 FUEL 账本**
 // （不扣余额、不写 star_ledger、不碰 trust_weight）。
 import { PlayersError, setPlayerVote } from "@/lib/players";
 import { requireSession } from "@/lib/session";

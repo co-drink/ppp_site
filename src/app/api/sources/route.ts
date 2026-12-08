@@ -1,7 +1,10 @@
-import { query, queryOne } from "@/lib/db";
+import { query, queryOne, withTransaction } from "@/lib/db";
+import { lockAddress, StarsError } from "@/lib/stars";
+import { SUBMIT_FEE } from "@/lib/fuel";
+import { assertBalance, chargeFee } from "@/lib/fuel-ledger";
 import { requireSession } from "@/lib/session";
 import { checkRateLimit, checkSubmitLimit } from "@/lib/ratelimit";
-import { validateSource, jsonError, jsonOk } from "@/lib/validate";
+import { validateSource, jsonError, jsonOk, jsonFail } from "@/lib/validate";
 import { buildSourceImportUri, computeSourceSha256 } from "@/lib/source-hash";
 import { detectSource } from "@/lib/source-detect";
 import { autoRate } from "@/lib/auto-rate";
@@ -166,28 +169,45 @@ export async function POST(req: Request) {
   const verdict = autoRate(v.value.url, detected.protocol, detected.mature);
 
   try {
-    // source_id（v1.1）：**不传**，由 `sources.source_id` 的 DB 默认值在 INSERT 时生成一次
-    // （随机 40bit，`^ppp_[a-z0-9]{10}$`，与 URL / 哈希无关；此后任何编辑 / 重发都不再改它）。
-    const rows = await query<{ id: number; source_id: string }>(
-      `insert into sources (name, protocol, url, url_norm, content_type, description, risk_level, status, submitted_by_address, approved_at, sha256, rate)
-       values ($1, $2, $3, $4, $5, $6, $7, 'active', $8, now(), $9, $10) returning id, source_id`,
-      [
-        name,
-        detected.protocol,
-        v.value.url,
-        urlNorm,
-        detected.content_type,
-        description,
-        v.value.risk_level,
-        address,
-        hash.sha256,
-        verdict.rate,
-      ]
-    );
+    // 提交收费（阶段 A，Kevin 2026-12-08）：**插源 + 扣 1 FUEL 在同一个事务里**。
+    //   锁地址（同行内质押/扣费串行）→ 余额断言（< 1 抛 400，文案带当前余额与所需，此时一行未写）
+    //   → INSERT 源（拿到新 id）→ 扣费写 star_ledger(kind='submit_fee', ref='submit:<id>')。
+    // 扣费 ref/source_id 要引用新源，所以扣在 INSERT 之后；但两步同事务，任一步抛错整体
+    // ROLLBACK ——「扣了钱没入库」在物理上不可能出现（硬验收 4 实测）。
+    const { inserted, charged } = await withTransaction(async (tx) => {
+      await lockAddress(tx, address);
+      await assertBalance(tx, address, SUBMIT_FEE);
+      // source_id（v1.2）：**不传**，由 `sources.source_id`（GENERATED ALWAYS AS
+      // ppp_source_id(id) STORED）在 INSERT 时由主键确定性派生一次，RETURNING 直接拿终值
+      // （由主键确定性派生 `^[a-z0-9]{8}$`，与 URL / 哈希无关；此后任何编辑 / 重发都不再改它）。
+      const rows = await tx.query<{ id: number; source_id: string }>(
+        `insert into sources (name, protocol, url, url_norm, content_type, description, risk_level, status, submitted_by_address, approved_at, sha256, rate)
+         values ($1, $2, $3, $4, $5, $6, $7, 'active', $8, now(), $9, $10) returning id, source_id`,
+        [
+          name,
+          detected.protocol,
+          v.value.url,
+          urlNorm,
+          detected.content_type,
+          description,
+          v.value.risk_level,
+          address,
+          hash.sha256,
+          verdict.rate,
+        ]
+      );
+      const fee = await chargeFee(tx, address, {
+        kind: "submit_fee",
+        ref: `submit:${rows[0].id}`,
+        amount: SUBMIT_FEE,
+        sourceId: rows[0].id,
+      });
+      return { inserted: rows, charged: fee };
+    });
     return jsonOk(
       {
         ok: true,
-        id: rows[0].id,
+        id: inserted[0].id,
         status: "active",
         // 评级只有一个字段：rate（字母）。ratingLabel / mature 都是它的派生视图。
         rate: verdict.rate,
@@ -195,11 +215,14 @@ export async function POST(req: Request) {
         mature: matureFromRate(verdict.rate),
         ratingSource: verdict.reason,
         ratingSummary: verdict.summary,
-        sourceId: rows[0].source_id,
-        importUri: buildSourceImportUri(v.value.url, hash.sha256, verdict.rate, rows[0].source_id),
+        sourceId: inserted[0].source_id,
+        importUri: buildSourceImportUri(v.value.url, hash.sha256, verdict.rate, inserted[0].source_id),
         message: "已提交并直接上线",
         hashComputed: hash.sha256 !== null,
         hashReason: hash.reason,
+        // 提交费（FUEL）：扣了多少、扣后余额（余额只来自账本，见 star_ledger）。
+        feeCharged: charged.charged,
+        balance: charged.balance,
         // 服务端自动识别结果（protocol / content_type 判不出为 null → 页面显示「自动识别失败」）
         protocol: detected.protocol,
         content_type: detected.content_type,
@@ -209,6 +232,8 @@ export async function POST(req: Request) {
       201
     );
   } catch (err) {
+    // 余额不足（FUEL 账本）→ 400，带当前余额与所需；事务已回滚，源与账本都无残留。
+    if (err instanceof StarsError) return jsonFail({ error: err.code, ...err.extra }, err.status);
     // 并发同 URL：唯一索引 uq_sources_url_norm 冲突 → 同样映射为 409（不做 500）。
     if ((err as { code?: string } | null)?.code === "23505") {
       return duplicateFromDb(urlNorm);
