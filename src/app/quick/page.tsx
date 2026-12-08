@@ -170,7 +170,7 @@ export default function QuickPage() {
 }`}</style>
       <p className="q-lead">
         <strong>实现者向速查</strong>：1–2 页讲完地址形态、字母表、<code>rate</code>、错误码、哈希校验、导入安全与站点清单字段。
-        全文（唯一真相源）在 <Link href="/spec">/spec</Link>（规范 v1.0.4）；每节标题右侧的「→ 全文 §x」直达对应条款。
+        全文（唯一真相源）在 <Link href="/spec">/spec</Link>（版本以该页顶部为准）；每节标题右侧的「→ 全文 §x」直达对应条款。
       </p>
 
       <Sec id="forms" title="一、地址的三种写法（两大类）" specId="31-可解析地址语法" specLabel="§3.1">
