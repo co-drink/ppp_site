@@ -60,7 +60,11 @@ export async function POST(req: Request, { params }: Params) {
     });
     return jsonOk({ ok: true, nextFee: mirrorFee(r.position + 1), ...r }, 201);
   } catch (err) {
-    if (err instanceof StarsError) return jsonFail({ error: err.code, ...err.extra }, err.status);
+    if (err instanceof StarsError) {
+      // message 必须回给前端：模态框要把「哈希不符 / 抓取失败 / 余额不足」这类原因显示在原位，
+      // 只回错误码会让用户看到一句无信息的「添加失败」。
+      return jsonFail({ error: err.code, message: err.message, ...err.extra }, err.status);
+    }
     return jsonFail({ error: "DB_ERROR" }, 500);
   }
 }

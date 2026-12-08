@@ -914,6 +914,71 @@ main {
   flex: 0 0 auto;
 }
 
+/* ---------- 加备用域名（v1.1 `m=`，Kevin 2026-12-09 要求：卡片上加号图标 → 模态框） ----------
+   入口只在「提交者本人 / 管理员」时由服务端渲染；图标按钮 44×44、无可见文字。 */
+.add-mirror {
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+.add-mirror-btn {
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.add-mirror-btn:hover,
+.add-mirror-btn:focus-visible {
+  color: var(--accent);
+  border-color: currentColor;
+}
+.add-mirror-modal {
+  width: min(520px, 100%);
+}
+.add-mirror-lead {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.add-mirror-label {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.add-mirror-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  font-size: 13px;
+}
+.add-mirror-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.add-mirror-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.add-mirror-error {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--orange);
+}
+.add-mirror-fee {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.add-mirror-fee b {
+  color: var(--fg);
+}
+
 /* ---------- 源统计行（CR-源统计 stats 能力与日更口径 §3.3） ----------
    一行：`片总量 82 · 今日 +12` + 行尾常驻「统计说明」图标（44×44）。
    数字沿用底部次要色（--muted：浅色 5.6:1 / 深色 4.9:1，均 ≥4.6）；

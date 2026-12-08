@@ -534,20 +534,51 @@ export function rateForSource(url: string, rating: string | null = null): string
 }
 
 /**
- * 源 → 导入深链（v1.2 形态）：
- * `ppp://<rate>?src=<enc>[&sha256=<hex>][&id=<sourceId>]`。
+ * 源 → 导入深链（v1.2 形态，参数顺序固定 `src` → `m`… → `sha256` → `id`）：
+ * `ppp://<rate>?src=<enc>[&m=<enc>…][&sha256=<hex>][&id=<sourceId>]`。
  *
  * - 字母 = `rateForSource(url, rating)`（`sha256(url) % 2` 在评级类的两个子字母里取）；
- * - `sha256` 为 64 位小写 hex 才追加 `&sha256=`，否则省略（**绝不**生成占位值）；
- * - `id` = 库里的 `sources.source_id`（v1.2 稳定源标识），**必须**是 `^[a-z0-9]{8}$`；
- *   参数顺序固定：`src` 全部 → `sha256` → `label`（本函数暂无）→ `id`；
+ * - `sha256` 为 64 位小写 hex 才追加，否则省略（**绝不**生成占位值）；
+ * - `id` = 库里的 `sources.source_id`（v1.2），**必须**是 `^[a-z0-9]{8}$`；
+ * - `mirrors` = `source_mirrors` 里按 position 升序的备用域名，非空时必须与 `sha256` 同现；
  * - 只收 https 绝对地址、禁 fragment（与 `buildImportUri` 同口径）。
+ */
+/** 生成侧硬线（规范 §3.8）：`encodeURIComponent` 后整串 >2048 不得输出（为二维码预留）。 */
+export const IMPORT_URI_MAX = 2048;
+
+/**
+ * 备用域名参数串（v1.1 §3.2：`&m=` 可重复、按声明顺序、**排在 `sha256` 之前**）。
+ * 每个 `m` 必须是绝对 https、不含 fragment——与主地址同口径；非法即抛（不静默跳过）。
+ */
+function mirrorParams(mirrors: string[] | null | undefined): string {
+  if (!mirrors || mirrors.length === 0) return "";
+  let out = "";
+  for (const raw of mirrors) {
+    if (typeof raw !== "string" || !/^https:\/\//i.test(raw)) {
+      throw new Error("ppp:// 地址非法：备用域名必须是 https:// 绝对地址");
+    }
+    if (raw.includes("#")) {
+      throw new Error("ppp:// 地址非法：备用域名禁止 fragment（「#」必须编码为 %23）");
+    }
+    out += `&m=${encodeURIComponent(raw)}`;
+  }
+  return out;
+}
+
+/**
+ * 生成导入深链（v1.2 形态，参数顺序固定）：
+ * `ppp://<letter>?src=<enc>&m=<enc>[&m=…]&sha256=<hex>[&id=<sourceId>]`
+ *
+ * - `mirrors` 非空时 **必须**有 `sha256`（§3.2：`m` 与 `sha256` 同现，否则无法证明是同一份内容）；
+ * - 整串编码后 >2048 → 抛错（生成侧硬线，不静默截断）；
+ * - 字母 = `rateForSource(url, rating)`；`id` 必须是 8 位 `sourceId`。
  */
 export function buildSourceImportUri(
   url: string,
   sha256: string | null,
   rate: string | null,
-  id: string
+  id: string,
+  mirrors: string[] = []
 ): string {
   if (typeof url !== "string" || !/^https:\/\//i.test(url)) {
     throw new Error("ppp:// 地址非法：只接受 https:// 绝对地址（拒绝 http / 相对路径）");
@@ -563,6 +594,14 @@ export function buildSourceImportUri(
   const letter = rateForSource(url, rate);
   const src = encodeURIComponent(url);
   const hash = typeof sha256 === "string" && HEX64_RE.test(sha256) ? `&sha256=${sha256}` : "";
-  return `ppp://${letter}?src=${src}${hash}&id=${id}`;
+  const mirror = mirrorParams(mirrors);
+  if (mirror && !hash) {
+    throw new Error("ppp:// 地址非法：带备用域名时必须同时带内容哈希（sha256）");
+  }
+  const uri = `ppp://${letter}?src=${src}${mirror}${hash}&id=${id}`;
+  if (uri.length > IMPORT_URI_MAX) {
+    throw new Error(`导入地址过长（${uri.length} > ${IMPORT_URI_MAX}），请减少备用域名`);
+  }
+  return uri;
 }
 

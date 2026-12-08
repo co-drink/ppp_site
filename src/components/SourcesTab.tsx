@@ -11,7 +11,9 @@ import PublisherMeta from "@/components/PublisherMeta";
 import ShortLinkRow from "@/components/ShortLinkRow";
 import StakeButton from "@/components/StakeButton";
 import SourceStatsRow, { type SourceStatsView } from "@/components/SourceStatsRow";
+import AddMirrorButton from "@/components/AddMirrorButton";
 import { getSourceStats, type SourceStats } from "@/lib/source-stats";
+import { mirrorFee } from "@/lib/fuel";
 import SubmitTrigger from "@/components/SubmitTrigger";
 
 /** `asOf` 人读格式（服务端按 Asia/Shanghai 固定，避免 SSR / 客户端时区差异）。 */
@@ -77,6 +79,16 @@ export default async function SourcesTab() {
       "from sources where status = 'active' order by trust_weight desc, created_at desc, id asc"
   );
   const address = await getSessionAddress();
+  // 备用域名（v1.1 `m=`）：按 position 升序取回来，拼进导入深链（`src` → `m`… → `sha256` → `id`）。
+  const mirrorRows = await query<{ source_id: number; url: string }>(
+    "select source_id, url from source_mirrors where deleted_at is null order by source_id, position asc"
+  );
+  const mirrorsBySource = new Map<number, string[]>();
+  for (const m of mirrorRows) {
+    const list = mirrorsBySource.get(m.source_id) ?? [];
+    list.push(m.url);
+    mirrorsBySource.set(m.source_id, list);
+  }
   // 源统计（CR-源统计stats能力与日更口径 §3.3）：**服务端**惰性取，绝不从浏览器打上游。
   // 单源失败返回 null（该卡不显示统计行），一个源出错不影响整页。
   const statsList = await Promise.all(
@@ -101,9 +113,17 @@ export default async function SourcesTab() {
     <div className="card-list card-list-sources" data-testid="sources-list">
       {rows.map((s, i) => {
         const rate = typeof s.rate === "string" && s.rate ? s.rate : null;
-        const importUri = buildSourceImportUri(s.url, s.sha256, rate, s.source_id);
+        const mirrors = mirrorsBySource.get(s.id) ?? [];
+        const importUri = buildSourceImportUri(s.url, s.sha256, rate, s.source_id, mirrors);
         const intro = plainIntro(s.description);
         const stats = toStatsView(statsList[i]);
+        // 加备用域名：只有**提交者本人**或管理员（服务端判定，非 CSS 隐藏）；价格 = 下一条的斐波那契档
+        const isSubmitter =
+          !!address &&
+          !!s.submitted_by_address &&
+          s.submitted_by_address.toLowerCase() === address.toLowerCase();
+        const canAddMirror = admin || isSubmitter;
+        const nextMirrorFee = mirrorFee(mirrors.length + 1);
         return (
           <article className="card" key={s.id} data-source-id={s.id}>
             {/* 头部行：左 = 名称 +（必要时）仅限成人徽标；右上角 = 「增加当量」加热按钮 */}
@@ -130,6 +150,15 @@ export default async function SourcesTab() {
             <div className="card-core">
               <ImportUriRow code={hexEncode(importUri)} />
               <ImportPlayerButton code={hexEncode(importUri)} />
+              {/* 加备用域名（v1.1 `m=`）：仅提交者本人 / 管理员渲染（服务端判定）；加号占位图标 */}
+              {canAddMirror && (
+                <AddMirrorButton
+                  sourceId={s.id}
+                  sourceName={s.name}
+                  nextFee={nextMirrorFee}
+                  mirrorCount={mirrors.length}
+                />
+              )}
               {/* 管理员专属编辑入口（右紧邻「导入到播放器」）：44×44 触控，
                   普通用户由上面的 admin=false 直接跳过，DOM 里不存在该元素 */}
               {admin && (

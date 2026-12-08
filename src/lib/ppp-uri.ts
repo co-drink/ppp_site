@@ -35,6 +35,8 @@ const RAW_SPACE_RE = /[\u0000-\u0020\u007f]/;
 const PORT_RE = /^\d{1,5}$/;
 const IPV6_LITERAL_RE = /^\[[0-9A-Fa-f:.]+\]$/;
 const HEX64_RE = /^[0-9a-f]{64}$/;
+/** 生成侧硬线（规范 §3.8）：编码后整串 >2048 不得输出（为二维码预留）。 */
+export const IMPORT_URI_MAX = 2048;
 /** v1.2 `sourceId`（§0.1 / §3.2）：8 位小写字母 + 数字、无前缀（v1.1 旧形态已整列回填作废）。 */
 const SOURCE_ID_RE = /^[a-z0-9]{8}$/;
 
@@ -405,6 +407,11 @@ export type BuildImportOptions = {
    */
   id?: string | null;
   /**
+   * 备用镜像地址（v1.1 §3.2，可重复）：按数组顺序输出 `&m=`，**排在 `sha256` 之前**。
+   * 非空时必须同时有 `sha256`（否则无法证明是同一份内容）。
+   */
+  mirrors?: string[] | null;
+  /**
    * 评级：`rate` 字母（a–x）或五选一类（`g|pg|pg13|r|nc17`）；null / 缺省 = 未分级。
    * 字母由 `sha256(源 URL) % 2` 在该类的两个子字母里确定性选出（宽 → 严）。
    */
@@ -447,7 +454,7 @@ export function rateFor(url: string, rating?: string | null): string {
  * 字母由 `sha256(url) % 2` 在该评级的两个子级里确定。
  */
 export function buildImportUri(httpsUrl: string, opts: BuildImportOptions = {}): string {
-  const { sha256 = null, rate = null, id = null } = opts ?? {};
+  const { sha256 = null, rate = null, id = null, mirrors = null } = opts ?? {};
   validateSourceUrl(httpsUrl);
   if (sha256 !== null && sha256 !== undefined) {
     if (typeof sha256 !== 'string' || !HEX64_RE.test(sha256)) {
@@ -462,7 +469,19 @@ export function buildImportUri(httpsUrl: string, opts: BuildImportOptions = {}):
     throwInvalid('地址含无法编码的字符（孤立代理项）');
   }
   const hash = typeof sha256 === 'string' && HEX64_RE.test(sha256) ? `&sha256=${sha256}` : '';
-  // 参数顺序固定（v1.1 §3.2）：`src` 全部 → `sha256` → `label`（本站暂无）→ `id`。
+  // 备用镜像（v1.1 §3.2）：可重复、按声明序、排在 `sha256` 之前；必须与 `sha256` 同现。
+  let mirrorStr = '';
+  if (Array.isArray(mirrors) && mirrors.length > 0) {
+    if (!hash) throwInvalid('带备用域名时必须同时带内容哈希（sha256）');
+    for (const raw of mirrors) {
+      if (typeof raw !== 'string' || !/^https:\/\//i.test(raw)) {
+        throwInvalid('备用域名必须是 https:// 绝对地址');
+      }
+      if (raw.includes('#')) throwInvalid('备用域名禁止 fragment（「#」必须编码为 %23）');
+      mirrorStr += `&m=${encodeURIComponent(raw)}`;
+    }
+  }
+  // 参数顺序固定（v1.2 §3.2）：`src` 全部 → `m`（按序）→ `sha256` → `label`（本站暂无）→ `id`。
   let srcId = '';
   if (id !== null && id !== undefined) {
     if (typeof id !== 'string' || !SOURCE_ID_RE.test(id)) {
@@ -470,7 +489,12 @@ export function buildImportUri(httpsUrl: string, opts: BuildImportOptions = {}):
     }
     srcId = `&id=${id}`;
   }
-  return `ppp://${letter}?src=${encoded}${hash}${srcId}`;
+  const uri = `ppp://${letter}?src=${encoded}${mirrorStr}${hash}${srcId}`;
+  // 生成侧硬线（§3.8）：编码后整串 >2048 不得输出（为二维码预留），不静默截断。
+  if (uri.length > IMPORT_URI_MAX) {
+    throwInvalid(`导入地址过长（${uri.length} > ${IMPORT_URI_MAX}），请减少备用域名`);
+  }
+  return uri;
 }
 
 /** 单字母检查 + 形态检查（导入）。未分配 / 条目字母 / 旧形态一律抛错。 */

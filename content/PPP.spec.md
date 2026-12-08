@@ -1865,6 +1865,7 @@ Runtime 在把插件输出交给 UI 前 **必须**：
 | 1.0.8 | 2026-12-07 | **仅将文档内全部示例地址由已归档的 `co-drink/ppp_bilibili` 换为现行 `co-drink/ppp_src/bilibili.json`（文档层面，仅示例地址）**：① 六处换仓——§2.2 `mirrors` 示例、§3.1 导入 query 示例 2 处、§3.8 导入 path / query 示例 2 处、§3.10 只读清单示例；raw 形式 `https://raw.githubusercontent.com/co-drink/ppp_src/main/bilibili.json`、CDN 形式 `https://cdn.jsdelivr.net/gh/co-drink/ppp_src@main/bilibili.json`（含百分号编码形式与 path 形式），只换仓名与路径，不改语法、不改百分号编码、不改 `@main` 语义。② 选 `ppp_src/bilibili.json` 因其立即可用（raw / CDN 实测均 200）。**不改字段口径（仍 `1.0`）、不改地址形态、不改错误码（仍十四）、不改任何条款语义。** |
 
 | 1.1 | 2026-12-08 | **导入地址新增可重复备用域名 `m`（已实现契约写入规范，Jing 规范，文档层面；双形态保留）**：① **形态**——导入 query 产生式增 `mirror-param = "m" "=" pvalue`（**可重复**），地址形如 `ppp://<导入字母>?src=…&sha256=…&m=…`；每个 `m` 整体百分号编码、解码一次、按**声明顺序**返回（顺序 = **建议**优先级，播放器可据本地健康度覆盖）；**`m` 必须与 `sha256` 同现**（有 `m` 无 `sha256` → `BAD_PARAM`）；非法 `m`（非 https / userinfo / 单标签主机 / 命中 §7.5 黑名单 / 空值 / 非法 pct）→ `BAD_PARAM`；**协议层不设条数上限**（只受整串 ≤4096 约束；站点侧自行控制，如斐波那契 ≤20）。② **身份**——`m` **不进 `addressIdentity`**（§0.1）：导入身份仍只取 `src` 组合 + `sha256` / `label`，加 / 删 `m` 不改导入身份、不产生第二条源记录、不分裂缓存。③ **逐候选校验**——§3.3 扩为**两级候源**（主 `src` → URI 的 `m` → 文档 `mirrors`）、§3.9 新增「**多候选哈希**」子节：每个候选独立跑前置三检（2xx / JSON 类 `content-type` / ≤1MB）与 sha256 比对，**主 `src` 不符 → `SHA256_MISMATCH` 且不回退**、备选候选不符只废该候选、全部失败 → `UPSTREAM_ERROR`（`message` 与 `detail` 带已试域名、去 query）。④ **条目不得携带 `m`**——条目 query 只承载播放参数，出现 `m` 按未知参数入 `ignoredParams`、不报错；**条目的清单镜像由导入地址声明，条目地址不提供镜像**（§3.2「条目形态不得携带 `m`」、§3.8 分工说明）。⑤ **长度双限**——解析侧 ≤**4096**（不变）；**任何生成方 MUST 保证 `encodeURIComponent` 后整串 ≤ 2048**（为二维码分发预留），超长**不得输出**（§3.8 硬规定 1）。⑥ **§6.1 预览要求**——预览 **MUST** 展示**全部候选域名**（主 `src` → 各 `m` → 文档 `mirrors`）并**标出实际生效的那个**。⑦ **双形态保留**——path 形态**不删**（无哈希、无镜像）、**条目地址不删**；**新错误码零新增（仍十四）**（有 `m` 无 `sha256`、非法 `m` 均复用 `BAD_PARAM`）；**字母表不动（仍 24 字母）**；**字段口径仍 `1.0`**；不改代码（core / runtime 实现另单提交）。 |
+| 1.2 | 2026-12-08 | **导入 query 新增可选源标识 `id`（= 登记侧 `sourceId`），并定义消费端「同 id 即更新」语义**：① 形态 `id-param = "id" "=" source-id`，`source-id = 8( %x61-7A / %x30-39 )`（8 位小写字母 + 数字、无前缀）；生成侧固定顺序 `src`（全部）→ `m`（按序）→ `sha256` → `id`，解析侧不得因顺序拒绝；② `^[a-z0-9]{8}$`，格式非法 / 空值 / 互相矛盾的重复值 → `BAD_PARAM`（**错误码仍十四**）；`id` 是已知参数、不入 `ignoredParams`；**path 形态的 `?query` 禁止提取 `id`**（全属源地址）；③ `id` 是登记侧分配的**稳定不透明**标识，**MUST NOT** 由 `src` / 域名 / 路径 / 内容哈希 / 提交者地址派生；④ **不进 `addressIdentity`**——身份判「同一个地址」（含 `sha256`、内容一变就变），`sourceId` 判「同一个源」（跨内容版本 / 跨镜像稳定）；⑤ 消费端以 `sourceId` 为主键：已存在即**更新**并**保留用户设置**（启用 / 分组 / 收藏 / 历史）、不得重置为未启用；同名 / 同 URL / 同哈希但 `id` 不同 **不得覆盖**；`id` 相同、URL 不同视为同一源；⑥ 不带 `id` 的旧链接行为不变。**不改地址形态、不改字母表、不改字段口径（仍 1.0）**。 |
 | 1.3 | 2026-12-09 | **新增可选能力 `stats`（源级统计）**：`stats.get(params, ctx)` 成为 HPP 第 8 个能力命名空间；`PppStats` = `asOf`（带时区 ISO8601，缺失即 `UPSTREAM_CHANGED`）+ `items`/`episodes`/`dailyNew`（键必须出现，`null`≠`0`）+ `dailyNewEpisodes?` + `confidence`（覆盖每个非 null 字段，`estimate` 不得冒充 `exact`）+ `scope?`/`note?`；插件缓存 ≤24h、单次上游请求 ≤6 次；**熔断独立成桶**，失败不得拖入 home/media/播放；未实现 = 「无统计」而非错误；**不改地址形态 / 字母表 / 字段口径（仍 1.0）/ 错误码（仍十四）**。 |
 
 ### B.1 v0.2.1 定点修订明细（R1–R8 与作废条款）
@@ -1952,12 +1953,13 @@ v0.4 曾废弃下列 v0.3 / v0.3.1 条款；**v0.5 已把下列条款全部回�
 | 地址形态 | 入口 | 返回字段 |
 | --- | --- | --- |
 | 条目 `ppp://<条目字母>/<peerId>/<itemId>[#ep][?qn=&token=&lang=]` | `parsePppUri` | `{ peerId, itemId, rate, params, episodeId, ignoredParams }` |
-| 导入 query `ppp://<导入字母>?src=…[&sha256=]` | `parsePppBatchUri` | `{ srcs, ignoredParams, rate, label? }` |
+| 导入 query `ppp://<导入字母>?src=…[&sha256=][&m=][&id=]` | `parsePppBatchUri` | `{ srcs, mirrors, ignoredParams, rate, label?, sha256?, id? }` |
 | 导入 path `ppp://<导入字母>/<host>/<path>[?query]` | `parsePppImportUri` | `{ url, rate }` |
 
 - **`parsePppUri` 只吃条目形态**：喂它导入字母 → **`INVALID_URI`**（字母与形态不符）。接入方 **先按首段字母判别形态**（条目字母 / 导入字母，§3.1 字母表），再选入口；**不得用 try/catch 猜形态**。
 - 三个入口的 `rate` 语义完全一致：**单一 `rate` 字段**（§3.3）。
 - **`m`（备用域名，v1.1）的入口是 `parsePppBatchUri`**：返回 `mirrors: string[]`（按**声明顺序**、整体解码一次）；**有 `m` 必有 `sha256`**（否则 `BAD_PARAM`）。`parsePppImportUri`（path 形态）与 `parsePppUri`（条目）**不产生** `m`——path 形态没有镜像位，条目 `m` 按未知参数入 `ignoredParams`（§3.2）。
+- **`id`（源标识，v1.2）的入口同样是 `parsePppBatchUri`**：返回 `id?: string`（`^[a-z0-9]{8}$`，已知参数、不入 `ignoredParams`）；**不进 `addressIdentity`**（身份判「同一个地址」、`id` 判「同一个源」）；`buildPppBatchUri` / `buildPppImportUri` 传入 `id` 时**必须**输出 query 形态（path 形态的 `?query` 全属源地址，装不下）。
 
 ### D.3 导入 path 形态的分隔符必须是字面 `/`
 

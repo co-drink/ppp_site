@@ -11,6 +11,7 @@ import { query, withTransaction } from "./db";
 import { StarsError, type Tx } from "./stars";
 import { chargeFee } from "./fuel-ledger";
 import { mirrorFee } from "./fuel";
+import { computeSourceSha256 } from "./source-hash";
 
 export type AddMirrorInput = {
   /** 站内源 id（`sources.id`，不是 `source_id` 稳定标识）。 */
@@ -41,10 +42,11 @@ export function validateMirrorUrl(raw: unknown): { ok: true; value: string } | {
 }
 
 async function requireSourceForMirror(tx: Tx, sourceId: number) {
-  const rows = await tx.query<{ id: number; submitted_by_address: string | null }>(
-    "select id, submitted_by_address from sources where id = $1",
-    [sourceId]
-  );
+  const rows = await tx.query<{
+    id: number;
+    submitted_by_address: string | null;
+    sha256: string | null;
+  }>("select id, submitted_by_address, sha256 from sources where id = $1", [sourceId]);
   if (rows.length === 0) throw new StarsError("SOURCE_NOT_FOUND", 404, "源不存在");
   return rows[0];
 }
@@ -71,6 +73,11 @@ export async function addSourceMirror(
   if (!urlCheck.ok) throw new StarsError("INVALID_MIRROR_URL", 400, urlCheck.error);
   const url = urlCheck.value;
 
+  // 实拉校验（CR 硬要求：加域必须证明「同一份内容」）：**在事务外**做，别拿网络 IO 占着
+  // DB 连接和行锁。computeSourceSha256 自带 SSRF 防护（https-only / IP 与内网段拒绝 /
+  // DNS 全解析校验 / 8s 超时 / 体积上限），失败返回 null + reason，不抛。
+  const probe = await computeSourceSha256(url, { maxBytes: 2 * 1024 * 1024 });
+
   try {
     return await withTransaction(async (tx) => {
       const source = await requireSourceForMirror(tx, input.sourceId);
@@ -84,7 +91,40 @@ export async function addSourceMirror(
         );
       }
 
+      // 无登记哈希 ⇒ 无法证明备用地址是同一份内容；且规范要求 `m` 必须与 `sha256` 同现，
+      // 这种源也生成不出带 `m` 的地址。直接拒，不落库、不扣费。
+      const registered = typeof source.sha256 === "string" ? source.sha256.trim().toLowerCase() : "";
+      if (!/^[0-9a-f]{64}$/.test(registered)) {
+        throw new StarsError(
+          "MIRROR_UNVERIFIABLE",
+          400,
+          "该源没有登记内容哈希（sha256），无法校验备用地址，暂不支持添加"
+        );
+      }
+      if (!probe.sha256) {
+        throw new StarsError(
+          "MIRROR_UNREACHABLE",
+          400,
+          `备用地址抓取失败：${probe.reason ?? "未知原因"}`
+        );
+      }
+      if (probe.sha256.toLowerCase() !== registered) {
+        throw new StarsError(
+          "MIRROR_HASH_MISMATCH",
+          400,
+          `备用地址内容与主地址不一致（哈希不符）：主 ${registered.slice(0, 12)}… vs 备 ${probe.sha256.slice(0, 12)}…`
+        );
+      }
+
       const existing = await countMirrors(tx, input.sourceId);
+
+      // 同一条备用地址不重复计费、不重复插入
+      const dup = await tx.query<{ id: number }>(
+        "select id from source_mirrors where source_id = $1 and url = $2 and deleted_at is null",
+        [input.sourceId, url]
+      );
+      if (dup.length > 0) throw new StarsError("MIRROR_EXISTS", 409, "该备用地址已存在");
+
       const position = existing + 1;
       const fee = mirrorFee(position);
 
