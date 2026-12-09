@@ -156,9 +156,8 @@ export async function addSourceMirror(
       );
       if (dup.length > 0) throw new StarsError("MIRROR_EXISTS", 409, "该备用域名已存在");
 
-      const position = existing + 1;
-      // 站点侧上限（协议层不设）：Kevin 定斐波那契 ≤20 条
-      if (position > MAX_MIRRORS) {
+      // 站点侧上限（协议层不设）：Kevin 定斐波那契 ≤20 条，按**当前有效条数**算
+      if (existing + 1 > MAX_MIRRORS) {
         throw new StarsError(
           "MIRROR_LIMIT",
           400,
@@ -185,7 +184,15 @@ export async function addSourceMirror(
           "加入这条后导入地址会超过 2048 字符（二维码上限），请减少备用域名"
         );
       }
-      const fee = mirrorFee(position);
+      // 价格按**当前有效条数 + 1** 算（删掉的不再占档位）；
+      // 而 position 取 max+1（含软删行）——唯一索引是 (source_id, position)，
+      // 复用旧 position 会与已扣费的 `mirror:<id>:<pos>` 台账键撞车。
+      const maxRows = await tx.query<{ p: number }>(
+        "select coalesce(max(position), 0)::int as p from source_mirrors where source_id = $1",
+        [input.sourceId]
+      );
+      const position = Number(maxRows[0]?.p ?? 0) + 1;
+      const fee = mirrorFee(existing + 1);
 
       const charged = await chargeFee(tx, addr, {
         kind: "mirror_fee",
@@ -260,4 +267,48 @@ export async function mirrorsBySourceIds(ids: number[]): Promise<Map<number, str
     map.set(r.source_id, list);
   }
   return map;
+}
+
+export type RemoveMirrorInput = {
+  sourceId: number;
+  /** `source_mirrors.id`。 */
+  mirrorId: number;
+  admin: boolean;
+};
+
+/**
+ * 移除一条备用域名（软删，`deleted_at = now()`）。
+ *
+ * - **权限（Kevin 2026-12-09）**：只有该源的**发布者本人**（`sources.submitted_by_address`）
+ *   或**管理员**可以移除；其他人一律 403。注意「谁都能加、但不是谁都能删」——
+ *   加是花钱给自己看，删是改别人也能看到的源。
+ * - **不退款**：已扣的 FUEL 一律不退（`star_ledger` 不写反向分录），这是计价规则的一部分。
+ * - 软删同时释放 `m=` 参数：下次渲染的导入地址自动少这一条。
+ */
+export async function removeSourceMirror(
+  address: string,
+  input: RemoveMirrorInput
+): Promise<{ id: number; url: string }> {
+  const addr = address.toLowerCase();
+  return await withTransaction(async (tx) => {
+    const source = await requireSourceForMirror(tx, input.sourceId);
+    const author = (source.submitted_by_address ?? "").trim().toLowerCase();
+    if (!input.admin && author !== addr) {
+      throw new StarsError(
+        "FORBIDDEN",
+        403,
+        "只有该源的发布者本人或管理员可以移除备用域名"
+      );
+    }
+    const rows = await tx.query<{ id: string; url: string }>(
+      "update source_mirrors set deleted_at = now() " +
+        "where id = $1 and source_id = $2 and deleted_at is null returning id, url",
+      [input.mirrorId, input.sourceId]
+    );
+    if (rows.length === 0) {
+      throw new StarsError("MIRROR_NOT_FOUND", 404, "该备用域名不存在或已被移除");
+    }
+    // 不退款：已在加域时扣过，这里**不写任何反向分录**。
+    return { id: Number(rows[0].id), url: rows[0].url };
+  });
 }

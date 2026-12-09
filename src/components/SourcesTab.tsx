@@ -80,13 +80,13 @@ export default async function SourcesTab() {
   );
   const address = await getSessionAddress();
   // 备用域名（v1.1 `m=`）：按 position 升序取回来，拼进导入深链（`src` → `m`… → `sha256` → `id`）。
-  const mirrorRows = await query<{ source_id: number; url: string }>(
-    "select source_id, url from source_mirrors where deleted_at is null order by source_id, position asc"
+  const mirrorRows = await query<{ id: string; source_id: number; url: string }>(
+    "select id, source_id, url from source_mirrors where deleted_at is null order by source_id, position asc"
   );
-  const mirrorsBySource = new Map<number, string[]>();
+  const mirrorsBySource = new Map<number, Array<{ id: number; host: string }>>();
   for (const m of mirrorRows) {
     const list = mirrorsBySource.get(m.source_id) ?? [];
-    list.push(m.url);
+    list.push({ id: Number(m.id), host: m.url });
     mirrorsBySource.set(m.source_id, list);
   }
   // 源统计（CR-源统计stats能力与日更口径 §3.3）：**服务端**惰性取，绝不从浏览器打上游。
@@ -113,7 +113,8 @@ export default async function SourcesTab() {
     <div className="card-list card-list-sources" data-testid="sources-list">
       {rows.map((s, i) => {
         const rate = typeof s.rate === "string" && s.rate ? s.rate : null;
-        const mirrors = mirrorsBySource.get(s.id) ?? [];
+        const mirrorList = mirrorsBySource.get(s.id) ?? [];
+        const mirrors = mirrorList.map((m) => m.host);
         // Safe 版：镜像再多也不会让首页 500（超 2048 时从尾部退镜像），极端脏数据返回 null
         const built = buildSourceImportUriSafe(s.url, s.sha256, rate, s.source_id, mirrors);
         const importUri = built?.uri ?? "";
@@ -165,7 +166,13 @@ export default async function SourcesTab() {
                   sourceId={s.id}
                   sourceName={s.name}
                   nextFee={nextMirrorFee}
-                  mirrorCount={mirrors.length}
+                  mirrors={mirrorList}
+                  canRemove={
+                    admin ||
+                    (!!address &&
+                      !!s.submitted_by_address &&
+                      s.submitted_by_address.toLowerCase() === address.toLowerCase())
+                  }
                 />
               )}
               {/* 管理员专属编辑入口（右紧邻「导入到播放器」）：44×44 触控，

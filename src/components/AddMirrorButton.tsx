@@ -24,8 +24,10 @@ type Props = {
   sourceName: string;
   /** 本次（第 n 条）要花的 FUEL，服务端算好传入。 */
   nextFee: number;
-  /** 已有备用域名条数（仅用于文案）。 */
-  mirrorCount: number;
+  /** 该源现有备用域名（含 id，供有权限者移除）。 */
+  mirrors: Array<{ id: number; host: string }>;
+  /** 是否可移除：仅该源发布者本人或管理员（服务端同样校验）。 */
+  canRemove: boolean;
 };
 
 type ApiError = { error?: string; message?: string; available?: number; required?: number };
@@ -39,11 +41,14 @@ const CODE_TEXT: Record<string, string> = {
   INVALID_MIRROR_URL: "域名格式不正确",
 };
 
-export default function AddMirrorButton({ sourceId, sourceName, nextFee, mirrorCount }: Props) {
+export default function AddMirrorButton({ sourceId, sourceName, nextFee, mirrors, canRemove }: Props) {
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  /** 正在删除的镜像 id / 待二次确认的 id（删了钱不退，必须点两下）。 */
+  const [removing, setRemoving] = useState<number | null>(null);
+  const [confirmId, setConfirmId] = useState<number | null>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const titleId = useId();
@@ -79,7 +84,33 @@ export default function AddMirrorButton({ sourceId, sourceName, nextFee, mirrorC
     setValue("");
     setError(null);
     setSubmitting(false);
+    setConfirmId(null);
     setOpen(true);
+  }
+
+  /** 移除一条备用域名：软删、**不退费**，所以先要一次明确确认。 */
+  async function onRemove(id: number) {
+    setRemoving(id);
+    setError(null);
+    try {
+      const res = await fetch(`/api/sources/${sourceId}/mirrors/${id}`, { method: "DELETE" });
+      const data = (await res.json().catch(() => ({}))) as ApiError;
+      if (!res.ok) {
+        if (res.status === 401) {
+          setError("请先连接钱包");
+        } else {
+          setError(data.message || CODE_TEXT[data.error ?? ""] || "移除失败，请稍后重试");
+        }
+        return;
+      }
+      toast.notify("已移除该备用域名（已扣费用不退）", "ok");
+      setConfirmId(null);
+      router.refresh();
+    } catch {
+      setError("网络异常，请重试");
+    } finally {
+      setRemoving(null);
+    }
   }
 
   // 遮罩关闭：起点就在遮罩上才算（从面板里拖出来松手不误关）
@@ -155,12 +186,59 @@ export default function AddMirrorButton({ sourceId, sourceName, nextFee, mirrorC
             aria-labelledby={titleId}
             data-testid="add-mirror-modal"
           >
-            <h3 id={titleId}>添加备用域名</h3>
+            <h3 id={titleId}>备用域名</h3>
             <p className="add-mirror-lead">
               为「{sourceName}」加一个备用域名。加域后导入地址会更新，播放器需要重新导入一次。
             </p>
+            {/* 已有列表：有权限者（发布者本人 / 管理员）可移除；移除不退费，故需二次确认 */}
+            {mirrors.length > 0 && (
+              <div className="add-mirror-list" data-testid="mirror-list">
+                <p className="add-mirror-label">已有备用域名（{mirrors.length}）</p>
+                <ul>
+                  {mirrors.map((m) => (
+                    <li key={m.id} className="add-mirror-item" data-testid={`mirror-item-${m.id}`}>
+                      <span className="add-mirror-host">{m.host}</span>
+                      {canRemove ? (
+                        confirmId === m.id ? (
+                          <span className="add-mirror-confirm">
+                            <button
+                              type="button"
+                              className="btn btn-danger add-mirror-confirm-btn"
+                              onClick={() => void onRemove(m.id)}
+                              disabled={removing === m.id}
+                              data-testid={`mirror-remove-confirm-${m.id}`}
+                            >
+                              {removing === m.id ? "移除中…" : "确认移除（不退费）"}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn"
+                              onClick={() => setConfirmId(null)}
+                              disabled={removing === m.id}
+                            >
+                              取消
+                            </button>
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            className="icon-btn add-mirror-remove"
+                            aria-label={`移除 ${m.host}`}
+                            title="移除该备用域名（已扣费用不退）"
+                            onClick={() => setConfirmId(m.id)}
+                            data-testid={`mirror-remove-${m.id}`}
+                          >
+                            <Icon name="close" size={16} />
+                          </button>
+                        )
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             <label className="add-mirror-label" htmlFor={`${titleId}-url`}>
-              备用域名
+              新增备用域名
             </label>
             <input
               ref={inputRef}
@@ -189,7 +267,7 @@ export default function AddMirrorButton({ sourceId, sourceName, nextFee, mirrorC
             )}
             <p className="add-mirror-fee" data-testid="add-mirror-fee">
               本次消耗 <b>{nextFee} FUEL</b>
-              {mirrorCount > 0 ? `（已有 ${mirrorCount} 个备用域名）` : ""}
+              {mirrors.length > 0 ? `（已有 ${mirrors.length} 个备用域名）` : ""}
             </p>
             <div className="modal-actions">
               <button type="button" className="btn" onClick={() => setOpen(false)} disabled={submitting}>

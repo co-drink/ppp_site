@@ -981,6 +981,48 @@ main {
   line-height: 1.6;
   color: var(--orange);
 }
+.add-mirror-list > ul {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  max-height: 168px;
+  overflow-y: auto;
+}
+.add-mirror-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 0 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+}
+.add-mirror-host {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13px;
+  /* 长域名允许断行，不横向溢出 */
+  overflow-wrap: anywhere;
+}
+.add-mirror-remove {
+  color: var(--muted);
+}
+.add-mirror-remove:hover,
+.add-mirror-remove:focus-visible {
+  color: var(--orange);
+}
+.add-mirror-confirm {
+  display: flex;
+  gap: 6px;
+  flex: 0 0 auto;
+  padding-right: 6px;
+}
+.add-mirror-confirm-btn {
+  font-size: 12.5px;
+}
 .add-mirror-fee {
   margin: 0;
   font-size: 12.5px;
