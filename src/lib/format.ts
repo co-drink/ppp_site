@@ -14,13 +14,17 @@ export function fmtTime(iso: string): string {
   }
 }
 
-/** 地址短展示：`0x1234…abcd`；空值返回 null。 */
+/**
+ * 地址短展示（Kevin 2026-12-09 定稿）：`0x59…b0` —— 只留 `0x` + 2 位 + 末 2 位。
+ * 之前是 `0x59f9…09b0`（6 + 4），在卡片/页头都显得长，改短一档。
+ * 仅用于显示；任何需要区分的场合（校验、日志、API）都用完整地址，不要拿它做比对。
+ */
 export function shortAddress(address: string | null | undefined): string | null {
   if (!address) return null;
   const a = address.trim();
   if (!a) return null;
-  if (a.length <= 12) return a;
-  return `${a.slice(0, 6)}…${a.slice(-4)}`;
+  if (a.length <= 8) return a;
+  return `${a.slice(0, 4)}…${a.slice(-2)}`;
 }
 
 /**
@@ -86,10 +90,10 @@ export function fmtAgoParts(iso: TimeInput, now: number = Date.now()): AgoParts 
 }
 
 /**
- * 中文相对时间（卡片元信息行用）：
- * `刚刚` / `N 分之前` / `N 时 M 分之前`（M=0 → `N 时之前`）/
- * `N 天 M 时之前`（M=0 → `N 天之前`）/ `N 年 M 天之前`（M=0 → `N 年之前`）。
- * 未来或解析失败 → `刚刚`。数字保持阿拉伯数字（例：`3 天 4 时之前`）。
+ * 中文相对时间（卡片元信息行用，Kevin 2026-12-09 定稿用「前」不用「之前」）：
+ * `刚刚` / `N 分前` / `N 时 M 分前`（M=0 → `N 时前`）/
+ * `N 天 M 时前`（M=0 → `N 天前`）/ `N 年 M 天前`（M=0 → `N 年前`）。
+ * 未来或解析失败 → `刚刚`。数字保持阿拉伯数字（例：`3 天 4 时前`）。
  */
 export function fmtAgo(iso: TimeInput, now: number = Date.now()): string {
   const p = fmtAgoParts(iso, now);
@@ -97,12 +101,12 @@ export function fmtAgo(iso: TimeInput, now: number = Date.now()): string {
     case "just_now":
       return "刚刚";
     case "min":
-      return `${p.n} 分之前`;
+      return `${p.n} 分前`;
     case "hour":
-      return p.m === 0 ? `${p.n} 时之前` : `${p.n} 时 ${p.m} 分之前`;
+      return p.m === 0 ? `${p.n} 时前` : `${p.n} 时 ${p.m} 分前`;
     case "day":
-      return p.m === 0 ? `${p.n} 天之前` : `${p.n} 天 ${p.m} 时之前`;
+      return p.m === 0 ? `${p.n} 天前` : `${p.n} 天 ${p.m} 时前`;
     case "year":
-      return p.m === 0 ? `${p.n} 年之前` : `${p.n} 年 ${p.m} 天之前`;
+      return p.m === 0 ? `${p.n} 年前` : `${p.n} 年 ${p.m} 天前`;
   }
 }
