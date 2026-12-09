@@ -93,7 +93,7 @@ function toSourceEntry(r: SourceRow, mirrors: string[] = []): Record<string, unk
 export async function GET() {
   try {
     const rows = await query<SourceRow>(
-      "select id, name, protocol, url, content_type, description, risk_level, submitted_by_address, created_at, approved_at, trust_weight, sha256, rate, source_id " +
+      "select s.id, s.name, s.protocol, s.url, s.content_type, s.description, s.risk_level, s.submitted_by_address, s.created_at, s.approved_at, s.trust_weight, s.sha256, s.rate, s.source_id " +
         "from sources s left join source_pins p on p.source_id = s.id where s.status = 'active' " +
         "order by (p.rate is not null) desc, p.rate desc nulls last, s.trust_weight desc, s.created_at desc, s.id asc"
     );

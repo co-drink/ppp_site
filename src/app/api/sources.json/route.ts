@@ -42,7 +42,7 @@ const HEX64_RE = /^[0-9a-f]{64}$/;
 export async function GET() {
   try {
     const rows = await query<Row>(
-      "select id, name, protocol, url, content_type, description, trust_weight, sha256, rate, source_id " +
+      "select s.id, s.name, s.protocol, s.url, s.content_type, s.description, s.trust_weight, s.sha256, s.rate, s.source_id " +
         "from sources s left join source_pins p on p.source_id = s.id where s.status = 'active' " +
         "order by (p.rate is not null) desc, p.rate desc nulls last, s.trust_weight desc, s.created_at desc, s.id asc"
     );
