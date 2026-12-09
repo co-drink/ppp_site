@@ -474,11 +474,14 @@ export function buildImportUri(httpsUrl: string, opts: BuildImportOptions = {}):
   if (Array.isArray(mirrors) && mirrors.length > 0) {
     if (!hash) throwInvalid('带备用域名时必须同时带内容哈希（sha256）');
     for (const raw of mirrors) {
-      if (typeof raw !== 'string' || !/^https:\/\//i.test(raw)) {
-        throwInvalid('备用域名必须是 https:// 绝对地址');
+      const value = typeof raw === 'string' ? raw.trim() : '';
+      if (!value) throwInvalid('备用域名为空');
+      const abs = /^https:\/\//i.test(value) ? value : `https://${value}`;
+      if (!/^https:\/\/[^\s/?#@]+(\/|$)/i.test(abs)) {
+        throwInvalid('备用域名不是合法主机');
       }
-      if (raw.includes('#')) throwInvalid('备用域名禁止 fragment（「#」必须编码为 %23）');
-      mirrorStr += `&m=${encodeURIComponent(raw)}`;
+      if (abs.includes('#')) throwInvalid('备用域名禁止 fragment');
+      mirrorStr += `&m=${encodeURIComponent(abs)}`;
     }
   }
   // 参数顺序固定（v1.2 §3.2）：`src` 全部 → `m`（按序）→ `sha256` → `label`（本站暂无）→ `id`。

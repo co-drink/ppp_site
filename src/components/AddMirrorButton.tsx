@@ -9,11 +9,12 @@ import { useToast } from "@/components/Toast";
  * 媒体源卡片上的「添加备用域名」入口（v1.1 `m=` 参数）。
  *
  * - 视觉：**加号占位图标**（Material Symbols `add`），44×44 触控区、无可见文字；
- *   只有**提交者本人或管理员**才会被服务端渲染出来（`SourcesTab` 里 `canAddMirror`）。
- * - 点击拉起模态框：填入与该源**内容相同**的 https 备用地址，提交后按斐波那契档扣 FUEL，
+ *   只有**登录用户**才会被服务端渲染出来（`SourcesTab` 里 `canAddMirror = !!address`）。
+ * - 点击拉起模态框：填入**备用域名**（如 `hm75.iddprxiou.cc`，也可粘贴 `https://hm75.iddprxiou.cc`），
+ *   服务端归一成裸域名后存储，按斐波那契档扣 FUEL；**不校验镜像内容**（Kevin 裁定，风险自担）。
  *   成功后 `router.refresh()` ⇒ 服务端重算导入深链，卡片上的 `ppp://` 立刻带上 `&m=`。
- * - 校验在服务端（实拉一次、比对 sha256、不允许内网/回环）；本组件只做「必填 + https」的
- *   即时提示，错误一律显示在模态框内原位（不靠 toast 一闪而过）。
+ * - 归一与校验在服务端（剥协议、判非法标签、拒 IP）；本组件只做「像不像域名」的前置提示，
+ *   错误一律显示在模态框内原位（不靠 toast 一闪而过）。
  * - 费用**扣了不退**（删备域/删源都不退），所以提交前必须让用户看见这次要花多少。
  */
 
@@ -31,12 +32,11 @@ type ApiError = { error?: string; message?: string; available?: number; required
 
 /** 服务端没回文案时的兜底（正常路径都由 `message` 覆盖，这里防旧版后端 / 代理截断）。 */
 const CODE_TEXT: Record<string, string> = {
-  MIRROR_HASH_MISMATCH: "备用地址的内容与主地址不一致（哈希不符），已拒绝、未扣费",
-  MIRROR_UNREACHABLE: "备用地址抓取失败，请确认地址可公开访问",
-  MIRROR_UNVERIFIABLE: "该源没有登记内容哈希，暂不支持添加备用地址",
-  MIRROR_EXISTS: "该备用地址已存在",
-  INVALID_MIRROR_URL: "备用地址不合法（必须 https:// 开头）",
-  FORBIDDEN: "只有提交者本人或管理员可以添加备用地址",
+  MIRROR_UNVERIFIABLE: "该源没有登记内容哈希，无法生成带备用域名的地址",
+  MIRROR_EXISTS: "该备用域名已存在",
+  MIRROR_LIMIT: "备用域名已达上限（20 个）",
+  MIRROR_TOO_LONG: "加入这条后导入地址会超过 2048 字符，请减少备用域名",
+  INVALID_MIRROR_URL: "域名格式不正确",
 };
 
 export default function AddMirrorButton({ sourceId, sourceName, nextFee, mirrorCount }: Props) {
@@ -91,11 +91,13 @@ export default function AddMirrorButton({ sourceId, sourceName, nextFee, mirrorC
   async function onSubmit() {
     const url = value.trim();
     if (!url) {
-      setError("请填入备用地址");
+      setError("请填入备用域名");
       return;
     }
-    if (!/^https:\/\/\S+$/i.test(url)) {
-      setError("备用地址必须是 https:// 开头的完整地址");
+    // 只做「看起来像域名」的前置拦截；真正的归一（剥协议 / 判非法标签）在服务端做。
+    const bare = url.replace(/^https:\/\//i, "").replace(/\/+$/, "");
+    if (!bare || /[/?#@\s]/.test(bare) || !bare.includes(".")) {
+      setError("请填域名本身，例如 hm75.example.cc（可带 https://，不要带路径）");
       return;
     }
     setSubmitting(true);
@@ -109,7 +111,7 @@ export default function AddMirrorButton({ sourceId, sourceName, nextFee, mirrorC
       const data = (await res.json().catch(() => ({}))) as ApiError & { ok?: boolean; feePaid?: number };
       if (!res.ok) {
         if (res.status === 401) {
-          setError("请先连接钱包，再添加备用地址");
+          setError("请先连接钱包，再添加备用域名");
         } else if (data.error === "INSUFFICIENT_BALANCE") {
           const have = typeof data.available === "number" ? `当前 ${data.available} FUEL` : "余额不足";
           const need = typeof data.required === "number" ? `需要 ${data.required} FUEL` : "";
@@ -120,7 +122,7 @@ export default function AddMirrorButton({ sourceId, sourceName, nextFee, mirrorC
         return;
       }
       const paid = typeof data.feePaid === "number" ? data.feePaid : nextFee;
-      toast.notify(`备用地址已添加（-${paid} FUEL），导入地址已更新`, "ok");
+      toast.notify(`备用域名已添加（-${paid} FUEL），导入地址已更新`, "ok");
       setOpen(false);
       router.refresh();
     } catch {
@@ -155,10 +157,10 @@ export default function AddMirrorButton({ sourceId, sourceName, nextFee, mirrorC
           >
             <h3 id={titleId}>添加备用域名</h3>
             <p className="add-mirror-lead">
-              为「{sourceName}」加一个内容完全相同的备用地址。加域后导入地址会更新，播放器需要重新导入一次。
+              为「{sourceName}」加一个备用域名。加域后导入地址会更新，播放器需要重新导入一次。
             </p>
             <label className="add-mirror-label" htmlFor={`${titleId}-url`}>
-              备用地址
+              备用域名
             </label>
             <input
               ref={inputRef}
@@ -168,7 +170,7 @@ export default function AddMirrorButton({ sourceId, sourceName, nextFee, mirrorC
               inputMode="url"
               autoComplete="off"
               spellCheck={false}
-              placeholder="https://mirror.example.com/manifest.json"
+              placeholder="hm75.iddprxiou.cc"
               value={value}
               onChange={(e) => {
                 setValue(e.target.value);
@@ -178,7 +180,7 @@ export default function AddMirrorButton({ sourceId, sourceName, nextFee, mirrorC
               data-testid="add-mirror-input"
             />
             <p className="add-mirror-note">
-              提交时会实时拉取该地址并比对内容哈希，不一致直接拒绝；费用<b>扣了不退</b>。
+              只校验域名格式，<b>不校验内容是否真的可用</b> —— 用不用、靠不靠谱请自行判断，风险自担；费用<b>扣了不退</b>。
             </p>
             {error && (
               <p className="add-mirror-error" role="alert" data-testid="add-mirror-error">

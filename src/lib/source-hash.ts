@@ -554,19 +554,26 @@ export const MAX_MIRRORS = 20;
 
 /**
  * 备用域名参数串（v1.1 §3.2：`&m=` 可重复、按声明顺序、**排在 `sha256` 之前**）。
- * 每个 `m` 必须是绝对 https、不含 fragment——与主地址同口径；非法即抛（不静默跳过）。
+ *
+ * 库里存的是**裸域名**（`hm75.iddprxiou.cc`，见 `normalizeMirrorHost`）⇒ 这里统一补
+ * `https://` 再编码；已经是绝对 https 的历史值原样使用。
  */
 function mirrorParams(mirrors: string[] | null | undefined): string {
   if (!mirrors || mirrors.length === 0) return "";
   let out = "";
   for (const raw of mirrors) {
-    if (typeof raw !== "string" || !/^https:\/\//i.test(raw)) {
-      throw new Error("ppp:// 地址非法：备用域名必须是 https:// 绝对地址");
+    if (typeof raw !== "string" || !raw.trim()) {
+      throw new Error("ppp:// 地址非法：备用域名为空");
     }
-    if (raw.includes("#")) {
-      throw new Error("ppp:// 地址非法：备用域名禁止 fragment（「#」必须编码为 %23）");
+    const value = raw.trim();
+    const abs = /^https:\/\//i.test(value) ? value : `https://${value}`;
+    if (!/^https:\/\/[^\s/?#@]+(\/|$)/i.test(abs)) {
+      throw new Error(`ppp:// 地址非法：备用域名不是合法主机（「${value}」）`);
     }
-    out += `&m=${encodeURIComponent(raw)}`;
+    if (abs.includes("#")) {
+      throw new Error("ppp:// 地址非法：备用域名禁止 fragment");
+    }
+    out += `&m=${encodeURIComponent(abs)}`;
   }
   return out;
 }

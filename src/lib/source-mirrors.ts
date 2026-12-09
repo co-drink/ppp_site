@@ -14,7 +14,7 @@ import { query, withTransaction } from "./db";
 import { StarsError, type Tx } from "./stars";
 import { chargeFee } from "./fuel-ledger";
 import { mirrorFee } from "./fuel";
-import { computeSourceSha256, buildSourceImportUriSafe, MAX_MIRRORS } from "./source-hash";
+import { buildSourceImportUriSafe, MAX_MIRRORS } from "./source-hash";
 
 export type AddMirrorInput = {
   /** 站内源 id（`sources.id`，不是 `source_id` 稳定标识）。 */
@@ -33,15 +33,62 @@ export type AddMirrorResult = {
   balance: number;
 };
 
-const URL_MAX = 500;
+/**
+ * 备用域名格式化（Kevin 2026-12-09）：用户可能填 `hm75.iddprxiou.cc`，也可能粘贴
+ * `https://hm75.iddprxiou.cc` —— **统一存成裸域名**（无协议、无尾斜杠、无路径）。
+ *
+ * - 接受：`host` / `https://host` / `https://host/`（大小写不敏感地剥协议）
+ * - 拒绝：其它协议（`http://` 也不例外——我们只会生成 https 地址）、带路径 / 查询 /
+ *   fragment / userinfo、单标签主机（`localhost` 一类）、IP 字面量、非法标签、
+ *   「看起来像域名」但根本没点的串。
+ * - **不校验内容可达性、不比对哈希**：按 Kevin 裁定，镜像能不能用由用户自行判断、风险自担。
+ */
+const HOST_MAX = 253;
 
-/** 备用地址格式：https:// 开头、≤500 字（与源原始地址同一硬线）。 */
+export function normalizeMirrorHost(
+  raw: unknown
+): { ok: true; value: string } | { ok: false; error: string } {
+  let s = typeof raw === "string" ? raw.trim() : "";
+  if (!s) return { ok: false, error: "备用域名必填" };
+  // 剥协议（只接受 https，http 直接判错，避免存下一个我们不会用的形态）
+  const m = s.match(/^([a-z][a-z0-9+.-]*):\/\//i);
+  if (m) {
+    if (m[1].toLowerCase() !== "https") {
+      return { ok: false, error: "只支持 https 域名，请填 hm75.example.cc 这样的域名" };
+    }
+    s = s.slice(m[0].length);
+  }
+  s = s.replace(/\/+$/, ""); // 尾斜杠（含 `https://x/` 剥协议后的空 path）
+  if (!s) return { ok: false, error: "备用域名必填" };
+  if (s.length > HOST_MAX) return { ok: false, error: `域名不超过 ${HOST_MAX} 字符` };
+  if (/[/?#@\s]/.test(s)) {
+    return { ok: false, error: "只填域名本身，不要带路径、查询参数或 @ 用户信息" };
+  }
+  const host = s.toLowerCase();
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) return { ok: false, error: "请填域名，不要填 IP 地址" };
+  if (!host.includes(".")) return { ok: false, error: "域名至少要有两段（如 example.cc）" };
+  if (host.startsWith(".") || host.endsWith(".") || host.includes("..")) {
+    return { ok: false, error: "域名格式不正确" };
+  }
+  for (const label of host.split(".")) {
+    if (!/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(label)) {
+      return { ok: false, error: "域名格式不正确（含非法字符）" };
+    }
+  }
+  // 顶层标签必须含字母（挡掉 `1.2` 这类数字串被当成域名）
+  const tld = host.split(".").pop() ?? "";
+  if (!/[a-z]/.test(tld)) return { ok: false, error: "域名格式不正确（顶级后缀非法）" };
+  return { ok: true, value: host };
+}
+
+/** 裸域名 → 生成 `m=` 用的绝对地址（我们自己拼 https，用户不用填协议）。 */
+export function mirrorHostToUrl(host: string): string {
+  return /^https:\/\//i.test(host) ? host : `https://${host}`;
+}
+
+/** 兼容旧调用名：校验 + 归一（返回裸域名）。 */
 export function validateMirrorUrl(raw: unknown): { ok: true; value: string } | { ok: false; error: string } {
-  const url = typeof raw === "string" ? raw.trim() : "";
-  if (!url) return { ok: false, error: "备用地址必填" };
-  if (url.length > URL_MAX) return { ok: false, error: `备用地址不超过 ${URL_MAX} 字` };
-  if (!/^https:\/\//.test(url)) return { ok: false, error: "备用地址必须以 https:// 开头" };
-  return { ok: true, value: url };
+  return normalizeMirrorHost(raw);
 }
 
 async function requireSourceForMirror(tx: Tx, sourceId: number) {
@@ -78,55 +125,36 @@ export async function addSourceMirror(
   input: AddMirrorInput
 ): Promise<AddMirrorResult> {
   const addr = address.toLowerCase();
-  const urlCheck = validateMirrorUrl(input.url);
-  if (!urlCheck.ok) throw new StarsError("INVALID_MIRROR_URL", 400, urlCheck.error);
-  const url = urlCheck.value;
-
-  // 实拉校验（CR 硬要求：加域必须证明「同一份内容」）：**在事务外**做，别拿网络 IO 占着
-  // DB 连接和行锁。computeSourceSha256 自带 SSRF 防护（https-only / IP 与内网段拒绝 /
-  // DNS 全解析校验 / 8s 超时 / 体积上限），失败返回 null + reason，不抛。
-  const probe = await computeSourceSha256(url, { maxBytes: 2 * 1024 * 1024 });
+  const check = normalizeMirrorHost(input.url);
+  if (!check.ok) throw new StarsError("INVALID_MIRROR_URL", 400, check.error);
+  const host = check.value; // 存的是**裸域名**（如 hm75.iddprxiou.cc）
 
   try {
     return await withTransaction(async (tx) => {
       const source = await requireSourceForMirror(tx, input.sourceId);
 
-      // 权限：任何已登录用户都可以加（Kevin 2026-12-09 裁定）。安全性由下面两道守：
-      // 实拉哈希比对（换不了内容）+ 付费（刷域有成本）。
+      // 权限：任何已登录用户都可以加（Kevin 2026-12-09 裁定）。
+      // 校验口径（同日裁定）：**不实拉、不比对哈希** —— 镜像能不能用由用户自行判断、
+      // 风险自担。我们只做域名格式归一 + 付费，不替用户担保内容。
 
-      // 无登记哈希 ⇒ 无法证明备用地址是同一份内容；且规范要求 `m` 必须与 `sha256` 同现，
-      // 这种源也生成不出带 `m` 的地址。直接拒，不落库、不扣费。
+      // 唯一的硬前提来自协议本身：`m` 必须与 `sha256` 同现，没登记哈希就拼不出带 `m` 的地址。
       const registered = typeof source.sha256 === "string" ? source.sha256.trim().toLowerCase() : "";
       if (!/^[0-9a-f]{64}$/.test(registered)) {
         throw new StarsError(
           "MIRROR_UNVERIFIABLE",
           400,
-          "该源没有登记内容哈希（sha256），无法校验备用地址，暂不支持添加"
-        );
-      }
-      if (!probe.sha256) {
-        throw new StarsError(
-          "MIRROR_UNREACHABLE",
-          400,
-          `备用地址抓取失败：${probe.reason ?? "未知原因"}`
-        );
-      }
-      if (probe.sha256.toLowerCase() !== registered) {
-        throw new StarsError(
-          "MIRROR_HASH_MISMATCH",
-          400,
-          `备用地址内容与主地址不一致（哈希不符）：主 ${registered.slice(0, 12)}… vs 备 ${probe.sha256.slice(0, 12)}…`
+          "该源没有登记内容哈希（sha256），无法生成带备用域名的导入地址"
         );
       }
 
       const existing = await countMirrors(tx, input.sourceId);
 
-      // 同一条备用地址不重复计费、不重复插入
+      // 同一条备用域名不重复计费、不重复插入
       const dup = await tx.query<{ id: number }>(
         "select id from source_mirrors where source_id = $1 and url = $2 and deleted_at is null",
-        [input.sourceId, url]
+        [input.sourceId, host]
       );
-      if (dup.length > 0) throw new StarsError("MIRROR_EXISTS", 409, "该备用地址已存在");
+      if (dup.length > 0) throw new StarsError("MIRROR_EXISTS", 409, "该备用域名已存在");
 
       const position = existing + 1;
       // 站点侧上限（协议层不设）：Kevin 定斐波那契 ≤20 条
@@ -148,7 +176,7 @@ export async function addSourceMirror(
           registered,
           source.rate,
           source.source_id,
-          [...prev.map((r) => r.url), url]
+          [...prev.map((r) => r.url), host]
         )?.mirrors.length !== prev.length + 1
       ) {
         throw new StarsError(
@@ -169,13 +197,13 @@ export async function addSourceMirror(
       const rows = await tx.query<{ id: number }>(
         "insert into source_mirrors (source_id, url, position, fee_paid) " +
           "values ($1, $2, $3, $4::numeric) returning id",
-        [input.sourceId, url, position, fee]
+        [input.sourceId, host, position, fee]
       );
 
       return {
         id: Number(rows[0].id),
         sourceId: input.sourceId,
-        url,
+        url: host,
         position,
         feePaid: fee,
         balance: charged.balance,
