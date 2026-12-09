@@ -50,7 +50,7 @@ export default function ShareButton({
       data-testid="source-share"
       data-share-url={shortUrl}
     >
-      <Icon name={done ? "check" : "share"} size={16} />
+      <Icon name={done ? "check" : "share"} size={18} />
     </button>
   );
 }

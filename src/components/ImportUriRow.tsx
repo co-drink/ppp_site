@@ -89,7 +89,7 @@ export default function ImportUriRow({
             title="复制导入链接"
             data-testid="import-uri-copy"
           >
-            <Icon name={state === "ok" ? "check" : "content_copy"} size={20} />
+            <Icon name={state === "ok" ? "check" : "content_copy"} size={14} />
           </button>
         </span>
       </div>

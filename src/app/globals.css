@@ -788,9 +788,10 @@ main {
      .import-uri-text-full 类已删并入本类）：等宽 12px、次要色、自动折行、可选中，
      无 nowrap / overflow hidden / text-overflow ⇒ 无省略号、scrollWidth === clientWidth */
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-  font-size: 12px;
-  /* 行高定 22px：2 行 = 44px = 最小触控行高，块高 ÷ 22 = 行数（1280 约 2 行，窄屏 3–5 行） */
-  line-height: 22px;
+  /* Kevin 2026-12-09：字体依旧太大 ⇒ 12 → 11px，行高 22 → 20px（更密、更弱）；
+     颜色仍用 --muted（浅色 5.63:1 / 深色 4.98:1），**不再调浅**——再浅就跌破 4.5 红线 */
+  font-size: 11px;
+  line-height: 20px;
   min-height: 44px;
   color: var(--muted);
   white-space: normal;
@@ -811,19 +812,21 @@ main {
   gap: 6px;
 }
 .import-uri-btn {
-  /* 图标按钮：44 宽、min-height 44（border-box，含 1px 边框）触控目标，图标居中；
-     高度交给 flex stretch —— 随左侧地址块（2–5 行）一起变高，上下沿对齐，
-     不再是「文本 3 行、按钮 44px 小方块贴顶」。 */
+  /* Kevin 2026-12-09：44 → **22**，与 `.import-uri-trailing`（圆形 i）同尺寸；
+     锁定等比、不再随地址块行高拉伸（拉伸会把小方块抻成长条）。 */
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
-  height: auto;
-  min-height: 44px;
+  align-self: center;
+  flex: 0 0 22px;
+  width: 22px;
+  min-width: 22px;
+  height: 22px;
+  min-height: 22px;
   padding: 0;
   background: transparent;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: 6px;
   color: var(--muted);
   cursor: pointer;
 }
@@ -2569,26 +2572,29 @@ main {
    只在 hover / focus 时提亮成主色 —— 它是"顺手的附带动作"，不能跟「导入」抢。
    点一下 = 把「一句话 + 短链」复制到剪贴板（见 ShareButton.tsx）。 */
 .share-btn {
+  /* Kevin 2026-12-09：上一版太弱 ⇒ 加边框 + 主色图标 + 实底，36×36 的次级按钮；
+     仍明显弱于蓝色主按钮（无实底填充、字号无文字）。 */
   display: inline-flex;
   align-items: center;
   justify-content: center;
   align-self: center;
-  flex: 0 0 32px;
-  width: 32px;
-  min-width: 32px;
-  height: 32px;
-  min-height: 32px;
+  flex: 0 0 36px;
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  min-height: 36px;
   padding: 0;
-  background: transparent;
-  border: 0;
-  border-radius: 50%;
-  color: var(--muted);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--accent);
   cursor: pointer;
 }
 .share-btn:hover,
 .share-btn:focus-visible {
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent-hover);
+  border-color: currentColor;
+  background: color-mix(in srgb, var(--accent) 12%, var(--card));
 }
 .share-btn .ms-icon {
   color: inherit;
