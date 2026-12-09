@@ -3257,7 +3257,7 @@ body {
    拱肩（::before/::after）跟着 bar 顶边上移，内凹过渡不变。
    用变量 --tabbar-h 统一控制，后续调高度只改这一处。 */
 .bottom-tabs {
-  --tabbar-h: 2.8px;
+  --tabbar-h: 6px;   /* Kevin 2026-12-09：2.8px → 6px */
   height: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px));
 }
 /* 底部留白同步：bar 2.8 + Tab 凸出 44 + 余量 */
