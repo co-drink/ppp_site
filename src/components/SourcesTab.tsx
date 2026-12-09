@@ -121,12 +121,9 @@ export default async function SourcesTab() {
         const activeMirrors = built?.mirrors ?? [];
         const intro = plainIntro(s.description);
         const stats = toStatsView(statsList[i]);
-        // 加备用域名：只有**提交者本人**或管理员（服务端判定，非 CSS 隐藏）；价格 = 下一条的斐波那契档
-        const isSubmitter =
-          !!address &&
-          !!s.submitted_by_address &&
-          s.submitted_by_address.toLowerCase() === address.toLowerCase();
-        const canAddMirror = admin || isSubmitter;
+        // 加备用域名：**任何登录用户**都能加（Kevin 2026-12-09 裁定；服务端判定，非 CSS 隐藏）；
+        // 价格 = 下一条的斐波那契档。未登录不渲染 —— 点了也只会 401，徒增一次失败往返。
+        const canAddMirror = !!address;
         const nextMirrorFee = mirrorFee(activeMirrors.length + 1);
         return (
           <article className="card" key={s.id} data-source-id={s.id}>

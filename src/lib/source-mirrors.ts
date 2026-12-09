@@ -1,9 +1,12 @@
-// 源的备用地址（source_mirrors）—— 阶段 A：**数据层接口**，UI 后一阶段。
+// 源的备用地址（source_mirrors）—— 加域入口与并发/计费口径。
 //
-// 权限：只有**提交者本人**（`sources.submitted_by_address`，即提交该源的钱包地址）
-//       或管理员可以加备用地址；其他人一律 403。
+// 权限（Kevin 2026-12-09 裁定，取代早先「仅提交者本人或管理员」）：**任何已登录用户都可以加**。
+//       理由：站内多数源本来就是匿名提交（`submitted_by_address` 为 NULL 或零地址），
+//       按提交者判定会让这个功能对所有人都不存在。放开后靠两条守住安全：
+//       ① 加域**实拉比对** `sources.sha256`，内容不一致直接拒（换不了内容、劫持不了源）；
+//       ② 按斐波那契扣 FUEL，且**扣了不退** —— 刷域有成本。
 // 计费：第 n 条（n = 现有条数 + 1）= `mirrorFee(n)` FUEL，见 `@/lib/fuel`；
-//       扣费与插行在**同一事务**：权限/余额/唯一键任一失败 → 整体 ROLLBACK。
+//       扣费与插行在**同一事务**：余额/唯一键任一失败 → 整体 ROLLBACK。
 // 幂等：`star_ledger.ref = 'mirror:<sourceId>:<position>'`（unique(kind, ref)）
 //       + `unique(source_id, position)`，并发/重试都不可能重复扣。
 // **扣了就扣**：删除备域不退费（本模块不提供删除，`deleted_at` 留给后一阶段软删）。
@@ -88,14 +91,8 @@ export async function addSourceMirror(
     return await withTransaction(async (tx) => {
       const source = await requireSourceForMirror(tx, input.sourceId);
 
-      const author = (source.submitted_by_address ?? "").trim().toLowerCase();
-      if (!input.admin && author !== addr) {
-        throw new StarsError(
-          "FORBIDDEN",
-          403,
-          "只有该源的提交者本人或管理员可以添加备用地址"
-        );
-      }
+      // 权限：任何已登录用户都可以加（Kevin 2026-12-09 裁定）。安全性由下面两道守：
+      // 实拉哈希比对（换不了内容）+ 付费（刷域有成本）。
 
       // 无登记哈希 ⇒ 无法证明备用地址是同一份内容；且规范要求 `m` 必须与 `sha256` 同现，
       // 这种源也生成不出带 `m` 的地址。直接拒，不落库、不扣费。
