@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { hexDecode } from "@/lib/plain";
 import { copyText } from "@/lib/clipboard";
 import Icon from "@/components/Icon";
@@ -32,9 +32,15 @@ type CopyState = "idle" | "ok" | "fail";
  */
 export default function ImportUriRow({
   code,
+  trailing,
 }: {
   /** hex 编码的导入链接（与 ImportPlayerButton 的 `code` 一致，避免明文进 HTML）。 */
   code: string;
+  /**
+   * 地址文本之后、复制钮之前的**行内槽位**（当前放「备用域名」圆形 i 按钮，Kevin 2026-12-09）。
+   * 放在这里是因为它是「这一条链接」的附属信息入口，跟着链接走、不另占一行。
+   */
+  trailing?: ReactNode;
 }) {
   /** 明文只由 useEffect 在浏览器端解码写入（SSR 首屏为空串 → 不进 HTML/RSC）。 */
   const [plain, setPlain] = useState("");
@@ -74,6 +80,7 @@ export default function ImportUriRow({
           {plain || "\u00a0"}
         </span>
         <span className="import-uri-actions">
+          {trailing && <span className="import-uri-trailing">{trailing}</span>}
           <button
             type="button"
             className="import-uri-btn"

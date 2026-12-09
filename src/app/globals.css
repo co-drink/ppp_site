@@ -925,19 +925,24 @@ main {
   overflow-wrap: anywhere;
 }
 
-/* ---------- 加备用域名（v1.1 `m=`，Kevin 2026-12-09 要求：卡片上加号图标 → 模态框） ----------
-   入口只在「提交者本人 / 管理员」时由服务端渲染；图标按钮 44×44、无可见文字。 */
-.add-mirror {
+/* ---------- 备用域名弹层（v1.1 `m=`） ----------
+   入口已从卡片核心行的「+」方块改为**导入地址末尾的圆形 i 按钮**（Kevin 2026-12-09）：
+   它属于「这一条链接」的附属信息入口，所以挂在地址文本之后、复制钮之前。 */
+.import-uri-trailing {
   display: inline-flex;
   flex: 0 0 auto;
 }
-.add-mirror-btn {
-  color: var(--muted);
-  border: 1px solid var(--border);
-  border-radius: 10px;
+.mirror-info-btn {
+  /* 圆形：与复制钮同为 44×44 触控，但锁定等比、不吃行高拉伸，否则会变成竖长条 */
+  align-self: center;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  border-radius: 50%;
 }
-.add-mirror-btn:hover,
-.add-mirror-btn:focus-visible {
+.mirror-info-btn:hover,
+.mirror-info-btn:focus-visible {
   color: var(--accent);
   border-color: currentColor;
 }

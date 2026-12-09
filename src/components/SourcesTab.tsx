@@ -11,7 +11,7 @@ import PublisherMeta from "@/components/PublisherMeta";
 import ShortLinkRow from "@/components/ShortLinkRow";
 import StakeButton from "@/components/StakeButton";
 import SourceStatsRow, { type SourceStatsView } from "@/components/SourceStatsRow";
-import AddMirrorButton from "@/components/AddMirrorButton";
+import MirrorDialog from "@/components/MirrorDialog";
 import { getSourceStats, type SourceStats } from "@/lib/source-stats";
 import { mirrorFee } from "@/lib/fuel";
 import SubmitTrigger from "@/components/SubmitTrigger";
@@ -122,9 +122,8 @@ export default async function SourcesTab() {
         const activeMirrors = built?.mirrors ?? [];
         const intro = plainIntro(s.description);
         const stats = toStatsView(statsList[i]);
-        // 加备用域名：**任何登录用户**都能加（Kevin 2026-12-09 裁定；服务端判定，非 CSS 隐藏）；
-        // 价格 = 下一条的斐波那契档。未登录不渲染 —— 点了也只会 401，徒增一次失败往返。
-        const canAddMirror = !!address;
+        // 备用域名入口 = 导入地址末尾的圆形 i 按钮（对所有人可见，列表是公开信息；
+        // 添加需登录、移除限发布者/管理员）。价格 = 下一条的斐波那契档。
         const nextMirrorFee = mirrorFee(activeMirrors.length + 1);
         return (
           <article className="card" key={s.id} data-source-id={s.id}>
@@ -152,28 +151,30 @@ export default async function SourcesTab() {
             <div className="card-core">
               {importUri ? (
                 <>
-                  <ImportUriRow code={hexEncode(importUri)} />
+                  <ImportUriRow
+                    code={hexEncode(importUri)}
+                    trailing={
+                      <MirrorDialog
+                        sourceId={s.id}
+                        sourceName={s.name}
+                        nextFee={nextMirrorFee}
+                        mirrors={mirrorList}
+                        loggedIn={!!address}
+                        canRemove={
+                          admin ||
+                          (!!address &&
+                            !!s.submitted_by_address &&
+                            s.submitted_by_address.toLowerCase() === address.toLowerCase())
+                        }
+                      />
+                    }
+                  />
                   <ImportPlayerButton code={hexEncode(importUri)} />
                 </>
               ) : (
                 <p className="card-desc" data-testid="source-uri-unavailable">
                   该源的导入地址暂时无法生成，请联系管理员。
                 </p>
-              )}
-              {/* 加备用域名（v1.1 `m=`）：仅提交者本人 / 管理员渲染（服务端判定）；加号占位图标 */}
-              {canAddMirror && (
-                <AddMirrorButton
-                  sourceId={s.id}
-                  sourceName={s.name}
-                  nextFee={nextMirrorFee}
-                  mirrors={mirrorList}
-                  canRemove={
-                    admin ||
-                    (!!address &&
-                      !!s.submitted_by_address &&
-                      s.submitted_by_address.toLowerCase() === address.toLowerCase())
-                  }
-                />
               )}
               {/* 管理员专属编辑入口（右紧邻「导入到播放器」）：44×44 触控，
                   普通用户由上面的 admin=false 直接跳过，DOM 里不存在该元素 */}

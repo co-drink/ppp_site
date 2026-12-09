@@ -28,6 +28,8 @@ type Props = {
   mirrors: Array<{ id: number; host: string }>;
   /** 是否可移除：仅该源发布者本人或管理员（服务端同样校验）。 */
   canRemove: boolean;
+  /** 是否已登录：未登录也能看列表，但不渲染添加表单（点了只会 401）。 */
+  loggedIn: boolean;
 };
 
 type ApiError = { error?: string; message?: string; available?: number; required?: number };
@@ -41,7 +43,7 @@ const CODE_TEXT: Record<string, string> = {
   INVALID_MIRROR_URL: "域名格式不正确",
 };
 
-export default function AddMirrorButton({ sourceId, sourceName, nextFee, mirrors, canRemove }: Props) {
+export default function MirrorDialog({ sourceId, sourceName, nextFee, mirrors, canRemove, loggedIn }: Props) {
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -168,13 +170,13 @@ export default function AddMirrorButton({ sourceId, sourceName, nextFee, mirrors
       <button
         ref={btnRef}
         type="button"
-        className="icon-btn add-mirror-btn"
-        aria-label="添加备用域名"
-        title={`添加备用域名（${nextFee} FUEL）`}
-        data-testid="source-add-mirror"
+        className="import-uri-btn mirror-info-btn"
+        aria-label="备用域名"
+        title={mirrors.length > 0 ? `备用域名（已有 ${mirrors.length} 个）` : "备用域名"}
+        data-testid="source-mirror-info"
         onClick={openDialog}
       >
-        <Icon name="add" size={20} />
+        <Icon name="info" size={20} />
       </button>
 
       {open && (
@@ -237,9 +239,16 @@ export default function AddMirrorButton({ sourceId, sourceName, nextFee, mirrors
                 </ul>
               </div>
             )}
-            <label className="add-mirror-label" htmlFor={`${titleId}-url`}>
-              新增备用域名
-            </label>
+            {!loggedIn && (
+              <p className="add-mirror-note" data-testid="mirror-login-hint">
+                连接钱包后可以添加自己的备用域名（添加需花费 FUEL）。
+              </p>
+            )}
+            {loggedIn && (
+              <>
+                <label className="add-mirror-label" htmlFor={`${titleId}-url`}>
+                  新增备用域名
+                </label>
             <input
               ref={inputRef}
               id={`${titleId}-url`}
@@ -257,9 +266,11 @@ export default function AddMirrorButton({ sourceId, sourceName, nextFee, mirrors
               disabled={submitting}
               data-testid="add-mirror-input"
             />
-            <p className="add-mirror-note">
-              只校验域名格式，<b>不校验内容是否真的可用</b> —— 用不用、靠不靠谱请自行判断，风险自担；费用<b>扣了不退</b>。
-            </p>
+                <p className="add-mirror-note">
+                  只校验域名格式，<b>不校验内容是否真的可用</b> —— 用不用、靠不靠谱请自行判断，风险自担；费用<b>扣了不退</b>。
+                </p>
+              </>
+            )}
             {error && (
               <p className="add-mirror-error" role="alert" data-testid="add-mirror-error">
                 {error}
@@ -273,15 +284,17 @@ export default function AddMirrorButton({ sourceId, sourceName, nextFee, mirrors
               <button type="button" className="btn" onClick={() => setOpen(false)} disabled={submitting}>
                 取消
               </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => void onSubmit()}
-                disabled={submitting}
-                data-testid="add-mirror-submit"
-              >
-                {submitting ? "校验中…" : `添加（${nextFee} FUEL）`}
-              </button>
+              {loggedIn && (
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => void onSubmit()}
+                  disabled={submitting}
+                  data-testid="add-mirror-submit"
+                >
+                  {submitting ? "提交中…" : `添加（${nextFee} FUEL）`}
+                </button>
+              )}
             </div>
           </div>
         </div>
