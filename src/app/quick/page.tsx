@@ -368,7 +368,7 @@ ppp://c/cdn.example.com/gh/x/repo@main/manifest.json   ; path 形态（等价、
             主 <code>src</code> 不符即 <code>SHA256_MISMATCH</code> 且不回退，备选不符只作废该候选。
           </li>
           <li>
-            <strong>站点侧计价</strong>：第 1/2/3/5/8… 条按斐波那契扣 FUEL，<b>扣了不退</b>；
+            <strong>站点侧计价</strong>：第 1/2/3/5/8… 条按斐波那契扣燃料，<b>扣了不退</b>；
             任何登录用户都可加；**只校验域名格式，不校验镜像内容**（风险自担），提交时只会自动补 `https://`。
           </li>
           <li>

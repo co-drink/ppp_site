@@ -933,12 +933,16 @@ main {
   flex: 0 0 auto;
 }
 .mirror-info-btn {
-  /* 圆形：与复制钮同为 44×44 触控，但锁定等比、不吃行高拉伸，否则会变成竖长条 */
+  /* 圆形，**刻意做小**（Kevin 2026-12-09：点击区过大，缩到与图标等大或略大）：
+     图标 16px + 1px 边框 ⇒ 22×22，锁定等比、不吃行高拉伸，否则会变成竖长条。
+     注意：这小于 44×44 的无障碍触控建议值，是按 Kevin 明确要求做的例外。 */
   align-self: center;
-  flex: 0 0 44px;
-  width: 44px;
-  height: 44px;
-  min-height: 44px;
+  flex: 0 0 22px;
+  width: 22px;
+  min-width: 22px;
+  height: 22px;
+  min-height: 22px;
+  padding: 0;
   border-radius: 50%;
 }
 .mirror-info-btn:hover,
@@ -2561,4 +2565,21 @@ main {
   display: block;
   width: 100%;
   height: auto;
+}
+
+/* ---------- FUEL 单位图标（Kevin 2026-12-09：UI 里的「FUEL」字样改为油桶图标） ----------
+   只做「紧跟数字」的行内单位：与数字同基线、左右各留 2px，不抢字号。 */
+.fuel-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  /* 与数字同基线略下移，让它读起来像「单位」而不是「图标」 */
+  vertical-align: -3px;
+  margin: 0 3px;
+  /* 颜色跟随上下文：白底上黑字、蓝色主按钮上白字——写死 muted 会在蓝底上糊成灰 */
+  color: inherit;
+  opacity: 0.9;
+}
+.fuel-icon .ms-icon {
+  color: inherit;
 }

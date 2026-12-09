@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import SignInButton from "@/components/SignInButton";
 import Icon from "@/components/Icon";
+import FuelIcon from "@/components/FuelIcon";
 
 /** 当量数字格式：整数不带小数（`12`、`0`），小数最多两位（`12.5`、`12.55`）；卡上不写单位。 */
 function formatTnt(value: number): string {
@@ -44,7 +45,7 @@ export default function StakeButton({
   const [tntOverride, setTntOverride] = useState<number | null>(null);
 
   const ERROR_TEXT: Record<string, string> = {
-    INSUFFICIENT_BALANCE: "可用 FUEL 不足",
+    INSUFFICIENT_BALANCE: "可用燃料不足",
     UNAUTHENTICATED: "请先连接钱包",
     SOURCE_NOT_FOUND: "源不存在",
     INVALID_AMOUNT: "金额必须是正数且最多 6 位小数",
@@ -88,7 +89,7 @@ export default function StakeButton({
       }
       setMsg({
         kind: "ok",
-        text: `已为「${sourceName}」提高了 ${amount} FUEL 当量的辐射值。`,
+        text: `已为「${sourceName}」提高了 ${amount} 燃料当量的辐射值。`,
       });
       setAvailable(typeof json.available === "number" ? json.available : null);
       // 就地更新本卡数字：直接用接口返回的新 trustWeight，不依赖 router.refresh() 的重渲染时序。
@@ -104,7 +105,7 @@ export default function StakeButton({
 
   // 卡上可见的当量数字：先用质押成功后就地写入的覆盖值，否则用 prop（refresh 后的服务端值）。
   const tntText = formatTnt(tntOverride ?? tnt);
-  const heatLabel = `增加当量（当前 ${tntText} FUEL）`;
+  const heatLabel = `增加当量（当前 ${tntText}）`;
   // 有当量（> 0）→ data-has="true" 给按钮有色底（见 globals.css）；= 0 → "false" 保持描边弱样式。
   const hasHeat = (tntOverride ?? tnt) > 0;
   const heatButton = (
@@ -147,14 +148,22 @@ export default function StakeButton({
             <p className="chain-hint">
               可用余额：
               <strong data-testid="stake-available">
-                {available === null ? "读取中…" : `${available} FUEL`}
+                {available === null ? (
+                  "读取中…"
+                ) : (
+                  <>
+                    {available} <FuelIcon />
+                  </>
+                )}
               </strong>
               <br />
-              加热后随时可冷却，FUEL 不消耗。
+              加热后随时可冷却，燃料不消耗。
             </p>
             <p className="chain-hint">该内容热度正在升高，吸热导致趋于剧烈。</p>
             <div className="field">
-              <label htmlFor={`stake-amount-${sourceId}`}>数量（FUEL）</label>
+              <label htmlFor={`stake-amount-${sourceId}`}>
+                数量（<FuelIcon />）
+              </label>
               <input
                 id={`stake-amount-${sourceId}`}
                 type="text"

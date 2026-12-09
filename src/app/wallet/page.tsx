@@ -1,4 +1,5 @@
 import { getSessionAddress } from "@/lib/session";
+import FuelIcon from "@/components/FuelIcon";
 import { getFuelRate } from "@/lib/settings";
 import SignInButton from "@/components/SignInButton";
 import WalletPanel from "@/components/WalletPanel";
@@ -18,9 +19,9 @@ export default async function WalletPage() {
 
   return (
     <div>
-      <h1 className="page-title">钱包 · FUEL</h1>
+      <h1 className="page-title">钱包 · 燃料</h1>
       <p className="page-sub">
-        1 USDC（Base）= {fuelRate} FUEL。FUEL 加热到源上随时可冷却，不消耗；源按社区加热的 FUEL 排序。
+        1 USDC（Base）= {fuelRate} <FuelIcon />。加热到源上随时可冷却、不消耗；源按社区加热的燃料量排序。
       </p>
 
       {!address && (

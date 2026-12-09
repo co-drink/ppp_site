@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
 import { useRouter } from "next/navigation";
 import Icon from "@/components/Icon";
+import FuelIcon from "@/components/FuelIcon";
 import { useToast } from "@/components/Toast";
 
 /**
@@ -146,16 +147,16 @@ export default function MirrorDialog({ sourceId, sourceName, nextFee, mirrors, c
         if (res.status === 401) {
           setError("请先连接钱包，再添加备用域名");
         } else if (data.error === "INSUFFICIENT_BALANCE") {
-          const have = typeof data.available === "number" ? `当前 ${data.available} FUEL` : "余额不足";
-          const need = typeof data.required === "number" ? `需要 ${data.required} FUEL` : "";
-          setError(`FUEL 不足（${have}${need ? `，${need}` : ""}）`);
+          const have = typeof data.available === "number" ? `当前 ${data.available} 燃料` : "余额不足";
+          const need = typeof data.required === "number" ? `需要 ${data.required} 燃料` : "";
+          setError(`燃料不足（${have}${need ? `，${need}` : ""}）`);
         } else {
           setError(data.message || CODE_TEXT[data.error ?? ""] || "添加失败，请稍后重试");
         }
         return;
       }
       const paid = typeof data.feePaid === "number" ? data.feePaid : nextFee;
-      toast.notify(`备用域名已添加（-${paid} FUEL），导入地址已更新`, "ok");
+      toast.notify(`备用域名已添加（-${paid} 燃料），导入地址已更新`, "ok");
       setOpen(false);
       router.refresh();
     } catch {
@@ -176,7 +177,7 @@ export default function MirrorDialog({ sourceId, sourceName, nextFee, mirrors, c
         data-testid="source-mirror-info"
         onClick={openDialog}
       >
-        <Icon name="info" size={20} />
+        <Icon name="info" size={16} />
       </button>
 
       {open && (
@@ -241,7 +242,7 @@ export default function MirrorDialog({ sourceId, sourceName, nextFee, mirrors, c
             )}
             {!loggedIn && (
               <p className="add-mirror-note" data-testid="mirror-login-hint">
-                连接钱包后可以添加自己的备用域名（添加需花费 FUEL）。
+                连接钱包后可以添加自己的备用域名（添加需花费燃料）。
               </p>
             )}
             {loggedIn && (
@@ -277,7 +278,10 @@ export default function MirrorDialog({ sourceId, sourceName, nextFee, mirrors, c
               </p>
             )}
             <p className="add-mirror-fee" data-testid="add-mirror-fee">
-              本次消耗 <b>{nextFee} FUEL</b>
+              本次消耗{" "}
+              <b>
+                {nextFee} <FuelIcon />
+              </b>
               {mirrors.length > 0 ? `（已有 ${mirrors.length} 个备用域名）` : ""}
             </p>
             <div className="modal-actions">
@@ -292,7 +296,13 @@ export default function MirrorDialog({ sourceId, sourceName, nextFee, mirrors, c
                   disabled={submitting}
                   data-testid="add-mirror-submit"
                 >
-                  {submitting ? "提交中…" : `添加（${nextFee} FUEL）`}
+                  {submitting ? (
+                    "提交中…"
+                  ) : (
+                    <>
+                      添加（{nextFee} <FuelIcon />）
+                    </>
+                  )}
                 </button>
               )}
             </div>
