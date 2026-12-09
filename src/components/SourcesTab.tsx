@@ -8,10 +8,10 @@ import ImportPlayerButton from "@/components/ImportPlayerButton";
 import ImportUriRow from "@/components/ImportUriRow";
 import OriginalUrlRow from "@/components/OriginalUrlRow";
 import PublisherMeta from "@/components/PublisherMeta";
-import ShortLinkRow from "@/components/ShortLinkRow";
 import StakeButton from "@/components/StakeButton";
 import SourceStatsRow, { type SourceStatsView } from "@/components/SourceStatsRow";
 import MirrorDialog from "@/components/MirrorDialog";
+import ShareButton from "@/components/ShareButton";
 import { getSourceStats, type SourceStats } from "@/lib/source-stats";
 import { mirrorFee } from "@/lib/fuel";
 import SubmitTrigger from "@/components/SubmitTrigger";
@@ -170,6 +170,11 @@ export default async function SourcesTab() {
                     }
                   />
                   <ImportPlayerButton code={hexEncode(importUri)} />
+                  {/* 分享（Kevin 2026-12-09）：主按钮右侧、刻意做弱；一键复制「一句话 + 短链」 */}
+                  <ShareButton
+                    sourceName={s.name}
+                    shortUrl={`https://love3p.com/${s.source_id}`}
+                  />
                 </>
               ) : (
                 <p className="card-desc" data-testid="source-uri-unavailable">
@@ -209,8 +214,6 @@ export default async function SourcesTab() {
               />
               {/* 原始地址行：单行省略、无展开、纯图标复制（弱于上面的核心行） */}
               <OriginalUrlRow code={hexEncode(s.url)} />
-              {/* 可见短链：love3p.com/<sourceId> 纯文本 + 点击复制（整段放不下就换行，不缩字） */}
-              <ShortLinkRow code={hexEncode(`love3p.com/${s.source_id}`)} />
             </div>
           </article>
         );
