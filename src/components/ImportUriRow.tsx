@@ -33,9 +33,15 @@ type CopyState = "idle" | "ok" | "fail";
 export default function ImportUriRow({
   code,
   trailing,
+  notice,
 }: {
   /** hex 编码的导入链接（与 ImportPlayerButton 的 `code` 一致，避免明文进 HTML）。 */
   code: string;
+  /**
+   * 复制成功后**追加**到 toast 的提醒（Kevin 2026-12-09：备用域名提示不再占卡片版面）。
+   * 现在用来播「地址已更新（已含 N 个备用域名），请重新导入播放器」。
+   */
+  notice?: string | null;
   /**
    * 地址文本之后、复制钮之前的**行内槽位**（当前放「备用域名」圆形 i 按钮，Kevin 2026-12-09）。
    * 放在这里是因为它是「这一条链接」的附属信息入口，跟着链接走、不另占一行。
@@ -64,8 +70,15 @@ export default function ImportUriRow({
     if (!plain) return;
     const ok = await copyText(plain);
     setState(ok ? "ok" : "fail");
-    // 成败文案走**全局 toast**（本行不渲染原位反馈行，不为反馈预留高度）
-    notify(ok ? "已复制" : "复制失败", ok ? "ok" : "error");
+    // 成败文案走**全局 toast**（本行不渲染原位反馈行，不为反馈预留高度）。
+    // 带备用域名时，把「地址已更新、要重新导入」并入同一条 toast —— 用户此刻正好拿到了新地址。
+    if (!ok) {
+      notify("复制失败", "error");
+    } else if (notice) {
+      notify(`已复制。${notice}`, "ok");
+    } else {
+      notify("已复制", "ok");
+    }
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => setState("idle"), ok ? 1500 : 2400);
   }

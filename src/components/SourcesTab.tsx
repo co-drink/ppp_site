@@ -129,6 +129,11 @@ export default async function SourcesTab() {
                 <>
                   <ImportUriRow
                     code={hexEncode(importUri)}
+                    notice={
+                      activeMirrors.length > 0
+                        ? `地址已更新（已含 ${activeMirrors.length} 个备用域名），请重新导入播放器`
+                        : null
+                    }
                     trailing={
                       <MirrorDialog
                         sourceId={s.id}
@@ -171,13 +176,6 @@ export default async function SourcesTab() {
                 </a>
               )}
             </div>
-            {/* 加过备用域名 ⇒ 导入地址已与最初那条不同：必须明说「要重新导入」，
-                否则用户会以为「加了备域就等于原地址自动容灾」。新地址用上面那行的复制按钮取。 */}
-            {activeMirrors.length > 0 && (
-              <p className="card-updated" data-testid="source-address-updated">
-                地址已更新（已含 {activeMirrors.length} 个备用域名），请重新导入播放器；新地址用上方复制按钮获取。
-              </p>
-            )}
             {/* 底部弱化行：发布者 · 相对时间 + 原始地址 + 复制；此行之后卡片内不再有按钮
                 （原底部的「增加当量」已移到头部右上） */}
             <div className="card-foot">

@@ -933,16 +933,6 @@ main {
 .original-url .icon-btn:hover {
   border-color: transparent;
 }
-/* ---------- 「地址已更新」（加过备用域名后的常驻提示） ----------
-   必须能反复阅读，所以留在卡片原位、不走 toast；用橙色与「仅限成人」徽标同族，
-   但不描边、不加背景，避免和危险操作混淆。 */
-.card-updated {
-  margin: 0;
-  font-size: 12.5px;
-  line-height: 1.6;
-  color: var(--orange);
-  overflow-wrap: anywhere;
-}
 
 /* ---------- 备用域名弹层（v1.1 `m=`） ----------
    入口已从卡片核心行的「+」方块改为**导入地址末尾的圆形 i 按钮**（Kevin 2026-12-09）：

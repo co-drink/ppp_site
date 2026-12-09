@@ -156,7 +156,7 @@ export default function MirrorDialog({ sourceId, sourceName, nextFee, mirrors, c
         return;
       }
       const paid = typeof data.feePaid === "number" ? data.feePaid : nextFee;
-      toast.notify(`备用域名已添加（-${paid} 燃料），导入地址已更新`, "ok");
+      toast.notify(`备用域名已添加（-${paid} 燃料），请重新导入播放器`, "ok");
       setOpen(false);
       router.refresh();
     } catch {
