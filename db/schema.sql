@@ -397,3 +397,20 @@ INSERT INTO source_fuel (source_id, balance)
 SELECT source_id, sum(amount) FROM source_stakes GROUP BY source_id
 ON CONFLICT (source_id) DO UPDATE SET balance = source_fuel.balance + EXCLUDED.balance, updated_at = now();
 DELETE FROM source_stakes;
+
+-- ── FUEL 整数化 + PIN 整天预扣（Kevin 2026-12-09）────────────────────────────
+-- 口径：FUEL 最小单位 1（没有 0.5 / 0.01）；PIN 按「整天」预扣，没有半天颗粒度。
+-- 幂等：靠 settings 里的标记只跑一次（保证 accrued_at 的相位不被每次 migrate 重置）。
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM settings WHERE key = 'fuel_integer_v1') THEN
+    UPDATE source_fuel
+       SET balance = floor(balance), consumed = floor(consumed), accrued_at = now(), updated_at = now();
+    -- 余额不足一天火力的 PIN 直接清掉（新口径下它本来就该失效）
+    DELETE FROM source_pins p
+     USING source_fuel f
+     WHERE f.source_id = p.source_id AND f.balance < p.rate;
+    INSERT INTO settings (key, value) VALUES ('fuel_integer_v1', '1')
+      ON CONFLICT (key) DO NOTHING;
+  END IF;
+END $$;

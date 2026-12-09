@@ -35,18 +35,15 @@ type Props = {
   address: string | null;
 };
 
+/** FUEL 只有整数（Kevin：最小单位 1，不拆小数）。 */
 function fmt(n: number): string {
-  const r = Math.round(n * 100) / 100;
-  return Number.isInteger(r) ? String(r) : r.toFixed(2).replace(/0+$/, "").replace(/\.$/, "");
+  return String(Math.round(n));
 }
 
-/** 结余按当前火力还能撑多久（≥1 天给天，否则给小时）。 */
+/** 结余按当前火力还能撑几个整天（没有半天颗粒度）。 */
 function runway(balance: number, rate: number): string {
-  if (rate <= 0 || balance <= 0) return "";
-  const days = balance / rate;
-  if (days >= 1) return `约 ${Math.floor(days)} 天`;
-  const hours = Math.floor(days * 24);
-  return hours >= 1 ? `约 ${hours} 小时` : "不足 1 小时";
+  if (rate <= 0 || balance < rate) return "不足 1 天";
+  return `约 ${Math.floor(balance / rate)} 天`;
 }
 
 export default function FuelButton({

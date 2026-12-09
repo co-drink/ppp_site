@@ -49,12 +49,26 @@ export type SourceStats = {
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** 抢锁窗口：1h 内同一源只允许一次上游尝试。 */
 const LOCK_SQL_INTERVAL = "1 hour";
-/** L1 接入点：ppp 侧统计服务。未配置 → L1 源不显示统计行。 */
+/** L1 接入点（HTTP 兜底，可选）：配了就用 POST；没配就走侧车文件。 */
 const ENDPOINT_ENV = "PPP_STATS_ENDPOINT";
+/**
+ * L1 侧车：`ppp_src` 每天由 GitHub Action 生成并提交的静态统计文件。
+ *
+ * 为什么是文件而不是服务：stats 若写进被 `sha256` 覆盖的清单，每天一变就让所有导入地址失效
+ * （播放器报 `SHA256_MISMATCH` 且不回退），所以必须旁路；日更频次用定时任务即可，
+ * 不需要常驻服务、鉴权与限流。见 `ppp_src/docs/CR-stats-侧车交付.md`。
+ */
+const SIDECAR_ENV = "PPP_STATS_SIDECAR";
+const SIDECAR_DEFAULT =
+  "https://raw.githubusercontent.com/co-drink/ppp_src/main/stats/index.json";
+/** 侧车进程内缓存：10 分钟内不重复取同一个文件（上游本身是日更）。 */
+const SIDECAR_TTL_MS = 10 * 60 * 1000;
 /** L0 源文档响应体上限（CR §3.1：≤2MB；抓取器本身 https-only + 8s 超时）。 */
 const MAX_DOC_BYTES = 2 * 1024 * 1024;
 /** L1 接口响应体上限（防御上游返回超大 JSON 撑爆内存）。 */
 const MAX_STATS_BYTES = 64 * 1024;
+/** 侧车整体上限（几十个源也就几十 KB）。 */
+const MAX_SIDECAR_BYTES = 1024 * 1024;
 /** L1 接口超时（与源文档抓取同档）。 */
 const STATS_TIMEOUT_MS = 8000;
 
@@ -272,6 +286,119 @@ async function statsEndpoint(): Promise<string | null> {
   return await getStatsEndpoint();
 }
 
+/* ─────────────────── L1：ppp_src 每日侧车（默认路径） ─────────────────── */
+
+type SidecarEntry = {
+  url: string;
+  asOf?: unknown;
+  items?: unknown;
+  episodes?: unknown;
+  dailyNew?: unknown;
+  dailyNewEpisodes?: unknown;
+  confidence?: unknown;
+  note?: unknown;
+  stale?: unknown;
+  key?: unknown;
+};
+
+let sidecarCache: { at: number; byUrl: Map<string, SidecarEntry> } | null = null;
+
+/** 取（并缓存 10 分钟）侧车；任何异常 → 空表（= 所有源都当「不知道」）。 */
+async function readSidecar(): Promise<Map<string, SidecarEntry>> {
+  const now = Date.now();
+  if (sidecarCache && now - sidecarCache.at < SIDECAR_TTL_MS) return sidecarCache.byUrl;
+
+  const url = nonEmptyString(process.env[SIDECAR_ENV]) ?? SIDECAR_DEFAULT;
+  try {
+    const res = await fetch(url, {
+      headers: { accept: "application/json" },
+      cache: "no-store",
+      signal: AbortSignal.timeout(STATS_TIMEOUT_MS),
+    });
+    if (!res.ok) {
+      console.warn(`[source-stats] 侧车 HTTP ${res.status}（${url}）`);
+      sidecarCache = { at: now, byUrl: new Map() };
+      return sidecarCache.byUrl;
+    }
+    const text = await res.text();
+    if (text.length > MAX_SIDECAR_BYTES) {
+      console.warn("[source-stats] 侧车响应过大，忽略");
+      sidecarCache = { at: now, byUrl: new Map() };
+      return sidecarCache.byUrl;
+    }
+    const json = JSON.parse(text) as unknown;
+    const list = isObj(json) && Array.isArray((json as { sources?: unknown }).sources)
+      ? ((json as { sources: unknown[] }).sources as unknown[])
+      : [];
+    const byUrl = new Map<string, SidecarEntry>();
+    for (const item of list) {
+      if (!isObj(item)) continue;
+      const entry = item as SidecarEntry;
+      const key = nonEmptyString(entry.url);
+      if (key) byUrl.set(key, entry);
+    }
+    sidecarCache = { at: now, byUrl };
+    return byUrl;
+  } catch (err) {
+    console.warn(
+      `[source-stats] 侧车不可达：${err instanceof Error ? err.message : String(err)}`
+    );
+    sidecarCache = { at: now, byUrl: new Map() };
+    return sidecarCache.byUrl;
+  }
+}
+
+/** L1：从侧车按**源地址逐字匹配**取一条，形状校验与 HTTP 路径完全一致。 */
+async function observeSidecar(url: string): Promise<ObservationResult> {
+  const byUrl = await readSidecar();
+  const entry = byUrl.get(url);
+  if (!entry) return { ok: false, reason: "侧车里没有这个源（或侧车不可达）" };
+
+  const asOf = isoTime(entry.asOf);
+  if (!asOf) return { ok: false, reason: "侧车条目缺 asOf（禁止用当前时间顶替）" };
+
+  const confidence = entry.confidence;
+  if (!isObj(confidence)) return { ok: false, reason: "侧车条目缺 confidence" };
+
+  const items = countOrNull(entry.items);
+  const episodes = countOrNull(entry.episodes);
+  const dailyNew = countOrNull(entry.dailyNew);
+  const dailyNewEpisodes = countOrNull(entry.dailyNewEpisodes);
+  if (
+    items === undefined ||
+    episodes === undefined ||
+    dailyNew === undefined ||
+    dailyNewEpisodes === undefined
+  ) {
+    return { ok: false, reason: "侧车数值类型非法（只允许非负数或 null）" };
+  }
+
+  // 口径：confidence 只需覆盖**非 null** 的字段（CR §2.1），null 字段允许没有 key。
+  const confidenceItems = items === null ? "exact" : confidenceOf(confidence.items);
+  const confidenceDaily = dailyNew === null ? "exact" : confidenceOf(confidence.dailyNew);
+  if (!confidenceItems || !confidenceDaily) {
+    return { ok: false, reason: "侧车 confidence 取值非法（只允许 exact / estimate）" };
+  }
+  // items 与 dailyNew 全无 ⇒ 没什么可展示的
+  if (items === null && dailyNew === null) {
+    return { ok: false, reason: "侧车该源暂时没有可用数字" };
+  }
+
+  return {
+    ok: true,
+    value: {
+      asOf,
+      items,
+      episodes,
+      dailyNew,
+      dailyNewEpisodes,
+      confidenceItems,
+      confidenceDaily,
+      algoNote: nonEmptyString(entry.note) ?? "PPP 插件自报（ppp_src 每日侧车）",
+    },
+  };
+}
+
 /**
  * L1：POST `{ url, sha256 }` 给 ppp 侧服务，期望 CR §2.1 的 `PppStats`：
  * `{ asOf, items, episodes, dailyNew, dailyNewEpisodes?, confidence:{items,dailyNew}, scope?, note? }`。
@@ -321,11 +448,6 @@ async function observeL1(
 
   const confidence = json.confidence;
   if (!isObj(confidence)) return { ok: false, reason: "统计接口缺 confidence" };
-  const confidenceItems = confidenceOf(confidence.items);
-  const confidenceDaily = confidenceOf(confidence.dailyNew);
-  if (!confidenceItems || !confidenceDaily) {
-    return { ok: false, reason: "统计接口 confidence 取值非法（只允许 exact / estimate）" };
-  }
 
   const items = countOrNull(json.items);
   const episodes = countOrNull(json.episodes);
@@ -338,6 +460,13 @@ async function observeL1(
     dailyNewEpisodes === undefined
   ) {
     return { ok: false, reason: "统计接口数值类型非法（只允许非负数或 null）" };
+  }
+
+  // confidence 只需覆盖非 null 字段（null 字段允许没有 key）
+  const confidenceItems = items === null ? "exact" : confidenceOf(confidence.items);
+  const confidenceDaily = dailyNew === null ? "exact" : confidenceOf(confidence.dailyNew);
+  if (!confidenceItems || !confidenceDaily) {
+    return { ok: false, reason: "统计接口 confidence 取值非法（只允许 exact / estimate）" };
   }
 
   return {
@@ -365,9 +494,8 @@ async function compute(sourceId: number): Promise<SourceStats | null> {
   if (!src) return null;
 
   const isL0 = src.protocol === "l0";
+  // 有 HTTP 接入点就优先用它；否则走 ppp_src 的每日侧车（默认路径，无需配置）。
   const endpoint = isL0 ? null : await statsEndpoint();
-  // L1 未配置接入点 ⇒ 该源不显示统计行（不写行、不打网络、不算失败）。
-  if (!isL0 && !endpoint) return null;
 
   const now = Date.now();
   const existing = await readRow(sourceId);
@@ -399,7 +527,9 @@ async function compute(sourceId: number): Promise<SourceStats | null> {
 
   const observed = isL0
     ? await observeL0(src.url)
-    : await observeL1(src.url, src.sha256, endpoint as string);
+    : endpoint
+      ? await observeL1(src.url, src.sha256, endpoint)
+      : await observeSidecar(src.url);
 
   if (!observed.ok) {
     if (!existing) {

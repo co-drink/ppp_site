@@ -7,24 +7,27 @@
 //   ④ **发布者本人或管理员**可以为源 PIN；
 //   ⑤ 列表排序：有 PIN 的在前，PIN 内按火力（FUEL/天）降序，其余按 trust_weight 降序；
 //   ⑥ PIN 火力单位 FUEL/天，整数、最小 1；发布者/管理员可改；
-//   ⑦ PIN 持续消耗源账户——**惰性结算**（读/写时按 accrued_at 补算），无 cron；
-//      账户烧到 0 ⇒ **PIN 自动失效（删行）**，之后充值也不自动恢复；
-//   ⑧ 卡片上「添加燃料」按钮的数值 = 该源**累计消耗**的燃料（consumed，只增不减）。
+//   ⑦ PIN 持续消耗源账户；账户烧空 ⇒ **PIN 自动失效（删行）**，之后充值也不自动恢复；
+//   ⑧ 卡片上「添加燃料」按钮的数值 = 该源**累计消耗**（consumed，只增不减）。
 //
-// 结算公式：`cost = rate × 经过天数`，`take = min(cost, balance)`；
-// `balance -= take`、`consumed += take`、`accrued_at = now()`。
-// 若这次因余额不足而没烧满（take < cost）⇒ 余额已归零 ⇒ 删 PIN（自动失效）。
+// **数值与时间都是整数颗粒度（Kevin 2026-12-09 追加）**：
+//   - FUEL 最小单位是 1，不存在 0.5 / 0.01；`balance` / `consumed` 全程整数；
+//   - 时间颗粒度是**整天**，没有半天：**预扣**制 —— PIN 生效时先扣当天那一天的 `rate`，
+//     之后每跨过一个整日边界扣一次 `rate × 跨过的天数`；
+//   - 余额不够扣当下这一天 ⇒ 把余额烧到 0 并**立即失效 PIN**（不再是「按秒烧」）。
+//
+// 结算用「天数差」而不是「按毫秒折算」：`days = floor((now - accrued_at) / 1 天)`，
+// `accrued_at += days × 1 天`（保持原始相位，不会因为多次读页面而漂移）。
 import { query, queryOne, withTransaction } from "./db";
 import { StarsError, type Tx } from "./stars";
 import { chargeFee } from "./fuel-ledger";
 
-/** 一天的秒数（结算按秒算比例，避免整数天取整造成的跳变）。 */
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export type FuelState = {
-  /** 结余（还能烧的）。 */
+  /** 结余（还能烧的，整数）。 */
   balance: number;
-  /** 累计已消耗（= 卡片按钮上那个数）。 */
+  /** 累计已消耗（= 卡片按钮上那个数，整数）。 */
   consumed: number;
   /** PIN 火力（FUEL/天）；null = 未 PIN。 */
   pinRate: number | null;
@@ -32,7 +35,61 @@ export type FuelState = {
 
 const ZERO: FuelState = { balance: 0, consumed: 0, pinRate: null };
 
-/** 结算某源：把 accrued_at 到现在这段时间的 PIN 消耗结掉。返回结算后的状态。 */
+type SettleResult = {
+  balance: number;
+  consumed: number;
+  accruedAt: number;
+  rate: number | null;
+  /** 需要写库（余额/消耗/时间有变化，或 PIN 失效）。 */
+  changed: boolean;
+  /** PIN 因余额耗尽而失效。 */
+  expired: boolean;
+};
+
+/**
+ * 纯结算函数：整天预扣。
+ *
+ * - 无 PIN：**什么都不动**（`accrued_at` 保持原值；下次设 PIN 时会重置为当时，不会补扣）。
+ * - 有 PIN 且不足 1 天：不动。
+ * - 有 PIN 且跨过 N≥1 天：扣 `rate × N`；余额不够 ⇒ 烧完（`consumed += balance`）并失效 PIN。
+ */
+function settleMath(
+  balance: number,
+  consumed: number,
+  accruedAt: number,
+  rate: number | null,
+  now: number
+): SettleResult {
+  if (rate === null) {
+    return { balance, consumed, accruedAt, rate: null, changed: false, expired: false };
+  }
+  const days = Math.floor((now - accruedAt) / DAY_MS);
+  if (days < 1) {
+    return { balance, consumed, accruedAt, rate, changed: false, expired: false };
+  }
+  const need = rate * days;
+  if (balance >= need) {
+    return {
+      balance: balance - need,
+      consumed: consumed + need,
+      accruedAt: accruedAt + days * DAY_MS,
+      rate,
+      changed: true,
+      expired: false,
+    };
+  }
+  // 不够扣：把剩余余额烧完，PIN 立即失效（不欠账）
+  return {
+    balance: 0,
+    consumed: consumed + balance,
+    accruedAt: now,
+    rate: null,
+    changed: true,
+    expired: true,
+  };
+}
+
+/** 结算某源（单源；写操作用）。 */
 export async function settleSourceFuel(sourceId: number, now: number = Date.now()): Promise<FuelState> {
   return await withTransaction(async (tx) => settleInTx(tx, sourceId, now));
 }
@@ -47,10 +104,10 @@ async function settleInTx(tx: Tx, sourceId: number, now: number): Promise<FuelSt
     "select rate from source_pins where source_id = $1",
     [sourceId]
   );
-  const rate = pin[0] ? Number(pin[0].rate) : null;
+  const rate = pin[0] ? Math.round(Number(pin[0].rate)) : null;
 
   if (row.length === 0) {
-    // 没有账户行（从没加过燃料）：有 PIN 也应当已被删；这里补一个空账户便于后续写入。
+    // 没有账户行（从没加过燃料）：有 PIN 属数据不一致，顺手清掉
     if (rate !== null) await tx.query("delete from source_pins where source_id = $1", [sourceId]);
     await tx.query(
       "insert into source_fuel (source_id) values ($1) on conflict (source_id) do nothing",
@@ -59,37 +116,24 @@ async function settleInTx(tx: Tx, sourceId: number, now: number): Promise<FuelSt
     return ZERO;
   }
 
-  let balance = Number(row[0].balance);
-  let consumed = Number(row[0].consumed);
-  const accruedAt = new Date(row[0].accrued_at).getTime();
-
-  if (rate !== null) {
-    const elapsed = Math.max(0, now - accruedAt);
-    const full = (rate * elapsed) / DAY_MS;
-    const take = Math.min(full, balance);
-    if (take > 0) {
-      balance -= take;
-      consumed += take;
-    }
-    const exhausted = take < full - 1e-9; // 余额烧穿（含余额本来就是 0）
-    await tx.query(
-      "update source_fuel set balance = $2::numeric, consumed = $3::numeric, accrued_at = $4, updated_at = now() where source_id = $1",
-      [sourceId, balance, consumed, new Date(now).toISOString()]
-    );
-    if (exhausted) {
-      // ⑦ 账户烧到 0 ⇒ PIN 自动失效（之后充值不自动恢复）
-      await tx.query("delete from source_pins where source_id = $1", [sourceId]);
-      return { balance, consumed, pinRate: null };
-    }
-    return { balance, consumed, pinRate: rate };
-  }
-
-  // 没有 PIN：只需推进 accrued_at（下次 PIN 不会把这段时间算进去）
-  await tx.query(
-    "update source_fuel set accrued_at = $2, updated_at = now() where source_id = $1",
-    [sourceId, new Date(now).toISOString()]
+  const r = settleMath(
+    Math.round(Number(row[0].balance)),
+    Math.round(Number(row[0].consumed)),
+    new Date(row[0].accrued_at).getTime(),
+    rate,
+    now
   );
-  return { balance, consumed, pinRate: null };
+
+  if (r.changed) {
+    await tx.query(
+      "update source_fuel set balance = $2, consumed = $3, accrued_at = $4, updated_at = now() where source_id = $1",
+      [sourceId, r.balance, r.consumed, new Date(r.accruedAt).toISOString()]
+    );
+  }
+  if (r.expired) {
+    await tx.query("delete from source_pins where source_id = $1", [sourceId]);
+  }
+  return { balance: r.balance, consumed: r.consumed, pinRate: r.rate };
 }
 
 /**
@@ -97,7 +141,7 @@ async function settleInTx(tx: Tx, sourceId: number, now: number): Promise<FuelSt
  *
  * 逐源开事务在 Neon 上要 5×RTT（首页 TTFB 从 3.5s 涨到 5.3s），这里改成：
  * 1 次查账户（FOR UPDATE）+ 1 次查 PIN + 1 次批量 UPDATE + 1 次批量删 PIN。
- * 没有任何 PIN 且账户行都不存在时直接返回全 0，不写库。
+ * 没有任何 PIN（或都没跨过整日边界）时不产生任何写库。
  */
 export async function settleMany(
   sourceIds: number[],
@@ -107,7 +151,12 @@ export async function settleMany(
   if (sourceIds.length === 0) return out;
 
   return await withTransaction(async (tx) => {
-    const fuels = await tx.query<{ source_id: number; balance: string; consumed: string; accrued_at: string }>(
+    const fuels = await tx.query<{
+      source_id: number;
+      balance: string;
+      consumed: string;
+      accrued_at: string;
+    }>(
       "select source_id, balance, consumed, accrued_at from source_fuel where source_id = any($1::int[]) for update",
       [sourceIds]
     );
@@ -115,10 +164,10 @@ export async function settleMany(
       "select source_id, rate from source_pins where source_id = any($1::int[])",
       [sourceIds]
     );
-    const pinBy = new Map(pins.map((p) => [Number(p.source_id), Number(p.rate)]));
+    const pinBy = new Map(pins.map((p) => [Number(p.source_id), Math.round(Number(p.rate))]));
     const fuelBy = new Map(fuels.map((f) => [Number(f.source_id), f]));
 
-    // 没有 PIN 也没有账户行 ⇒ 全 0，不产生任何写入（线上常态，零 RTT 开销）
+    // 没有 PIN 也没有账户行 ⇒ 全 0，不写库（线上常态）
     if (pins.length === 0 && fuels.length === 0) {
       for (const id of sourceIds) out.set(id, ZERO);
       return out;
@@ -134,37 +183,25 @@ export async function settleMany(
       const f = fuelBy.get(id);
       const rate = pinBy.get(id) ?? null;
       if (!f) {
-        // 从没加过燃料：没有账户行就当作 0（有 PIN 说明数据不一致，顺手清掉）
-        if (rate !== null) exhaust.push(id);
+        if (rate !== null) exhaust.push(id); // 有 PIN 无账户：清掉
         out.set(id, ZERO);
         continue;
       }
-      let balance = Number(f.balance);
-      let consumed = Number(f.consumed);
-      const accruedAt = new Date(f.accrued_at).getTime();
-
-      if (rate !== null) {
-        const elapsed = Math.max(0, now - accruedAt);
-        const full = (rate * elapsed) / DAY_MS;
-        const take = Math.min(full, balance);
-        if (take > 0) {
-          balance -= take;
-          consumed += take;
-        }
+      const r = settleMath(
+        Math.round(Number(f.balance)),
+        Math.round(Number(f.consumed)),
+        new Date(f.accrued_at).getTime(),
+        rate,
+        now
+      );
+      if (r.changed) {
         updId.push(id);
-        updBal.push(balance);
-        updCon.push(consumed);
-        updAt.push(new Date(now).toISOString());
-        if (take < full - 1e-9) exhaust.push(id); // 余额烧穿 ⇒ PIN 自动失效
-        out.set(id, { balance, consumed, pinRate: take < full - 1e-9 ? null : rate });
-      } else {
-        // 没有 PIN：只推进 accrued_at（下次 PIN 不会把这段时间算进去）
-        updId.push(id);
-        updBal.push(balance);
-        updCon.push(consumed);
-        updAt.push(new Date(now).toISOString());
-        out.set(id, { balance, consumed, pinRate: null });
+        updBal.push(r.balance);
+        updCon.push(r.consumed);
+        updAt.push(new Date(r.accruedAt).toISOString());
       }
+      if (r.expired) exhaust.push(id);
+      out.set(id, { balance: r.balance, consumed: r.consumed, pinRate: r.rate });
     }
 
     if (updId.length > 0) {
@@ -200,7 +237,7 @@ export async function addFuel(
     const src = await tx.query<{ id: number }>("select id from sources where id = $1", [input.sourceId]);
     if (src.length === 0) throw new StarsError("SOURCE_NOT_FOUND", 404, "源不存在");
 
-    // 先结算一次，保证 accrued_at 是最新的（避免把"加燃料前"的时间算到新余额上）
+    // 先结算（跨过的整日先扣掉），再入账；不重置 accrued_at，避免白送一天
     await settleInTx(tx, input.sourceId, now);
 
     const charged = await chargeFee(tx, address, {
@@ -212,7 +249,7 @@ export async function addFuel(
 
     await tx.query(
       `insert into source_fuel (source_id, balance, consumed, accrued_at)
-       values ($1, $2::numeric, 0, now())
+       values ($1, $2, 0, now())
        on conflict (source_id) do update
          set balance = source_fuel.balance + EXCLUDED.balance, updated_at = now()`,
       [input.sourceId, amount]
@@ -223,7 +260,12 @@ export async function addFuel(
   });
 }
 
-/** 设/改 PIN（发布者本人或管理员）：`rate` = FUEL/天，整数 ≥1。 */
+/**
+ * 设/改 PIN（发布者本人或管理员）：`rate` = FUEL/天，整数 ≥1。
+ *
+ * 预扣口径：**首次** PIN 立即扣当天一整天（`balance -= rate`、`consumed += rate`），
+ * 并把 `accrued_at` 置为此刻；改火力**不重复扣当天**（当天已付，新火力从下一个整日边界开始）。
+ */
 export async function setPin(
   address: string,
   input: { sourceId: number; rate: number; admin: boolean }
@@ -244,12 +286,17 @@ export async function setPin(
       throw new StarsError("FORBIDDEN", 403, "只有该源的发布者本人或管理员可以 PIN");
     }
 
-    const state = await settleInTx(tx, input.sourceId, now);
-    if (state.balance <= 0) {
+    const before = await settleInTx(tx, input.sourceId, now);
+    const alreadyPinned = before.pinRate !== null;
+
+    if (before.balance < input.rate) {
       throw new StarsError(
         "NO_FUEL",
         400,
-        "该源账户还没有燃料：PIN 会持续消耗燃料，请先添加燃料再 PIN"
+        alreadyPinned
+          ? `余额不够下一个整日：当前 ${before.balance} FUEL，${input.rate} FUEL/天`
+          : `余额不足 1 天火力：当前 ${before.balance} FUEL，需要 ${input.rate} FUEL/天。请先添加燃料`,
+        { available: before.balance, required: input.rate }
       );
     }
 
@@ -259,7 +306,22 @@ export async function setPin(
        on conflict (source_id) do update set rate = EXCLUDED.rate, set_by = EXCLUDED.set_by, updated_at = now()`,
       [input.sourceId, input.rate, addr]
     );
-    return { ...state, pinRate: input.rate };
+
+    if (!alreadyPinned) {
+      // 预扣当天：先付一天，再开始计时
+      await tx.query(
+        `update source_fuel
+            set balance = balance - $2, consumed = consumed + $2, accrued_at = now(), updated_at = now()
+          where source_id = $1`,
+        [input.sourceId, input.rate]
+      );
+      return {
+        balance: before.balance - input.rate,
+        consumed: before.consumed + input.rate,
+        pinRate: input.rate,
+      };
+    }
+    return { balance: before.balance, consumed: before.consumed, pinRate: input.rate };
   });
 }
 
@@ -297,9 +359,9 @@ export async function readFuelState(sourceId: number): Promise<FuelState> {
     [sourceId]
   );
   return {
-    balance: row ? Number(row.balance) : 0,
-    consumed: row ? Number(row.consumed) : 0,
-    pinRate: pin ? Number(pin.rate) : null,
+    balance: row ? Math.round(Number(row.balance)) : 0,
+    consumed: row ? Math.round(Number(row.consumed)) : 0,
+    pinRate: pin ? Math.round(Number(pin.rate)) : null,
   };
 }
 
@@ -308,5 +370,5 @@ export async function listPinRates(): Promise<Map<number, number>> {
   const rows = await query<{ source_id: number; rate: string }>(
     "select source_id, rate from source_pins"
   );
-  return new Map(rows.map((r) => [Number(r.source_id), Number(r.rate)]));
+  return new Map(rows.map((r) => [Number(r.source_id), Math.round(Number(r.rate))]));
 }
