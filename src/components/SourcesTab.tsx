@@ -9,37 +9,12 @@ import ImportUriRow from "@/components/ImportUriRow";
 import OriginalUrlRow from "@/components/OriginalUrlRow";
 import PublisherMeta from "@/components/PublisherMeta";
 import StakeButton from "@/components/StakeButton";
-import SourceStatsRow, { type SourceStatsView } from "@/components/SourceStatsRow";
+import StatsBadges from "@/components/StatsBadges";
 import MirrorDialog from "@/components/MirrorDialog";
 import ShareButton from "@/components/ShareButton";
-import { getSourceStats, type SourceStats } from "@/lib/source-stats";
+import { getSourceStats } from "@/lib/source-stats";
 import { mirrorFee } from "@/lib/fuel";
 import SubmitTrigger from "@/components/SubmitTrigger";
-
-/** `asOf` 人读格式（服务端按 Asia/Shanghai 固定，避免 SSR / 客户端时区差异）。 */
-const AS_OF_FMT = new Intl.DateTimeFormat("zh-CN", {
-  timeZone: "Asia/Shanghai",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  hour12: false,
-});
-
-/** 服务端统计 → 展示视图（`items` 为 null 时整行不显示，交给组件兜底）。 */
-function toStatsView(st: SourceStats | null): SourceStatsView | null {
-  if (!st) return null;
-  return {
-    items: st.items,
-    dailyNew: st.dailyNew,
-    confidenceItems: st.confidenceItems,
-    confidenceDaily: st.confidenceDaily,
-    algoNote: st.algoNote,
-    asOfText: AS_OF_FMT.format(new Date(st.asOf)),
-    failed: st.failed,
-  };
-}
 
 type SourceRow = {
   id: number;
@@ -121,7 +96,6 @@ export default async function SourcesTab() {
         // 实际接入的镜像（可能被退掉几条）——加号按钮的「已有 N 个」与下一档价格按它算
         const activeMirrors = built?.mirrors ?? [];
         const intro = plainIntro(s.description);
-        const stats = toStatsView(statsList[i]);
         // 备用域名入口 = 导入地址末尾的圆形 i 按钮（对所有人可见，列表是公开信息；
         // 添加需登录、移除限发布者/管理员）。价格 = 下一条的斐波那契档。
         const nextMirrorFee = mirrorFee(activeMirrors.length + 1);
@@ -136,6 +110,7 @@ export default async function SourcesTab() {
                 </span>
               )}
               <div className="card-head-actions">
+                <StatsBadges stats={statsList[i] ?? null} />
                 <StakeButton
                   sourceId={s.id}
                   sourceName={s.name}
@@ -202,7 +177,6 @@ export default async function SourcesTab() {
                 地址已更新（已含 {activeMirrors.length} 个备用域名），请重新导入播放器；新地址用上方复制按钮获取。
               </p>
             )}
-            {stats && <SourceStatsRow stats={stats} />}
             {/* 底部弱化行：发布者 · 相对时间 + 原始地址 + 复制；此行之后卡片内不再有按钮
                 （原底部的「增加当量」已移到头部右上） */}
             <div className="card-foot">

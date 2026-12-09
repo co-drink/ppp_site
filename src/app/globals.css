@@ -443,6 +443,11 @@ main {
      绝对定位后，标题与「仅限成人」徽标一律不被压住（数字越大按钮越宽，留 88 覆盖 5 位） */
   padding-right: 88px;
 }
+/* 有统计徽标时（徽标在「增加当量」左侧）再多让出 52px，避免标题压到徽标上。
+   徽标实测宽 ≈46px + 6px 间距，取 52 留 6px 余量。 */
+.card-head:has(.stats-badges) {
+  padding-right: 140px;
+}
 /* 遮挡修复：**没有 .card-desc 的卡**头部必须自留 44px 动作区。
    头部实际高只有标题行 23.8px，而绝对定位的 .heat-btn 是 44 高 ⇒ 按钮向下溢出 20px，
    落进只有 8px 间距的核心行，与右上角的「导入到播放器」.btn-primary 矩形相交
@@ -1034,49 +1039,38 @@ main {
   color: var(--fg);
 }
 
-/* ---------- 源统计行（CR-源统计 stats 能力与日更口径 §3.3） ----------
-   一行：`片总量 82 · 今日 +12` + 行尾常驻「统计说明」图标（44×44）。
-   数字沿用底部次要色（--muted：浅色 5.6:1 / 深色 4.9:1，均 ≥4.6）；
-   放不下时数字先换行、图标始终留在行尾，绝不横向溢出。 */
-.source-stats {
+/* ---------- 源统计徽标（Kevin 2026-12-09：移到「增加当量」按钮左侧、上下两格） ----------
+   上格：汉字「总」SVG + 片总量；下格：汉字「今」SVG + `+` + 今日新增。
+   刻意做小（13px 字形 / 11px 数字、2px 圆角胶囊），不参与主视觉层；
+   「统计说明」弹层入口本轮按 Kevin 要求撤掉，只留数字。 */
+.stats-badges {
   display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-right: 6px;
+  flex: 0 0 auto;
+}
+.stats-badge {
+  display: inline-flex;
   align-items: center;
-  gap: 0 4px;
-  min-height: 44px;
-  min-width: 0;
-}
-.source-stats-nums {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 0 2px;
-  margin: 0;
-  min-width: 0;
-  flex: 0 1 auto;
-  font-size: 12.5px;
-  line-height: 1.5;
+  gap: 3px;
+  padding: 1px 5px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
   color: var(--muted);
-  /* 数字等宽，源之间上下对齐不跳动 */
+  font-size: 11px;
+  line-height: 15px;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
-.source-stats-info {
-  color: var(--muted);
-}
-.source-stats-info:hover,
-.source-stats-info:focus-visible {
+.stats-badge b {
   color: var(--fg);
+  font-weight: 600;
 }
-.stats-note {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.7;
+.stats-glyph {
+  flex: 0 0 auto;
   color: var(--muted);
-}
-.stats-stale {
-  margin: 8px 0 0;
-  font-size: 13px;
-  line-height: 1.6;
-  color: var(--orange);
 }
 
 /* 反馈层 `.original-url-status`（绝对定位 + role=status）与「反馈出现时隐藏
