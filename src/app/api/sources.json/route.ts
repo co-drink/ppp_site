@@ -43,7 +43,8 @@ export async function GET() {
   try {
     const rows = await query<Row>(
       "select id, name, protocol, url, content_type, description, trust_weight, sha256, rate, source_id " +
-        "from sources where status = 'active' order by trust_weight desc, created_at desc, id asc"
+        "from sources s left join source_pins p on p.source_id = s.id where s.status = 'active' " +
+        "order by (p.rate is not null) desc, p.rate desc nulls last, s.trust_weight desc, s.created_at desc, s.id asc"
     );
     // 备用域名要与卡片 / 短链同一口径（否则清单给的 importUri 比页面上少 &m=）
     const mirrors = await mirrorsBySourceIds(rows.map((r) => r.id));

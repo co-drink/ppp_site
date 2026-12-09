@@ -94,7 +94,8 @@ export async function GET() {
   try {
     const rows = await query<SourceRow>(
       "select id, name, protocol, url, content_type, description, risk_level, submitted_by_address, created_at, approved_at, trust_weight, sha256, rate, source_id " +
-        "from sources where status = 'active' order by trust_weight desc, created_at desc, id asc"
+        "from sources s left join source_pins p on p.source_id = s.id where s.status = 'active' " +
+        "order by (p.rate is not null) desc, p.rate desc nulls last, s.trust_weight desc, s.created_at desc, s.id asc"
     );
     const mirrors = await mirrorsBySourceIds(rows.map((r) => r.id));
     return jsonOk({ sources: rows.map((r) => toSourceEntry(r, mirrors.get(r.id) ?? [])) });

@@ -30,18 +30,20 @@ export async function GET() {
 
   const address = session.address;
   try {
-    const [available, staked, deposits, stakes] = await Promise.all([
+    const [available, deposits, fuel] = await Promise.all([
       getBalance(address),
-      getStaked(address),
       query<DepositRow>(
         "select tx_hash, usdc_amount, stars, block_number, log_index, created_at " +
           "from star_deposits where address = $1 order by created_at desc limit 10",
         [address]
       ),
+      // 燃料投入（stake 通道已退役，FIXME 不再读 source_stakes）
       query<StakeRow>(
-        "select ss.source_id as \"sourceId\", s.name as \"sourceName\", ss.amount, ss.updated_at as \"updatedAt\" " +
-          "from source_stakes ss join sources s on s.id = ss.source_id " +
-          "where ss.address = $1 order by ss.amount desc, ss.source_id asc",
+        "select l.source_id as \"sourceId\", coalesce(s.name, '未知源') as \"sourceName\", " +
+          "       sum(-l.delta) as amount, max(l.created_at) as \"updatedAt\" " +
+          "  from star_ledger l left join sources s on s.id = l.source_id " +
+          " where l.address = $1 and l.kind = 'fuel_add' and l.source_id is not null " +
+          " group by l.source_id, s.name order by 3 desc, 1 asc",
         [address]
       ),
     ]);
@@ -49,8 +51,8 @@ export async function GET() {
     return jsonOk({
       address,
       available,
-      staked,
-      total: available + staked,
+      staked: 0, // 质押通道已退役（2026-12-09）：燃料是一次性划转，不再有"锁定量"
+      total: available,
       deposits: deposits.map((d) => ({
         txHash: d.tx_hash,
         usdcAmount: Number(d.usdc_amount),
@@ -60,12 +62,13 @@ export async function GET() {
         logIndex: d.log_index ?? null,
         createdAt: d.created_at,
       })),
-      stakes: stakes.map((s) => ({
+      fuel: fuel.map((s) => ({
         sourceId: s.sourceId,
         sourceName: s.sourceName,
         amount: Number(s.amount),
         updatedAt: s.updatedAt,
       })),
+      stakes: [], // 兼容旧调用方：恒空
     });
   } catch {
     return jsonFail({ error: "DB_ERROR" }, 500);

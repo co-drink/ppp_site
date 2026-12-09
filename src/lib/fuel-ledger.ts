@@ -7,7 +7,7 @@
 import { StarsError, fromMicro, lockAddress, toMicro, type Tx } from "./stars";
 
 /** 扣费种类：`submit_fee`（提交源）| `mirror_fee`（备用地址）。 */
-export type FeeKind = "submit_fee" | "mirror_fee";
+export type FeeKind = "submit_fee" | "mirror_fee" | "fuel_add";
 
 /** numeric 文本（DB 的 `sum(delta)::text`）→ 6 位小数的整数微单位（保守解析）。
  *  解析不了按 0 处理：宁可判「余额不足」也绝不超支。 */

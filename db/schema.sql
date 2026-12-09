@@ -353,3 +353,47 @@ CREATE TABLE IF NOT EXISTS source_stats (
   last_attempt_at timestamptz,
   failed boolean NOT NULL DEFAULT false
 );
+
+-- ── 源燃料账户 / PIN / 点赞点踩（Kevin 2026-12-09）──────────────────────────────
+-- 模型：
+--   · **源燃料账户**（source_fuel）：每源一行。用户「添加燃料」= 从自己余额划转到该源账户，
+--     **不退**；`balance` 是还没烧掉的结余，`consumed` 是历史累计已消耗（只增不减），
+--     `accrued_at` 是上次结算时刻。
+--   · **PIN**（source_pins）：发布者本人或管理员可设，`rate` = 火力（FUEL/天，整数 ≥1）。
+--     PIN 会**持续消耗源账户**；账户烧到 0 ⇒ **PIN 自动失效（删行）**，排序回落；
+--     账户之后重新充燃料也**不会自动恢复 PIN**（需重新 PIN）。
+--   · **点赞/点踩**（source_votes）：三态（+1 / -1 / 无行），与 FUEL 无关，口径同 player_votes。
+-- 结算：**惰性结算**（读列表 / 写操作时按 `accrued_at` 结算），不需要 cron。
+CREATE TABLE IF NOT EXISTS source_fuel (
+  source_id int PRIMARY KEY REFERENCES sources(id) ON DELETE CASCADE,
+  balance numeric(20,6) NOT NULL DEFAULT 0 CHECK (balance >= 0),
+  consumed numeric(20,6) NOT NULL DEFAULT 0 CHECK (consumed >= 0),
+  accrued_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS source_pins (
+  source_id int PRIMARY KEY REFERENCES sources(id) ON DELETE CASCADE,
+  rate numeric(20,6) NOT NULL CHECK (rate >= 1),
+  set_by text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_source_pins_rate ON source_pins (rate DESC);
+
+CREATE TABLE IF NOT EXISTS source_votes (
+  address text NOT NULL,
+  source_id int NOT NULL REFERENCES sources(id) ON DELETE CASCADE,
+  vote smallint NOT NULL CHECK (vote IN (-1, 1)),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (address, source_id)
+);
+CREATE INDEX IF NOT EXISTS idx_source_votes_source ON source_votes (source_id);
+
+-- 老「加热/质押」退役（Kevin 定：迁移、不退）：把每个源的质押总额转进源燃料账户，
+-- 然后清空质押表。幂等：第二次跑时表已空，sum 为 0，不会重复加。
+INSERT INTO source_fuel (source_id, balance)
+SELECT source_id, sum(amount) FROM source_stakes GROUP BY source_id
+ON CONFLICT (source_id) DO UPDATE SET balance = source_fuel.balance + EXCLUDED.balance, updated_at = now();
+DELETE FROM source_stakes;

@@ -21,9 +21,12 @@ type Stake = { sourceId: number; sourceName: string; amount: number; updatedAt: 
 type Me = {
   address: string;
   available: number;
+  /** 质押通道已退役，恒 0（保留字段不破坏旧调用方）。 */
   staked: number;
   total: number;
   deposits: Deposit[];
+  /** 我给各源添加过的燃料（fuel_add 聚合，只读）。 */
+  fuel: Stake[];
   stakes: Stake[];
 };
 
@@ -66,8 +69,8 @@ function fmtTime(iso: string): string {
 }
 
 /**
- * /wallet 主体（客户端）：余额卡片 + 充值区 + 我的加热（可冷却）+ 最近充值。
- * 未登录时余额/加热/充值记录给出「连接钱包」引导，充值区照常可见（可先粘贴 tx hash）。
+ * /wallet 主体（客户端）：余额卡片 + 充值区 + 我的燃料投入（只读）+ 最近充值。
+ * 未登录时余额/燃料投入/充值记录给出「连接钱包」引导，充值区照常可见（可先粘贴 tx hash）。
  */
 export default function WalletPanel({
   address,
@@ -85,9 +88,6 @@ export default function WalletPanel({
   const [txHash, setTxHash] = useState("");
   const [depositBusy, setDepositBusy] = useState(false);
   const [depositMsg, setDepositMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
-  const [stakeInput, setStakeInput] = useState<Record<number, string>>({});
-  const [stakeBusy, setStakeBusy] = useState<number | null>(null);
-  const [stakeMsg, setStakeMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
 
   const load = useCallback(async () => {
     if (!address) {
@@ -158,36 +158,6 @@ export default function WalletPanel({
     }
   };
 
-  const submitUnstake = async (sourceId: number, sourceName: string, held: number) => {
-    setStakeBusy(sourceId);
-    setStakeMsg(null);
-    try {
-      const raw = (stakeInput[sourceId] ?? "").trim();
-      const amount = raw || String(held);
-      const res = await fetch(`/api/sources/${sourceId}/unstake`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ amount }),
-      });
-      const json = (await res.json().catch(() => null)) as { error?: string; available?: number };
-      if (!res.ok) {
-        setStakeMsg({
-          kind: "err",
-          text: ERROR_TEXT[json?.error ?? ""] ?? `冷却失败（${json?.error ?? res.status}）`,
-        });
-        return;
-      }
-      setStakeMsg({ kind: "ok", text: `已为「${sourceName}」降低了 ${amount} 燃料当量的辐射值。` });
-      setStakeInput((m) => ({ ...m, [sourceId]: "" }));
-      await load();
-      router.refresh();
-    } catch {
-      setStakeMsg({ kind: "err", text: "网络错误，请重试" });
-    } finally {
-      setStakeBusy(null);
-    }
-  };
-
   const needLogin = !address;
 
   return (
@@ -207,11 +177,11 @@ export default function WalletPanel({
           </div>
         </div>
         <div className="wallet-card" data-testid="balance-staked">
-          <div className="label">已加热</div>
+          <div className="label">已投入燃料</div>
           <div className="value">
             {me ? (
               <>
-                {me.staked} <FuelIcon />
+                {(me.fuel ?? []).reduce((n, f) => n + f.amount, 0)} <FuelIcon />
               </>
             ) : (
               "—"
@@ -233,7 +203,7 @@ export default function WalletPanel({
       </div>
       {needLogin && (
         <p className="chain-hint" data-testid="wallet-login-hint">
-          未连接钱包：连接后显示余额、我的加热与充值记录。
+          未连接钱包：连接后显示余额、我的燃料投入与充值记录。
         </p>
       )}
       {loadErr && (
@@ -244,10 +214,10 @@ export default function WalletPanel({
 
       {/* ── 充值区 ── */}
       <section className="card" style={{ marginBottom: 22 }}>
-        <h3 style={{ margin: 0, fontSize: 16 }}>充值 · 加热用燃料</h3>
+        <h3 style={{ margin: 0, fontSize: 16 }}>充值 · 添加燃料用</h3>
         <p className="chain-hint">
           链：Base 主网（chainId 8453） · 币种：USDC（6 位小数） · 汇率：1 USDC ={" "}
-          {fuelRate} <FuelIcon /> · 加热到源上随时可冷却，不消耗。
+          {fuelRate} <FuelIcon /> · 燃料用于添加/维持 PIN，「添加燃料」不退。
         </p>
         <div className="addr-box" data-testid="treasury-address">
           <span className="chain-hint" style={{ margin: 0 }}>
@@ -286,24 +256,21 @@ export default function WalletPanel({
         )}
       </section>
 
-      {/* ── 我的加热 ── */}
+      {/* ── 我的燃料投入（只读：燃料已划转到源账户，不退） ── */}
       <section style={{ marginBottom: 22 }}>
-        <h3 style={{ fontSize: 16, marginTop: 0 }}>我的加热</h3>
-        <p className="chain-hint">该内容热度正在降低，散热导致逐渐沉寂。</p>
-        {stakeMsg && (
-          <p className={stakeMsg.kind === "ok" ? "form-ok" : "form-error"} role="alert" data-testid="stake-msg">
-            {stakeMsg.text}
-          </p>
-        )}
+        <h3 style={{ fontSize: 16, marginTop: 0 }}>我的燃料投入</h3>
+        <p className="chain-hint">
+          燃料从你的余额划转到各源账户后<b>不再退回</b>；PIN 的源会持续消耗该账户，烧完自动解除 PIN。
+        </p>
         {!address ? (
-          <p className="chain-hint">连接钱包后可查看并冷却。</p>
+          <p className="chain-hint">连接钱包后可查看。</p>
         ) : !me ? (
           <p className="chain-hint">加载中…</p>
-        ) : me.stakes.length === 0 ? (
-          <p className="chain-hint">还没有为任何源增加当量。去源卡片点火焰图标（增加当量）。</p>
+        ) : (me.fuel ?? []).length === 0 ? (
+          <p className="chain-hint">还没有为任何源添加燃料。去源卡片点油桶图标。</p>
         ) : (
-          <div className="card-list" data-testid="stakes-list">
-            {me.stakes.map((s) => (
+          <div className="card-list" data-testid="fuel-list">
+            {(me.fuel ?? []).map((s) => (
               <div className="stake-row" key={s.sourceId}>
                 <span className="grow">
                   {s.sourceName} ·{" "}
@@ -311,29 +278,7 @@ export default function WalletPanel({
                     {s.amount} <FuelIcon />
                   </span>
                 </span>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  placeholder="数量（留空=全部）"
-                  value={stakeInput[s.sourceId] ?? ""}
-                  onChange={(e) => setStakeInput((m) => ({ ...m, [s.sourceId]: e.target.value }))}
-                  style={{
-                    width: 150,
-                    padding: "6px 8px",
-                    border: "1px solid var(--border)",
-                    borderRadius: 8,
-                    background: "var(--card)",
-                    color: "var(--fg)",
-                  }}
-                />
-                <button
-                  className="btn"
-                  type="button"
-                  disabled={stakeBusy === s.sourceId}
-                  onClick={() => void submitUnstake(s.sourceId, s.sourceName, s.amount)}
-                >
-                  {stakeBusy === s.sourceId ? "冷却中…" : "❄️ 冷却"}
-                </button>
+                <span className="chain-hint">{fmtTime(s.updatedAt)}</span>
               </div>
             ))}
           </div>

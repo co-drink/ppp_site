@@ -2783,3 +2783,110 @@ main {
   background: color-mix(in srgb, var(--fg) 8%, var(--card));
   border-color: color-mix(in srgb, var(--fg) 30%, var(--border));
 }
+
+
+/* ══════════ 源卡片：点赞/点踩 + 添加燃料 + PIN（Kevin 2026-12-09） ══════════ */
+
+/* 点赞/点踩：两枚 22px 上下排成 44，与左侧「添加燃料」按钮同高（同一行内） */
+.card-votes {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 auto;
+  height: 44px;
+  gap: 0;
+  justify-content: space-between;
+  margin-left: 6px;
+}
+.vote-btn-sm {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  flex: 0 0 22px;
+  min-width: 34px;
+  height: 22px;
+  padding: 0 6px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 10px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.vote-btn-sm:hover,
+.vote-btn-sm:focus-visible {
+  background: color-mix(in srgb, var(--fg) 7%, var(--card));
+  border-color: color-mix(in srgb, var(--fg) 32%, var(--border));
+  color: var(--fg);
+}
+/* 自己已点赞/已点踩：与播放器卡片同口径的高亮（琥珀） */
+.vote-btn-sm[data-mine="true"] {
+  color: var(--orange);
+  border-color: color-mix(in srgb, var(--orange) 45%, var(--border));
+  background: color-mix(in srgb, var(--orange) 14%, var(--card));
+}
+.vote-btn-sm[data-mine="true"]:hover {
+  background: color-mix(in srgb, var(--orange) 22%, var(--card));
+}
+
+/* 「已 PIN」小圆点（在燃料按钮数字右侧） */
+.fuel-pin-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex: 0 0 auto;
+  margin-left: 2px;
+}
+
+/* 有 PIN / 有点踩条时，头部右侧让位（三块并排） */
+.card-head:has(.card-votes) {
+  padding-right: 196px;
+}
+
+/* 燃料弹层 */
+.fuel-modal {
+  width: min(520px, 100%);
+}
+.fuel-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.fuel-stats > div {
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+}
+.fuel-stats dt {
+  font-size: 11px;
+  color: var(--muted);
+  margin-bottom: 2px;
+}
+.fuel-stats dd {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+}
+.fuel-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.fuel-hint b {
+  color: var(--fg);
+}
+.fuel-pin-box {
+  border-top: 1px solid var(--border);
+  padding-top: 10px;
+  display: grid;
+  gap: 8px;
+}

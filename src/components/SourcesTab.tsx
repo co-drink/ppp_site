@@ -9,7 +9,10 @@ import UriBlock from "@/components/UriBlock";
 import UriCopyButton from "@/components/UriCopyButton";
 import OriginDialog from "@/components/OriginDialog";
 import PublisherMeta from "@/components/PublisherMeta";
-import StakeButton from "@/components/StakeButton";
+import FuelButton from "@/components/FuelButton";
+import SourceVoteButtons from "@/components/SourceVoteButtons";
+import { listPinRates, settleMany } from "@/lib/source-fuel";
+import { listSourceVotes } from "@/lib/source-votes";
 import StatsBadges from "@/components/StatsBadges";
 import MirrorDialog from "@/components/MirrorDialog";
 import ShareButton from "@/components/ShareButton";
@@ -70,6 +73,23 @@ export default async function SourcesTab() {
   const statsList = await Promise.all(
     rows.map((s) => getSourceStats(s.id).catch(() => null))
   );
+
+  // 燃料账户（惰性结算 PIN 消耗）→ PIN 火力 → 点赞/点踩
+  const fuelById = await settleMany(rows.map((r) => r.id));
+  const pinRateById = await listPinRates(); // 结算后重读：烧空的 PIN 已被删
+  const voteById = await listSourceVotes(
+    rows.map((r) => r.id),
+    address ? address : null
+  );
+  // 排序（Kevin）：有 PIN 的在前，PIN 内按火力（FUEL/天）降序；其余按 trust_weight 降序
+  const ordered = [...rows].sort((a, b) => {
+    const pa = pinRateById.get(a.id);
+    const pb = pinRateById.get(b.id);
+    if (pa !== undefined && pb !== undefined) return pb - pa;
+    if (pa !== undefined) return -1;
+    if (pb !== undefined) return 1;
+    return Number(b.trust_weight ?? 0) - Number(a.trust_weight ?? 0);
+  });
   // 管理员编辑入口：**服务端判定**，非管理员连元素都不渲染（不是 CSS 隐藏），
   // 所以未登录 SSR HTML / RSC payload 里绝不出现 data-testid="source-admin-edit"。
   const admin = isAdmin(address);
@@ -87,7 +107,7 @@ export default async function SourcesTab() {
 
   return (
     <div className="card-list card-list-sources" data-testid="sources-list">
-      {rows.map((s, i) => {
+      {ordered.map((s, i) => {
         const rate = typeof s.rate === "string" && s.rate ? s.rate : null;
         const mirrorList = mirrorsBySource.get(s.id) ?? [];
         const mirrors = mirrorList.map((m) => m.host);
@@ -113,11 +133,26 @@ export default async function SourcesTab() {
               )}
               <div className="card-head-actions">
                 <StatsBadges stats={statsList[i] ?? null} />
-                <StakeButton
+                <FuelButton
                   sourceId={s.id}
                   sourceName={s.name}
+                  consumed={fuelById.get(s.id)?.consumed ?? 0}
+                  balance={fuelById.get(s.id)?.balance ?? 0}
+                  pinRate={pinRateById.get(s.id) ?? null}
                   address={address}
-                  tnt={Number(s.trust_weight ?? 0)}
+                  canPin={
+                    admin ||
+                    (!!address &&
+                      !!s.submitted_by_address &&
+                      s.submitted_by_address.toLowerCase() === address.toLowerCase())
+                  }
+                />
+                <SourceVoteButtons
+                  sourceId={s.id}
+                  up={voteById.get(s.id)?.up ?? 0}
+                  down={voteById.get(s.id)?.down ?? 0}
+                  mine={voteById.get(s.id)?.mine ?? null}
+                  address={address}
                 />
               </div>
             </div>

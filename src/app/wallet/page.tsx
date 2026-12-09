@@ -10,7 +10,7 @@ export const metadata = {
   title: "钱包",
 };
 
-/** /wallet —— FUEL 余额、充值（Base USDC 验链入账）、我的加热与充值记录。 */
+/** /wallet —— FUEL 余额、充值（Base USDC 验链入账）、我的燃料记录。 */
 export default async function WalletPage() {
   const address = await getSessionAddress();
   const treasury = (process.env.TREASURY_ADDRESS ?? "").trim();
@@ -21,12 +21,12 @@ export default async function WalletPage() {
     <div>
       <h1 className="page-title">钱包 · 燃料</h1>
       <p className="page-sub">
-        1 USDC（Base）= {fuelRate} <FuelIcon />。加热到源上随时可冷却、不消耗；源按社区加热的燃料量排序。
+        1 USDC（Base）= {fuelRate} <FuelIcon />。添加燃料 = 划转到源账户，**不退回**；发布者/管理员可 PIN，被 PIN 的源按火力（FUEL/天）排在前。
       </p>
 
       {!address && (
         <div className="notice" data-testid="connect-prompt" style={{ marginBottom: 16 }}>
-          <span>未连接钱包：连接后可查看余额、我的加热与充值记录。</span>
+          <span>未连接钱包：连接后可查看余额、我的燃料与充值记录。</span>
           <SignInButton />
         </div>
       )}
