@@ -503,7 +503,8 @@ main {
   white-space: nowrap;
   background: transparent;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  /* 按钮类：胶囊（Kevin 2026-12-09 定案） */
+  border-radius: 999px;
   color: var(--muted);
   cursor: pointer;
   font-size: 13px;
@@ -607,17 +608,46 @@ main {
   text-align: right;
 }
 
-/* ── 卡片核心行（Kevin 2026-12-09 重排）───────────────────────────────
-   结构：`.uri-block`（地址 + 展开钮）｜ `.uri-tools`（两枚 22px 图标按钮，上下两行 = 44 高）
-        ｜ `.ppp-import`（主按钮 44 高）｜ `.share-btn`
-   对齐：折叠态下地址块正好 2 行 = 44px，与主按钮同高；展开态地址块变高、
-        右侧按钮贴顶不跟着拉长（`align-items: flex-start`）。 */
+/* 卡片核心行（满宽单行）：导入地址（**始终全文**，行数随宽度 2–5 行）+ 复制 + 「导入到播放器」
+   合并在同一 flex 行；1280 一行排下，窄屏允许按钮换行，但不得横向溢出 */
 .card-core {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  /* 等高对齐（Kevin 2026-12-07）：左侧地址块自然高度决定行高，右侧复制 /
+     「导入到播放器」/ 管理员 edit 一并伸满（stretch）同高、上下沿对齐 ——
+     地址 2–5 行时按钮跟着变高，不再出现「文本 3 行、按钮 44px 小方块贴顶」。
+     各控件自身仍保 min-height:44px（触控下限），文字垂直居中。 */
+  align-items: stretch;
   gap: 8px;
   min-width: 0;
+}
+.card-core .import-uri {
+  /* 地址占满剩余宽度；放不下时整块换行（390 下「导入到播放器」自然落到第二行） */
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.card-core .import-uri-main {
+  /* 地址 / 行首图标 / 复制按钮三者**同高**（stretch）：地址块决定行高，
+     复制按钮伸满上下沿，与右侧「导入到播放器」齐平 */
+  align-items: stretch;
+}
+/* 地址块 = 行高本身：min-height 44（触控下限）+ 行数 × 22px，无内边距 ——
+   于是块的 top/bottom 与右侧按钮完全重合，块高 ÷ 行高 = 行数（2 行 = 44px） */
+.card-core .import-uri-text {
+  min-height: 44px;
+}
+/* 行首地址图标与首行文字垂直居中（首行行盒 22px、图标 16px ⇒ (22-16)/2 = 3px） */
+.card-core .import-uri-icon {
+  align-self: flex-start;
+  margin-top: 3px;
+}
+.card-core .ppp-import {
+  /* 可收缩但不会低于按钮自身宽度（min-width:auto = min-content），提示行换行不挤压按钮 */
+  flex: 0 1 auto;
+  /* 改 flex 让里面的「导入到播放器」按钮随行高拉伸（stretch）：与左侧地址块等高、
+     上下沿对齐；提示行 .ppp-import-hint 仍是绝对定位，不参与流内高度 */
+  display: flex;
+  align-items: stretch;
 }
 /* 管理员「编辑该源」入口（SSR 里仅 isAdmin(address) 为真时渲染）：
    44×44 触控目标（border-box，含 1px 边框），弱化描边、次要色，hover 提亮 ——
@@ -659,7 +689,8 @@ main {
   min-height: 44px;
   padding: 0 12px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  /* 按钮类：胶囊（与加热按钮同规则） */
+  border-radius: 999px;
   background: transparent;
   color: var(--muted);
   font-size: 12.5px;
@@ -709,6 +740,12 @@ main {
   align-items: center;
   font-size: 11px;
 }
+.card-foot .original-url {
+  /* 一行放得下则同行；放不下（390）整块换行并收缩，绝不横向溢出 */
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
 
 /* 卡片元信息行：`👤 {掩码地址} · {相对时间}`（PublisherMeta）。
    弱化小字：12px + 次要色，可折行；视觉必须弱于卡片主按钮。 */
@@ -748,11 +785,1835 @@ main {
   display: block;
 }
 
+/* ---------- P1 卡片「导入链接」行：弱于主按钮的次要信息（明文仅浏览器端解码渲染） ----------
+   满宽重排后：本行并入卡片核心行 .card-core（地址全文 + 复制 + 导入按钮同一行），
+   极浅虚线分隔下移到底部弱化行 .card-foot。 */
+.import-uri {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.import-uri-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.import-uri-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  /* **始终全文显示**（Kevin 2026-12-07：不再「单行省略 + 展开/收起」，原
+     .import-uri-text-full 类已删并入本类）：等宽 12px、次要色、自动折行、可选中，
+     无 nowrap / overflow hidden / text-overflow ⇒ 无省略号、scrollWidth === clientWidth */
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  /* Kevin 2026-12-09：字体依旧太大 ⇒ 12 → 11px，行高 22 → 20px（更密、更弱）；
+     颜色仍用 --muted（浅色 5.63:1 / 深色 4.98:1），**不再调浅**——再浅就跌破 4.5 红线 */
+  font-size: 11px;
+  line-height: 20px;
+  min-height: 44px;
+  color: var(--muted);
+  white-space: normal;
+  word-break: break-all;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+/* 行首地址图标：弱化次要色，flex 收缩禁止（保证折行只发生在文字上） */
+.import-uri-icon {
+  flex: 0 0 auto;
+  color: var(--muted);
+  opacity: 0.85;
+}
+.import-uri-actions {
+  flex: 0 0 auto;
+  display: inline-flex;
+  gap: 6px;
+}
+.import-uri-btn {
+  /* Kevin 2026-12-09：44 → **22**，与 `.import-uri-trailing`（圆形 i）同尺寸；
+     锁定等比、不再随地址块行高拉伸（拉伸会把小方块抻成长条）。 */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  flex: 0 0 22px;
+  width: 22px;
+  min-width: 22px;
+  height: 22px;
+  min-height: 22px;
+  padding: 0;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.import-uri-btn .ms-icon {
+  color: inherit;
+}
+.import-uri-btn:hover {
+  color: var(--fg);
+  border-color: color-mix(in srgb, var(--fg) 25%, var(--border));
+}
+/* 反馈行 `.import-uri-status`（min-height 预留 + role=status）已删：本行成败文案
+   改由**全局 toast** 承担（src/components/Toast.tsx），不再为一行小字预留高度。 */
+
+/* ---------- 纯图标按钮（44×44 触控目标）：原始地址行复制 / 播放器刷新 / 提交入口 ----------
+   源卡片「增加当量」已改为「火焰 + 当量数字」的 .heat-btn（见 .card-head-actions 之后），不再用本类。 */
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.icon-btn .ms-icon {
+  color: inherit;
+}
+.icon-btn:hover {
+  color: var(--fg);
+  border-color: color-mix(in srgb, var(--fg) 25%, var(--border));
+}
+.icon-btn:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: 1px;
+}
+
+/* ---------- 卡片「原始地址」行：弱于上面的核心行（无展开/收起，不展示完整地址） ----------
+   满宽重排后本行并入卡片底部弱化行 .card-foot（发布者 · 时间 + 原始地址 + 复制）。 */
+/* 单行 flex：标签 + 截断地址 + 44×44 复制按钮（行高由复制按钮撑到 44px）。
+   原「position: relative 作为反馈层锚点」已随反馈层一并删除。 */
+.original-url {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 0;
+  /* 宽度由 .card-foot 的 flex 决定（同行放不下时整块换行，见 .card-foot .original-url） */
+  flex: 0 1 auto;
+}
+.original-url-main {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  /* 占满 .original-url 宽度：地址在容器右缘真截断（flex 收缩发生在文字上） */
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.original-url-label {
+  flex: 0 0 auto;
+  /* 与地址同 11px（11.5 → 11，底部行整体再弱化一档；窄屏规则同步 11px，见文件尾） */
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--muted);
+  white-space: nowrap;
+}
+/* 截断地址：等宽 11px、次要色、单行省略（永远没有展开态）；
+   max-width 用 ch（≈40 字符）压制长地址 ⇒ 一律真截断，且不占满整行 */
+.original-url-text {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 40ch;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* 本行的复制按钮再弱一档：无边框、无背景（hover 只提亮图标色） */
+.original-url .icon-btn,
+.original-url .icon-btn:hover {
+  border-color: transparent;
+}
+
+/* ---------- 备用域名弹层（v1.1 `m=`） ----------
+   入口已从卡片核心行的「+」方块改为**导入地址末尾的圆形 i 按钮**（Kevin 2026-12-09）：
+   它属于「这一条链接」的附属信息入口，所以挂在地址文本之后、复制钮之前。 */
+.import-uri-trailing {
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+.mirror-info-btn {
+  /* 圆形，**刻意做小**（Kevin 2026-12-09：点击区过大，缩到与图标等大或略大）：
+     图标 16px + 1px 边框 ⇒ 22×22，锁定等比、不吃行高拉伸，否则会变成竖长条。
+     注意：这小于 44×44 的无障碍触控建议值，是按 Kevin 明确要求做的例外。 */
+  align-self: center;
+  flex: 0 0 22px;
+  width: 22px;
+  min-width: 22px;
+  height: 22px;
+  min-height: 22px;
+  padding: 0;
+  border-radius: 50%;
+}
+.mirror-info-btn:hover,
+.mirror-info-btn:focus-visible {
+  color: var(--accent);
+  border-color: currentColor;
+}
+.add-mirror-modal {
+  width: min(520px, 100%);
+}
+.add-mirror-lead {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.add-mirror-label {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.add-mirror-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  font-size: 13px;
+}
+.add-mirror-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.add-mirror-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.add-mirror-error {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--orange);
+}
+.add-mirror-list > ul {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  max-height: 168px;
+  overflow-y: auto;
+}
+.add-mirror-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 0 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+}
+.add-mirror-host {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 13px;
+  /* 长域名允许断行，不横向溢出 */
+  overflow-wrap: anywhere;
+}
+.add-mirror-remove {
+  color: var(--muted);
+}
+.add-mirror-remove:hover,
+.add-mirror-remove:focus-visible {
+  color: var(--orange);
+}
+.add-mirror-confirm {
+  display: flex;
+  gap: 6px;
+  flex: 0 0 auto;
+  padding-right: 6px;
+}
+.add-mirror-confirm-btn {
+  font-size: 12.5px;
+}
+.add-mirror-fee {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.add-mirror-fee b {
+  color: var(--fg);
+}
+
+/* ---------- 源统计徽标（Kevin 2026-12-09：移到「增加当量」按钮左侧、上下两格） ----------
+   上格：汉字「总」SVG + 片总量；下格：汉字「今」SVG + `+` + 今日新增。
+   刻意做小（13px 字形 / 11px 数字、2px 圆角胶囊），不参与主视觉层；
+   「统计说明」弹层入口本轮按 Kevin 要求撤掉，只留数字。 */
+.stats-badges {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-right: 6px;
+  flex: 0 0 auto;
+}
+.stats-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  /* 标签类：小圆角 + 无描边（底/字色区分） */
+  border: 0;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--fg) 7%, transparent);
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 15px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.stats-badge b {
+  color: var(--fg);
+  font-weight: 600;
+}
+.stats-glyph {
+  flex: 0 0 auto;
+  color: var(--muted);
+}
+
+/* 反馈层 `.original-url-status`（绝对定位 + role=status）与「反馈出现时隐藏
+   「原始地址」标签」的占位 hack 已一并删除：本行成败文案改由**全局 toast** 承担
+   （src/components/Toast.tsx），行高/宽度只剩一个来源，不再有第二套定位。 */
+/* 窄屏：仍保持一行（标签 + 省略地址 + 44px 复制），只收窄间距，不增大触控目标 */
+@media (max-width: 480px) {
+  .original-url-main {
+    gap: 4px;
+  }
+  .original-url-label {
+    font-size: 11px;
+  }
+}
+
+/* /submit：导入链接实时预览（预留高度，出现/消失不抖动） */
+.url-preview {
+  min-height: 1.5em;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+  word-break: break-all;
+}
+.url-preview-ok {
+  color: var(--fg);
+}
+.url-preview-invalid {
+  color: var(--muted); /* 灰色提示：不报红、不阻断输入 */
+}
+.url-preview-note {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+/* 提交成功：深链 + 导入按钮同行 */
+.submit-done-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  word-break: break-all;
+}
+.card-desc {
+  margin: 0;
+  font-size: 14px;
+  /* 行高 1.6 → 1.43（22.4 → 20px）：两行截断不变，给高度闸再省一行 2.4px */
+  line-height: 1.43;
+  color: var(--muted);
+  /* 让开右上角 44×44 加热按钮（按钮底边落在描述首行内），描述文字绝不压到图标下 */
+  padding-right: 52px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- 首页 HERO：普通用户向的一屏价值介绍（移动优先） ---------- */
+.hero {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  gap: 16px;
+  margin-bottom: 20px;
+  padding: 20px 18px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  /* 纯 CSS 渐变背景，不引外部图片 */
+  background:
+    radial-gradient(
+      120% 100% at 0% 0%,
+      color-mix(in srgb, var(--accent) 18%, transparent),
+      transparent 55%
+    ),
+    radial-gradient(
+      80% 90% at 100% 0%,
+      color-mix(in srgb, var(--green) 14%, transparent),
+      transparent 60%
+    ),
+    var(--card);
+}
+.hero-title {
+  margin: 0 0 8px;
+  font-size: clamp(22px, 6.4vw, 26px); /* 窄屏随视口收一号，避免 320px 下折行折得更碎 */
+  line-height: 1.28;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  /* 中文按词断行：不在「播/放/器」这类词中间硬折；单行实在放不下时才兜底断开 */
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+.hero-sub {
+  margin: 0 0 16px;
+  color: var(--muted);
+  font-size: 15px;
+  max-width: 46ch;
+}
+.hero-cta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.hero-cta .btn {
+  /* 2026-12-07 CTA 文案加长（「提交播放器」「提交新的媒体源」）后：basis 160px + shrink 0，
+     390px 容器 324px 装不下 160+10+160 ⇒ 两颗换行堆叠、各自满宽不变形；
+     ≥400px 仍并排；≥800 由下方媒体查询接管（flex:0 0 auto）。 */
+  flex: 1 0 160px;
+}
+.hero-groups {
+  display: grid;
+  gap: 10px;
+}
+.hero-group {
+  margin: 0;
+  padding: 12px 12px 10px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+}
+/* 组标题：小号、字重轻，绝不压过 H1 */
+.hero-group-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+.hero-group-title::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  flex: 0 0 auto;
+}
+.hero-group:first-child .hero-group-title::before {
+  background: var(--green);
+}
+.hero-points {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hero-point {
+  margin: 0;
+}
+.hero-point-title {
+  margin: 0 0 1px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.hero-point-title::before {
+  content: "✓ ";
+  color: var(--green);
+}
+.hero-point-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+/* 源列表：锚点滚动时避开吸顶导航 */
+.home-sources {
+  scroll-margin-top: calc(var(--header-h) + 12px);
+}
+.section-title {
+  font-size: 18px;
+  font-weight: 700;
+  margin: 0 0 10px;
+}
+/* 区块标题行：h2 左 + 右上角「提交」图标入口（≥44×44），同一行、靠右对齐。
+   下边距从 .section-title 移到本行，标题与列表的间距不变（10px）。 */
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  min-width: 0;
+}
+.section-head .section-title {
+  margin: 0;
+  min-width: 0;
+}
+/* 右上角提交入口（Link）：复用 .icon-btn 的 44×44 触控与描边，只补链接态 */
+.section-head .icon-btn {
+  text-decoration: none;
+  flex: 0 0 auto;
+}
+
+/* ---------- 首页两容器：支持 PPP 的播放器（上）+ 社区媒体源（下） ----------
+   Kevin 2026-12-06 定：两容器上下堆叠、均满宽，不再 ≥1024px 左右并列；
+   minmax(0, 1fr) + min-width:0 保证任何宽度都不横向溢出。 */
+.home-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 22px;
+  min-width: 0;
+}
+.home-players {
+  scroll-margin-top: calc(var(--header-h) + 12px);
+  min-width: 0;
+}
+.players-list {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.player-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 16px;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  /* 定位锚点：右上角投票（.player-vote-row）绝对定位到本卡的 padding盒右上角 */
+  position: relative;
+}
+.player-card:hover {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+}
+/* 宽列骨架：默认（<1024px）上下堆叠；≥1024px 见文件末尾媒体查询 */
+.player-main {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  /* 右侧留白：让开右上角绝对定位的投票竖排（按钮列实测宽 ≤53px，留 68px）。
+     用 margin 而不是 padding —— padding 仍会让 .player-main / .player-info 的
+     getBoundingClientRect 伸到卡片右缘、与投票按钮矩形相交（实测相交 1620px²），
+     margin 让两个盒子的 rect 也真正让开：名称/平台文字绝不压到按钮下。 */
+  margin-right: 68px;
+  /* 必须给投票竖排让出纵向空间：两枚 36 高按钮 + 4px 间距 = 76。
+     本行 ≥76 ⇒ 下面的底部行起点（16 + 76 + 10 = 102）永远在投票块底边（16 + 76 = 92）
+     之下 10px，投票绝不与下载 / 发布者行相交。 */
+  min-height: 76px;
+}
+/* 左区：名称 + 版本徽标 + 支持平台（右侧留白由上面的 .player-main margin-right 承担） */
+.player-info {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.player-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.player-name {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.player-version {
+  font-size: 12.5px;
+  color: var(--muted);
+  background: var(--code-bg);
+  border-radius: 999px;
+  padding: 1px 9px;
+  white-space: nowrap;
+}
+.player-meta {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+/* 卡片底部行：发布者弱化信息（左，flex:1 撑满）+ 右侧动作区（镜像 → 下载图标按钮）。
+   同一 flex 行 ⇒ 下载按钮天然落在卡片**右下角**，与 PublisherMeta 是流式相邻关系、
+   矩形相交恒为 0（无需绝对定位）；上虚线与更小字号沿用原「发布者行」的弱化口径。 */
+.player-card-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+  padding-top: 8px;
+  border-top: 1px dashed color-mix(in srgb, var(--border) 65%, transparent);
+}
+.player-card-foot .card-publisher {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 11.5px;
+}
+/* 底部行右端动作区：镜像在左、下载图标按钮在右（margin-left:auto 钉到行尾 = 卡片右下角） */
+.player-action {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+  min-width: 0;
+}
+.player-note {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+/* downloadUrl === null：禁用态「即将提供」（.btn 自带 min-height 44 触控达标）。
+   选择器提到 .btn.player-pending：原生 disabled 后 .btn:disabled{opacity:.55} 会命中，
+   这里保持改前的 opacity .6，视觉样式不变。 */
+.btn.player-pending {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.player-pending:hover {
+  border-color: var(--border);
+  color: var(--fg);
+}
+
+/* 平板/桌面：左文案 + 右要点 两栏 */
+@media (min-width: 800px) {
+  .hero {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    gap: 28px;
+    align-items: center;
+    padding: 30px 32px;
+  }
+  .hero-title {
+    /* 800px 处左栏只有 ~350px：字号随视口走，保证标题在整档 800+ 都是一行 */
+    font-size: clamp(24px, 3vw, 34px);
+  }
+  .hero-sub {
+    font-size: 16px;
+    margin-bottom: 20px;
+  }
+  .hero-cta .btn {
+    flex: 0 0 auto;
+    min-width: 140px;
+  }
+  .hero-groups {
+    gap: 12px;
+  }
+  .hero-group {
+    padding: 14px 14px 12px;
+  }
+}
+
+/* 宽屏：两组左右并排 */
+@media (min-width: 1024px) {
+  .hero-groups {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+
+/* 空列表 */
+.notice-empty {
+  gap: 12px;
+}
+
+@media (min-width: 1024px) {
+  /* 源卡片保持单列满宽（不再双列）：宽屏只放大左右内边距（12 → 16），
+     上下仍是 12 —— 高度闸与窄屏一致，1280 下卡片高度与 800 同值。 */
+  .card {
+    padding: 12px 16px;
+  }
+  /* 播放器卡片：左区（名称 + 版本 + 支持平台）占满整行（右上角投票由 .player-main
+     的 margin-right 让位），右下角动作区在 .player-card-foot 里靠右 */
+  .player-main {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 20px;
+  }
+  .player-info {
+    flex: 1 1 auto;
+  }
+}
+
+/* ---------- 讨论 ---------- */
+.post-item {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px 16px;
+  display: grid;
+  gap: 6px;
+}
+.post-item h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.post-item h3 a {
+  color: var(--fg);
+}
+.post-excerpt {
+  color: var(--muted);
+  font-size: 14px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+.post-meta {
+  color: var(--muted);
+  font-size: 12.5px;
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.post-full {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px;
+}
+.post-full h1 {
+  font-size: 21px;
+  margin: 0 0 8px;
+}
+.post-body {
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 15px;
+}
+.reply {
+  border-top: 1px solid var(--border);
+  padding: 12px 0;
+}
+.reply-body {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.reply.deleted,
+.post-item.deleted {
+  opacity: 0.55;
+}
+.tag-deleted {
+  color: #dc2626;
+  font-size: 12px;
+}
+
+/* ---------- 表单 ---------- */
+.form {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px;
+  display: grid;
+  gap: 12px;
+}
+.field {
+  display: grid;
+  gap: 5px;
+}
+.field label {
+  font-size: 14px;
+  color: var(--muted);
+}
+.field input,
+.field select,
+.field textarea {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--fg);
+  /* 16px：iOS Safari 对 <16px 的输入框会自动放大页面 */
+  font-size: 16px;
+  font-family: inherit;
+}
+.field textarea {
+  min-height: 130px;
+  resize: vertical;
+}
+.field input:focus,
+.field select:focus,
+.field textarea:focus {
+  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: 1px;
+}
+/* 表单错误：浅色 #dc2626 实测 on #ffffff 4.829:1、on #f7f8fa 4.545:1 ✓ 保持不变。
+   深色页面底 #101216 上 #dc2626 仅 3.882:1 ✗（/wallet「收款地址未配置」即此场景）
+   → 深色提亮到 #f87171：on #101216 = 6.778:1、on 卡片 #171a20 = 6.300:1 ✓ */
+.form-error {
+  color: #dc2626;
+  font-size: 13px;
+}
+@media (prefers-color-scheme: dark) {
+  .form-error {
+    color: #f87171;
+  }
+}
+.form-ok {
+  color: var(--green);
+  font-size: 14px;
+}
+.row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+@media (max-width: 640px) {
+  .row-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---------- 管理 ---------- */
+.admin-section {
+  margin-bottom: 26px;
+}
+.admin-section h2 {
+  font-size: 18px;
+  margin: 0 0 10px;
+}
+.admin-row {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+  font-size: 14px;
+}
+.admin-row .grow {
+  flex: 1;
+  min-width: 200px;
+}
+.admin-row .muted {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+/* ---------- 规范页 ---------- */
+.spec-layout {
+  display: grid;
+  grid-template-columns: 264px minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+}
+.toc {
+  position: sticky;
+  top: calc(var(--header-h) + 8px);
+  max-height: calc(100vh - var(--header-h) - 24px);
+  overflow-y: auto;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+}
+.toc-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: 8px;
+}
+.toc a {
+  display: block;
+  font-size: 13.5px;
+  color: var(--muted);
+  padding: 3px 6px;
+  border-radius: 6px;
+  line-height: 1.45;
+}
+.toc a:hover {
+  background: var(--code-bg);
+  color: var(--fg);
+  text-decoration: none;
+}
+.toc a.l3 {
+  padding-left: 18px;
+  font-size: 13px;
+}
+
+.spec-meta {
+  font-size: 13.5px;
+  color: var(--muted);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 12px;
+  margin: 0 0 16px;
+}
+/* 顶部订阅提示行紧贴其下的 .spec-meta（两行合成一块，仅此一行新增样式） */
+.spec-meta.spec-sync {
+  margin-bottom: -8px;
+}
+
+.spec-body {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px;
+  overflow-wrap: break-word;
+}
+.spec-body h1 {
+  font-size: 26px;
+  line-height: 1.35;
+  margin-top: 0;
+}
+.spec-body h2 {
+  font-size: 21px;
+  margin-top: 34px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+  scroll-margin-top: calc(var(--header-h) + 12px);
+}
+.spec-body h3 {
+  font-size: 17px;
+  margin-top: 26px;
+  scroll-margin-top: calc(var(--header-h) + 12px);
+}
+.spec-body h4 {
+  font-size: 15.5px;
+  margin-top: 22px;
+}
+.spec-body pre {
+  overflow-x: auto;
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 14px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.spec-body code {
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 1px 5px;
+  font-size: 0.92em;
+}
+.spec-body pre code {
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: inherit;
+}
+.spec-body table {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 13.5px;
+  margin: 14px 0;
+}
+.spec-body th,
+.spec-body td {
+  border: 1px solid var(--border);
+  padding: 6px 10px;
+  text-align: left;
+  vertical-align: top;
+  min-width: 80px;
+}
+.spec-body th {
+  background: var(--code-bg);
+}
+.spec-body blockquote {
+  margin: 14px 0;
+  padding: 4px 14px;
+  border-left: 3px solid var(--accent);
+  color: var(--muted);
+}
+.spec-body hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 26px 0;
+}
+.spec-body img {
+  max-width: 100%;
+}
+
+@media (max-width: 860px) {
+  .spec-layout {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  .toc {
+    position: static;
+    max-height: 38vh;
+  }
+  .spec-body {
+    padding: 14px;
+  }
+  main {
+    padding-top: 16px;
+  }
+}
 
 
-/* ══════════ 地址块 `uri-block` 与右侧工具列 `uri-tools`（Kevin 2026-12-09 重排） ══════════ */
+/* ---------- Star 积分（/wallet + 源卡片质押） ---------- */
+.wallet-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+  margin: 14px 0 22px;
+}
+.wallet-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+.wallet-card .label {
+  color: var(--muted);
+  font-size: 13px;
+}
+.wallet-card .value {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+.wallet-card .value small {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  margin-left: 4px;
+}
+.stake-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+}
+.stake-row .grow {
+  flex: 1;
+  min-width: 140px;
+}
+.stake-row .amount {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.deposit-list {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+.deposit-item {
+  font-size: 13px;
+  color: var(--muted);
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 10px;
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: center;
+  word-break: break-all;
+}
+.deposit-item code {
+  background: none;
+  border: none;
+  padding: 0;
+}
+.addr-box {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+.addr-box code {
+  flex: 1;
+  min-width: 240px;
+  background: none;
+  border: none;
+  padding: 0;
+  word-break: break-all;
+  font-size: 13px;
+}
+.chain-hint {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 6px 0 10px;
+}
+/* 管理弹窗遮罩：61 > 底部标签栏 60（2026-12-08 起导航是 fixed 在视口底部的 .bottom-tabs，
+   同为 60 时会按 DOM 顺序压到遮罩上面 —— 栏必须被遮罩盖住），仍 < 提交模态 80 / toast 100。 */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 61;
+  background: color-mix(in srgb, var(--fg) 45%, transparent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.modal {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 18px;
+  width: min(420px, 100%);
+  display: grid;
+  gap: 12px;
+}
+.modal h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.modal-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
 
-/* 地址块：占满剩余宽度；折叠态 2 行（44px）= 主按钮高度 ⇒ 上下沿对齐 */
+/* ── 评级徽标（v1.0 字母表）：字母 · 类名（如 `r · R 限制级`）；未分级单独一档 ── */
+.badge-rating {
+  /* 标签类：无描边（继承 .badge-adult 那套之前的基础样式时，这里把它显式关掉） */
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
+  border: 0;
+  border-radius: 6px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.badge-rating-g,
+.badge-rating-pg {
+  background: color-mix(in srgb, var(--green, #4ade80) 14%, transparent);
+  color: var(--green, #4ade80);
+  border-color: color-mix(in srgb, var(--green, #4ade80) 40%, var(--border));
+}
+.badge-rating-pg13,
+.badge-rating-r {
+  background: color-mix(in srgb, var(--orange) 18%, transparent);
+  color: var(--orange);
+  border-color: color-mix(in srgb, var(--orange) 45%, var(--border));
+}
+.badge-rating-nc17 {
+  background: color-mix(in srgb, var(--red, #f87171) 20%, transparent);
+  color: var(--red, #f87171);
+  border-color: color-mix(in srgb, var(--red, #f87171) 50%, var(--border));
+}
+.badge-rating-none {
+  color: var(--muted, #8b8b8b);
+  font-weight: 500;
+}
+
+/* 评级单选（提交表单）：五选一，整行可点。 */
+.rating-field {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.rating-field legend {
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.rating-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.rating-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.rating-option input[type="radio"] {
+  width: auto;
+  accent-color: var(--orange);
+}
+/* 评级说明：默认 NC-17 的理由（评级选项下方固定文案）。 */
+.rating-note {
+  margin-top: 10px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+/* 协议 / 内容类型 / 描述由服务端自动识别的表单提示。 */
+.field-hint {
+  margin-top: 6px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+/* 成人标记勾选行：checkbox 不吃 `.field input { width: 100% }` 的整行拉伸；NC-17 时强调。 */
+.field-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.field-check-adult {
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--red, #f87171) 45%, var(--border));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--red, #f87171) 8%, transparent);
+}
+.field-check input[type="checkbox"] {
+  width: auto;
+  margin-top: 2px;
+  accent-color: var(--orange);
+}
+.field-check label {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+/* ---------- 速查页 /quick（静态、无客户端 JS） ---------- */
+.q-page {
+  max-width: 900px;
+}
+.q-lead {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  border-radius: 10px;
+  padding: 10px 14px;
+  margin: 0 0 18px;
+  font-size: 14px;
+}
+.q-sec {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px 18px;
+  margin-bottom: 16px;
+}
+.q-sec h2 {
+  font-size: 19px;
+  margin: 0 0 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+  scroll-margin-top: calc(var(--header-h) + 12px);
+}
+.q-to-spec {
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 1px 9px;
+  white-space: nowrap;
+}
+.q-to-spec:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+  text-decoration: none;
+}
+.q-pre {
+  overflow-x: auto;
+  max-width: 100%;
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 14px 10px 12px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  margin: 10px 0;
+}
+/* 行内标识符：浅背景 + 等宽 + 不换行，与上面的整块代码面板可区分 */
+.q-page :not(pre) > code {
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 1px 5px;
+  font-size: 0.92em;
+  white-space: nowrap;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.q-pre code {
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: inherit;
+}
+.q-list,
+.q-inv {
+  margin: 8px 0;
+  padding-left: 20px;
+}
+.q-list li,
+.q-inv li {
+  margin: 7px 0;
+}
+.q-inv li {
+  padding-left: 2px;
+}
+.q-note {
+  font-size: 13px;
+  color: var(--muted);
+  background: var(--code-bg);
+  border-radius: 8px;
+  padding: 8px 12px;
+  margin: 10px 0;
+}
+.q-table {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 13.5px;
+  margin: 10px 0;
+}
+.q-table th,
+.q-table td {
+  border: 1px solid var(--border);
+  padding: 6px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+.q-table th {
+  background: var(--code-bg);
+}
+.q-err td:first-child {
+  white-space: nowrap;
+  width: 1%;
+}
+.q-foot {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 4px 0 0;
+}
+/* 入口链接（/spec 顶部、首页）：14px/600 小字 + 白字 ⇒ 底色必须走 --accent-solid（5.148:1） */
+.quick-entry {
+  display: inline-block;
+  background: var(--accent-solid);
+  color: var(--accent-fg);
+  font-weight: 600;
+  font-size: 14px;
+  border-radius: 999px;
+  padding: 5px 14px;
+  margin: 0 0 14px;
+}
+.quick-entry:hover {
+  text-decoration: none;
+  opacity: 0.9;
+}
+
+/* ---------- 播放器卡片（真实数据层 listPlayers）：右上投票 / 右下下载 ----------
+   投票按钮要放「图标 + 计数」，故不复用纯图标的 .icon-btn，自成一类：
+   缩小后的触控盒 36 高（实测 45–53 × 36，≥40×36），两枚上下竖排、间距 4px。
+   自己的选择用 data-mine="true" 高亮（data-kind 取值仍是 heat|cool，用户可见文案为点赞/点踩）：
+     点赞/点踩**统一琥珀**（Kevin 2026-12-07）：复用火焰按钮同源的主题变量
+     --heat-has-bg / --heat-has-border / --heat-has-fg，与 .heat-btn[data-has="true"] 同一套强弱语言——
+     浅色 = 实心 #d97706 + #16181d 深字（5.574:1 ≥4.5；白字在 #d97706 上仅 3.186:1 ✗）；
+     深色 = 18% 淡化底 + #fbbf24 亮字（6.967:1 ≥4.5）。 */
+.player-download {
+  /* 文字按钮在 .player-action 里不许被压缩换行：固定自身宽度（图标 + 2 字），
+     仍靠 .player-card-foot 的 margin-left:auto 钉在卡片右下角（卡 padding 16 ≥8） */
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+.player-download .ms-icon {
+  flex: 0 0 auto;
+}
+
+/* 镜像入口：只在 PLAYER_MIRROR_PREFIX 非空时渲染（空 = 不出现任何镜像链接）。
+   弱化文字链，但触控高度仍保持 44。 */
+.player-mirror {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 12.5px;
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.player-mirror:hover {
+  color: var(--fg);
+}
+
+/* 右上角投票竖排：点赞（上）/ 点踩（下），绝对定位到 .player-card 右上角（卡片 position:relative）。
+   竖排、右对齐 ⇒ 两枚按钮 top 不同、互不重叠；间距 4px（触控口径 ≥4）。 */
+.player-vote-row {
+  position: absolute;
+  top: 16px; /* = .player-card 的 padding：与卡片内容区右上角对齐 */
+  right: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  z-index: 2;
+}
+/* 引导行 / 错误行（PlayerVoteButtons）：留在普通流的卡片网格独立一行，
+   靠右排布，绝不与绝对定位的投票竖排或正文重叠 */
+.player-vote-notes {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  min-width: 0;
+}
+.vote-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  /* 缩小后的触控盒：高度 36、宽度自适应（计数 ≥3 位也不溢出），实测 ≥40×36 达标 */
+  min-width: 40px;
+  width: auto;
+  height: 36px;
+  padding: 0 8px;
+  white-space: nowrap;
+  background: var(--card);
+  border: 1px solid var(--border);
+  /* 按钮类：胶囊（Kevin 2026-12-09 定案，与 .heat-btn / .copy-chip 同规则） */
+  border-radius: 999px;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 12.5px;
+  line-height: 1;
+}
+.vote-btn .ms-icon {
+  color: inherit;
+  flex: 0 0 auto;
+  /* 缩到 16px（原 22px）：与 36 高的小按钮匹配；CSS 覆盖 svg 的 width/height 属性。 */
+  width: 16px;
+  height: 16px;
+}
+.vote-count {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.vote-btn:hover:not(:disabled) {
+  color: var(--fg);
+  border-color: color-mix(in srgb, var(--fg) 25%, var(--border));
+}
+.vote-btn:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: 1px;
+}
+.vote-btn:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+/* 点赞/点踩激活态统一琥珀（Kevin 2026-12-07）：不分 heat/cool，都走
+   --heat-has-bg / --heat-has-border / --heat-has-fg（原 cool 的蓝色规则已删）。
+   必须带 :hover:not(:disabled) 变体：.vote-btn:hover:not(:disabled) 特异度 (0,3,0) 更高，
+   否则 hover 会把选中态的字色/描边退回 --fg / --border。 */
+.vote-btn[data-mine="true"],
+.vote-btn[data-mine="true"]:hover:not(:disabled) {
+  background: var(--heat-has-bg);
+  border-color: var(--heat-has-border);
+  color: var(--heat-has-fg);
+}
+
+/* 未登录时点投票出现的引导行（内含 SignInButton）：
+   恒在投票行**下方独立一行**（.player-vote-notes 是普通流里的卡片网格行，
+   绝不与右上角绝对定位的投票竖排 / 左侧正文重叠），内容右对齐到卡片右缘；
+   行距由 .player-vote-notes 的 gap=8px 给出。 */
+.player-vote-signin {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* ---------- 提交模态（src/components/SubmitDialog.tsx，取代原 /submit 独立页） ----------
+   层级：页头 40 < 底部标签栏 60 < 管理 modal 61 < 提交模态 80 < 全局 toast 100 ⇒ toast 仍压在模态之上。
+   遮罩点击 / Esc 关闭由组件管（提交中禁止关闭）；面板自身滚动，body 滚动在打开时锁定。 */
+.submit-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: color-mix(in srgb, var(--fg) 45%, transparent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  box-sizing: border-box;
+}
+.submit-dialog-panel {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  width: min(560px, 100%);
+  max-width: 100%;
+  box-sizing: border-box;
+  /* 先给 vh 兜底，再用 dvh（移动端地址栏收起时不吃亏） */
+  max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  outline: none;
+}
+/* 吸顶标题栏：面板有内边距时 sticky 直接贴 padding 盒顶（面板 padding 归零，内边距下放到 head/body） */
+.submit-dialog-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  background: var(--card);
+  border-bottom: 1px solid var(--border);
+}
+.submit-dialog-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+.submit-dialog-close {
+  width: 44px;
+  height: 44px;
+  font-size: 16px;
+}
+.submit-dialog-body {
+  padding: 16px 18px 18px;
+  display: grid;
+  gap: 14px;
+  /* grid 项默认 min-width:auto：长内容（导入深链等）不得把面板撑出横向溢出 */
+  min-width: 0;
+}
+.submit-dialog-body > *,
+.submit-dialog-form {
+  min-width: 0;
+}
+/* 表单自带 .form 卡片边框，模态里再嵌一层会双重描边：去掉外层卡片感即可，其余样式不动 */
+.submit-dialog-form {
+  display: grid;
+  gap: 12px;
+}
+@media (max-width: 480px) {
+  .submit-dialog-backdrop {
+    padding: 8px;
+  }
+  .submit-dialog-head {
+    padding: 12px 14px;
+  }
+  .submit-dialog-body {
+    padding: 14px;
+  }
+}
+
+/* 播放器表单：平台多选（fieldset/legend 清掉浏览器默认边框与内边距） */
+.player-platforms {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  gap: 8px;
+}
+.player-platforms-legend {
+  padding: 0;
+  margin-bottom: 2px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.player-platform-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
+
+/* ---------- 全局 toast（瞬时确认：「已复制」/「复制失败」） ----------
+   源：`src/components/Toast.tsx`（`ToastProvider` 在根布局里包住 `{children}`）。
+   口径（Kevin 裁定 2026-12-07）：toast **只做瞬时确认**；表单校验、409 重复地址、
+   `hashReason` 黄条这类需要用户反复查看 / 处理的错误**一律留在原位**，不搬进来。
+
+   - 容器固定右下、`pointer-events:none` ⇒ 不拦截页面点击；单条 `pointer-events:auto`
+     （原生 `<button>`）⇒ 点一下提前关闭；同屏最多 3 条、超出丢最早（见 Toast.tsx）。
+   - 层级 `z-index:100` > 顶栏 `.site-header` 40、`.bottom-tabs` 60、`.modal-backdrop` 61 ⇒ 永远压在页头与底部标签栏之上。
+   - **常驻空 live region**：`role="status"` 节点必须先存在于 DOM，之后插入的内容
+     才会被读屏播报（容器 `aria-live="polite"` + `aria-atomic="false"` 只播新增那条，
+     `error` 单条自带 `role="alert"`）。
+   - 入场只做 160ms 的「透明度 + 6px 上移」；`prefers-reduced-motion` 下整条关掉
+     （无位移、无过渡），不拦截点击也不改布局（position:fixed，不进文档流）。
+
+   文字对比度（node 实测 WCAG 相对亮度，toast 底 = 卡片实底 浅 #ffffff / 深 #171a20）：
+     ok   浅 #15803d on #ffffff = 5.016:1 / 深 #4ade80 on #171a20 = 10.001:1
+     fail 浅 #dc2626 on #ffffff = 4.829:1 / 深 #f87171 on #171a20 = 6.300:1
+   （浅色 `--green` #16a34a 只有 3.296:1 ✗、深色 #dc2626 只有 3.608:1 ✗，
+     故按主题分档取值，两档均 ≥4.5；左侧 3px 色条 = currentColor，同为 ≥4.8 的图形对比。） */
+.toast-stack {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  pointer-events: none; /* 容器不拦截点击 */
+}
+.toast {
+  pointer-events: auto; /* 单条可点（关闭） */
+  display: block;
+  max-width: 100%;
+  padding: 8px 14px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-left-width: 3px;
+  border-left-color: currentColor;
+  border-radius: 10px;
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--fg) 18%, transparent);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  animation: toast-in 160ms ease-out both;
+}
+.toast:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: 2px;
+}
+.toast[data-kind="ok"] {
+  color: #15803d;
+}
+.toast[data-kind="error"] {
+  color: #dc2626;
+}
+@media (prefers-color-scheme: dark) {
+  .toast[data-kind="ok"] {
+    color: #4ade80;
+  }
+  .toast[data-kind="error"] {
+    color: #f87171;
+  }
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+/* 尊重减少动效：无位移、无过渡（直接出现 / 直接消失） */
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    animation: none;
+  }
+}
+/* ≤480px：贴底、左右各留 12px、整宽堆叠 */
+@media (max-width: 480px) {
+  .toast-stack {
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    align-items: stretch;
+    width: auto;
+    max-width: none;
+  }
+  .toast {
+    width: 100%;
+    max-width: none;
+  }
+}
+
+/* 空提示不占位也不画边框：hint 是绝对定位浮层，空串时曾留下 18×6 的空框（视觉上像按钮下方一条细线） */
+.ppp-import-hint:empty {
+  display: none;
+}
+
+/* ---------- 短链落地页 `/<sourceId>`（src/app/[id]/page.tsx） ----------
+   只有「导航请求」才出这一页：`302 → ppp://` 在浏览器里会被**静默丢弃**
+   （无用户手势禁止唤起外部协议），故改给真 <a> 让用户点，并配复制与本地二维码。
+   窄屏（390）零横溢：地址块 `break-all` 硬断、二维码固定 200px、按钮可换行。 */
+.shortlink-landing {
+  /* 单列、不铺满 1080 内容区：一屏就是一「张」导入卡，视线不横向游走 */
+  max-width: 560px;
+  min-width: 0;
+}
+.shortlink-landing .page-sub {
+  overflow-wrap: anywhere; /* 极端情况下连 sourceId 也不撑宽 */
+}
+.shortlink-landing-id {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  background: var(--code-bg);
+  border-radius: 6px;
+  padding: 1px 5px;
+}
+.shortlink-landing-card {
+  gap: 14px;
+}
+.shortlink-landing-actions {
+  display: flex;
+  flex-wrap: wrap; /* 390：两个按钮各占一行也不会溢出 */
+  gap: 10px;
+}
+.shortlink-landing-actions .btn {
+  flex: 1 1 auto; /* 等分剩余宽度；min-width:0 允许窄屏收缩到内容宽 */
+  min-width: 0;
+}
+.shortlink-landing-hint,
+.shortlink-landing-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.shortlink-landing-uri {
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  max-width: 100%;
+  overflow: hidden;
+}
+.shortlink-landing-uri code {
+  display: block;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--fg);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-all; /* `ppp://…` 是无空格长串：必须硬断，否则 390 直接横溢 */
+}
+.shortlink-landing-qr {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding-top: 2px;
+  border-top: 1px dashed var(--border);
+}
+.shortlink-landing-qr-box {
+  width: 200px;
+  max-width: 100%;
+  /* 二维码恒白底：暗色主题下也必须是浅底深码（反色码手机识别率差） */
+  background: #ffffff;
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+}
+.shortlink-landing-qr-box svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* ---------- FUEL 单位图标（Kevin 2026-12-09：UI 里的「FUEL」字样改为油桶图标） ----------
+   只做「紧跟数字」的行内单位：与数字同基线、左右各留 2px，不抢字号。 */
+.fuel-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  /* 与数字同基线略下移，让它读起来像「单位」而不是「图标」 */
+  vertical-align: -3px;
+  margin: 0 3px;
+  /* 颜色跟随上下文：白底上黑字、蓝色主按钮上白字——写死 muted 会在蓝底上糊成灰 */
+  color: inherit;
+  opacity: 0.9;
+}
+.fuel-icon .ms-icon {
+  color: inherit;
+}
+
+/* ---------- 卡片「分享」按钮（Kevin 2026-12-09） ----------
+   放在主按钮右侧，**视觉刻意做弱**：无边框、无背景、次要色、32×32，
+   只在 hover / focus 时提亮成主色 —— 它是"顺手的附带动作"，不能跟「导入」抢。
+   点一下 = 把「一句话 + 短链」复制到剪贴板（见 ShareButton.tsx）。 */
+.share-btn {
+  /* Kevin 2026-12-09：上一版太弱 ⇒ 加边框 + 主色图标 + 实底，36×36 的次级按钮；
+     仍明显弱于蓝色主按钮（无实底填充、字号无文字）。 */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  flex: 0 0 36px;
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--accent);
+  cursor: pointer;
+}
+.share-btn:hover,
+.share-btn:focus-visible {
+  color: var(--accent-hover);
+  border-color: currentColor;
+  background: color-mix(in srgb, var(--accent) 12%, var(--card));
+}
+.share-btn .ms-icon {
+  color: inherit;
+}
+
+
+/* ══════════════════════════════════════════════════════════════════════════
+   卡片核心区重排（Kevin 2026-12-09）—— 覆盖旧规则，旧 `.import-uri*` /
+   `.original-url*` 已随组件删除成为死样式（不影响渲染）。
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* 核心行：地址块 + 工具列 + 主按钮 + 分享，顶部对齐 */
+.card-core {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* 地址块：折叠态 2 行（44px，与主按钮同高）；展开态随内容增高 */
 .uri-block {
   position: relative;
   flex: 1 1 240px;
@@ -767,13 +2628,13 @@ main {
 .uri-icon {
   flex: 0 0 auto;
   align-self: flex-start;
-  /* 首行行盒 20px、图标 14px ⇒ (20-14)/2 = 3px，与首行文字垂直居中对齐 */
   margin-top: 3px;
   color: var(--muted);
 }
 .uri-text {
   flex: 1 1 auto;
   min-width: 0;
+  margin: 2px 0;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
   font-size: 11px;
   line-height: 20px;
@@ -784,19 +2645,15 @@ main {
   user-select: text;
   -webkit-user-select: text;
 }
-/* 折叠态：恰好 2 行（40px）+ 上下各 2px ⇒ 44px，与右侧主按钮同高 */
 .uri-text[data-expanded="false"] {
   max-height: 40px;
-  margin: 2px 0;
   overflow: hidden;
 }
-/* 展开态：不设上限，随内容变高 */
 .uri-text[data-expanded="true"] {
   max-height: none;
-  margin: 2px 0;
 }
 
-/* 展开/收起：块内右下角，位于复制按钮左侧；只在折叠态溢出或已展开时出现 */
+/* 展开/收起：块内右下角（复制按钮左侧），22×22，实底盖住下面的文字 */
 .uri-toggle {
   box-sizing: border-box;
   position: absolute;
@@ -808,27 +2665,19 @@ main {
   width: 22px;
   height: 22px;
   padding: 0;
-  /* 实底盖住底下的文字，避免图标与末行字符叠在一起 */
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 6px;
   color: var(--muted);
   cursor: pointer;
 }
-.uri-toggle:hover,
-.uri-toggle:focus-visible {
-  color: var(--fg);
-  background: color-mix(in srgb, var(--fg) 8%, var(--card));
-  border-color: color-mix(in srgb, var(--fg) 28%, var(--border));
-}
 
-/* 工具列：两枚 22px 图标按钮上下两行，合计 44 = 主按钮高度 */
+/* 工具列：两枚 22px 图标按钮上下两行 = 44，与主按钮同高 */
 .uri-tools {
   display: flex;
   flex-direction: column;
   flex: 0 0 auto;
   width: 22px;
-  /* 两枚 22px（border-box 含边框）= 44，与主按钮同高 */
   height: 44px;
   min-height: 44px;
   gap: 0;
@@ -839,7 +2688,7 @@ main {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  flex: 0 0 22px;   /* 不压缩：两枚 22 + 44 容器刚好排满 */
+  flex: 0 0 22px;
   width: 22px;
   height: 22px;
   padding: 0;
@@ -849,15 +2698,8 @@ main {
   color: var(--muted);
   cursor: pointer;
 }
-/* 可点按钮 hover：底色 + 边框各加深一档（Kevin 2026-12-09 统一规则） */
-.uri-tool:hover,
-.uri-tool:focus-visible {
-  color: var(--fg);
-  background: color-mix(in srgb, var(--fg) 8%, transparent);
-  border-color: color-mix(in srgb, var(--fg) 30%, var(--border));
-}
 
-/* ══════════ 原始地址入口 `origin-*`（卡片只留地球按钮，内容进模态框） ══════════ */
+/* 原始地址入口：卡片只留地球按钮，完整地址进模态框 */
 .origin {
   display: inline-flex;
   flex: 0 0 auto;
@@ -875,12 +2717,6 @@ main {
   border-radius: 6px;
   color: var(--muted);
   cursor: pointer;
-}
-.origin-btn:hover,
-.origin-btn:focus-visible {
-  color: var(--fg);
-  background: color-mix(in srgb, var(--fg) 8%, transparent);
-  border-color: color-mix(in srgb, var(--fg) 30%, var(--border));
 }
 .origin-modal {
   width: min(560px, 100%);
@@ -909,9 +2745,12 @@ main {
   color: var(--muted);
 }
 
-/* ══════════ 可点按钮统一 hover 规则（Kevin 2026-12-09） ══════════
-   所有可点按钮：hover 时**底色与边框各加深一档**（不再靠圆角区分"能不能点"）。
-   主按钮（.btn-primary）保持 accent-hover；这里是次级/图标按钮的统一口径。 */
+/* ── 按钮圆角恢复（Kevin：不再用圆角区分能不能点） ── */
+.card-head .heat-btn { border-radius: 8px; }
+.copy-chip { border-radius: 10px; }
+.vote-btn { border-radius: 8px; }
+
+/* ── 可点按钮 hover：底色 + 边框各加深一档（统一口径） ── */
 .btn:not(.btn-primary):hover,
 .btn:not(.btn-primary):focus-visible {
   background: color-mix(in srgb, var(--fg) 7%, var(--card));
@@ -936,4 +2775,11 @@ main {
 .bottom-tab:not([aria-current="page"]):focus-visible {
   background: color-mix(in srgb, var(--fg) 7%, transparent);
   color: var(--fg);
+}
+.uri-tool:hover, .uri-tool:focus-visible,
+.uri-toggle:hover, .uri-toggle:focus-visible,
+.origin-btn:hover, .origin-btn:focus-visible {
+  color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 8%, var(--card));
+  border-color: color-mix(in srgb, var(--fg) 30%, var(--border));
 }
