@@ -3087,3 +3087,61 @@ main {
   font-weight: 500;
   opacity: 0.75;
 }
+
+/* ==========================================================================
+   底部标签栏 v2（2026-12-09 Kevin 口径）
+   —— 容器**完全透明**：不给 Tabbar 任何背景色/遮罩/阴影/伪元素背景，
+      只有 Tab 自身有底色；Tab 之间、两侧、与容器边缘之间全部透出底层内容。
+   —— 圆角一体：容器 24px、内边距 5px ⇒ Tab 取 19px（= 24 − 5，同心圆角），
+      再配 `overflow: clip` 裁剪轮廓 ⇒ Tab 外侧弧线与容器外轮廓平行、连续，不露直角、不留缝。
+   —— 不用「给整条栏铺背景色」来伪造圆角。
+   ========================================================================== */
+.bottom-tabs {
+  /* 悬浮坞：左右各留 12px、离底 12px（+安全区），宽度上限 420px 居中 */
+  left: 12px;
+  right: 12px;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  width: auto;
+  max-width: 420px;
+  margin-inline: auto;
+  height: auto;
+  padding: 5px;
+  gap: 6px;
+  justify-content: stretch;
+  align-items: stretch;
+  /* 通体透明：没有任何底色、毛玻璃、描边、阴影 */
+  background: none;
+  border: 0;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  /* 只靠圆角 + 裁剪收敛轮廓（不产生任何可见填充） */
+  border-radius: 24px;
+  overflow: clip;
+}
+/* 明确掐掉任何伪元素底：容器上不许出现视觉层 */
+.bottom-tabs::before,
+.bottom-tabs::after {
+  content: none;
+  background: none;
+  display: none;
+}
+/* Tab：铺满坞内可用宽度，外角与坞同心（24 − 5 = 19） */
+.bottom-tab {
+  flex: 1 1 0;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 19px;
+}
+/* 未选中项也保留自己的不透明底色（容器依旧全透明）：两个 Tab 才是同一族的「两块」，
+   内容是滚动经过时也不会把灰字压在正文上。颜色仍走原 muted 灰，不动配色逻辑。 */
+.bottom-tab:not([aria-current="page"]) {
+  background: var(--card);
+  /* 1px 描边只在 Tab 自己身上（容器仍然全透明）：夜间 --card 与页面底色只差 6 级，
+     没有这条线两块底色会糊在一起，看起来像「一块蓝 + 一段裸字」。 */
+  border: 1px solid var(--border);
+}
+/* 底部留白 = 坞高(44+10) + 离底 12 + 余量，滚到底时最后一行停在坞上方 */
+body {
+  padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+}
