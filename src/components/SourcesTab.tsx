@@ -106,6 +106,7 @@ export default async function SourcesTab() {
               <h3 className="card-title">{s.name}</h3>
               {matureFromRate(rate) && (
                 <span className="badge-adult" data-testid="source-adult-badge">
+                  <Icon name="18_up_rating" size={13} className="badge-adult-icon" />
                   仅限成人
                 </span>
               )}
