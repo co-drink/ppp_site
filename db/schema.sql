@@ -414,3 +414,49 @@ BEGIN
       ON CONFLICT (key) DO NOTHING;
   END IF;
 END $$;
+
+-- ── FUEL 整数化 v2：清理残余小数 + 加完整性约束（Kevin 2026-12-09）──────────
+-- 背景：真实库里有 0.99885 / 0.00115 这类「历史遗留小数」（早期按秒结算留下的）。
+-- 口径：FUEL 最小单位 1，库内 balance / consumed / delta / rate 一律整数。
+DO $$
+DECLARE
+  r record;
+  total numeric;
+BEGIN
+  IF EXISTS (SELECT 1 FROM settings WHERE key = 'fuel_integer_v2') THEN
+    RETURN;
+  END IF;
+
+  -- ① 每个源：把 balance + consumed 视为整数总额，只在两边重排，不凭空增删燃料
+  FOR r IN SELECT source_id, balance, consumed FROM source_fuel LOOP
+    total := round(r.balance + r.consumed);
+    UPDATE source_fuel
+       SET consumed   = greatest(round(r.consumed), 0),
+           balance    = greatest(total - greatest(round(r.consumed), 0), 0),
+           updated_at = now()
+     WHERE source_id = r.source_id;
+  END LOOP;
+
+  -- ② 其余金额字段：非整数四舍五入
+  UPDATE star_ledger   SET delta  = round(delta)  WHERE delta  <> trunc(delta);
+  UPDATE source_stakes SET amount = round(amount) WHERE amount <> trunc(amount);
+  UPDATE star_deposits SET stars  = round(stars)  WHERE stars  <> trunc(stars);
+  UPDATE source_pins   SET rate   = round(rate)   WHERE rate   <> trunc(rate);
+
+  -- ③ 约束：从此库层面写不进小数
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'source_fuel_integer') THEN
+    ALTER TABLE source_fuel ADD CONSTRAINT source_fuel_integer
+      CHECK (balance = trunc(balance) AND consumed = trunc(consumed));
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'star_ledger_delta_integer') THEN
+    ALTER TABLE star_ledger ADD CONSTRAINT star_ledger_delta_integer
+      CHECK (delta = trunc(delta));
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'source_pins_rate_integer') THEN
+    ALTER TABLE source_pins ADD CONSTRAINT source_pins_rate_integer
+      CHECK (rate = trunc(rate) AND rate >= 1);
+  END IF;
+
+  INSERT INTO settings (key, value) VALUES ('fuel_integer_v2', '1')
+    ON CONFLICT (key) DO NOTHING;
+END $$;
