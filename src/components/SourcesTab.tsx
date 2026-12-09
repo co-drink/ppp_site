@@ -189,7 +189,7 @@ export default async function SourcesTab() {
                       }
                     />
                   </div>
-                  <ImportPlayerButton code={hexEncode(importUri)} />
+                  <ImportPlayerButton code={hexEncode(importUri)} rate={rate} sourceName={s.name} />
                   <ShareButton
                     sourceName={s.name}
                     shortUrl={`https://love3p.com/${s.source_id}`}

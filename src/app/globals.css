@@ -2890,3 +2890,193 @@ main {
   display: grid;
   gap: 8px;
 }
+
+
+/* ══════════ 添加燃料弹层（简化版，覆盖上面的三段统计盒子） ══════════ */
+
+.fuel-modal {
+  width: min(460px, 100%);
+  display: grid;
+  gap: 12px;
+}
+.fuel-top {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+.fuel-top h3 {
+  margin: 0;
+  font-size: 16px;
+}
+.fuel-sub {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+/* 概览改一行（覆盖旧 .fuel-stats 的 grid 卡片） */
+.fuel-stats,
+.fuel-meta {
+  display: block;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.fuel-stats > div,
+.fuel-stats dt,
+.fuel-stats dd {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+}
+.fuel-meta b {
+  color: var(--fg);
+  font-weight: 600;
+}
+.fuel-sep {
+  margin: 0 6px;
+  opacity: 0.6;
+}
+.fuel-runway {
+  margin-left: 6px;
+  opacity: 0.85;
+}
+
+/* 输入 + 按钮同一行 */
+.fuel-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.fuel-form input {
+  flex: 1 1 auto;
+  min-width: 0;
+  box-sizing: border-box;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.fuel-form input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.fuel-form .btn {
+  flex: 0 0 auto;
+  height: 36px;
+}
+
+/* PIN 区：一条分隔线，一行内容 */
+.fuel-pin {
+  display: grid;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.fuel-pin-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--fg);
+}
+.fuel-pin-row > span:first-child {
+  flex: 1 1 auto;
+}
+.fuel-link {
+  padding: 2px 4px;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.fuel-link:hover:not(:disabled),
+.fuel-link:focus-visible {
+  color: var(--fg);
+}
+.fuel-link-danger {
+  color: #e5484d;
+}
+.fuel-link:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.fuel-note {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+/* ══════════ 成人源（NC-17：u/v/w/x）导入前的警告弹层 ══════════ */
+.mature-modal {
+  width: min(440px, 100%);
+  display: grid;
+  gap: 10px;
+}
+.mature-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #e5484d;
+}
+.mature-head h3 {
+  margin: 0;
+  font-size: 16px;
+  color: var(--fg);
+}
+.mature-body {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--muted);
+}
+.mature-body b {
+  color: var(--fg);
+  text-transform: uppercase;
+}
+
+/* PIN 区小标题：与上面「添加燃料」在语义上分开（一格一个概念） */
+.fuel-pin-label {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+
+.fuel-pin-hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.fuel-runway {
+  margin-left: 6px;
+  font-style: normal;
+  font-size: 11px;
+  color: var(--muted);
+}

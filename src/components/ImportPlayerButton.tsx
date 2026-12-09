@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { hexDecode } from "@/lib/plain";
 import { copyText } from "@/lib/clipboard";
 import Icon from "@/components/Icon";
@@ -19,19 +19,29 @@ const HINT_MS = 4000;
  * 提交模态的成功态用的是客户端自己拿到的 `uri`（那时还没有任何 SSR HTML），
  * 所以两种入参都支持：`code` 优先，其次 `uri`。
  */
+const MATURE_RATE = /^[uvwx]$/;
+
 export default function ImportPlayerButton({
   code,
   uri,
   label = "导入或更新到播放器",
+  rate = null,
+  sourceName = "",
 }: {
   /** hex 编码的导入链接（首页用；避免明文出现在 HTML / RSC payload 里）。 */
   code?: string;
   /** 直接给明文链接（仅用于客户端运行期，如提交模态的成功态）。 */
   uri?: string;
   label?: string;
+  /** 该源的分级字母（a–x）；`u`/`v`/`w`/`x` = NC-17，点击后必须先过警告确认。 */
+  rate?: string | null;
+  /** 警告弹层里带的源名，便于用户确认自己点的是哪一条。 */
+  sourceName?: string;
 }) {
   const [hint, setHint] = useState("");
+  const [confirming, setConfirming] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mature = !!rate && MATURE_RATE.test(rate.toLowerCase());
 
   useEffect(() => {
     return () => {
@@ -46,6 +56,15 @@ export default function ImportPlayerButton({
   }
 
   async function onClick() {
+    // 成人分级（u/v/w/x）：先拦一道，用户显式确认后才执行（Kevin 2026-12-09）
+    if (mature) {
+      setConfirming(true);
+      return;
+    }
+    await runImport();
+  }
+
+  async function runImport() {
     const target = code ? hexDecode(code) : (uri ?? "");
     if (!target) return;
 
@@ -83,6 +102,49 @@ export default function ImportPlayerButton({
       <span className="ppp-import-hint" role="status" data-testid="import-player-hint">
         {hint}
       </span>
+
+      {confirming && (
+        <div
+          className="modal-backdrop"
+          onMouseDown={(e: MouseEvent<HTMLDivElement>) => {
+            if (e.target === e.currentTarget) setConfirming(false);
+          }}
+        >
+          <div
+            className="modal mature-modal"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby={`mature-title-${rate ?? "x"}`}
+            data-testid="mature-warning"
+          >
+            <div className="mature-head">
+              <Icon name="warning" size={20} />
+              <h3 id={`mature-title-${rate ?? "x"}`}>该源为成人内容（NC-17）</h3>
+            </div>
+            <p className="mature-body">
+              {sourceName ? `「${sourceName}」的` : "这个源的"}分级是 <b>{rate?.toUpperCase()}</b>
+              ，属于 NC-17（仅限成人）。导入后播放的内容可能包含成人内容。
+            </p>
+            <p className="mature-body">请确认你已满 18 周岁，并愿意在本机导入该源。</p>
+            <div className="modal-actions">
+              <button type="button" className="btn" onClick={() => setConfirming(false)} data-testid="mature-cancel">
+                取消
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => {
+                  setConfirming(false);
+                  void runImport();
+                }}
+                data-testid="mature-continue"
+              >
+                我已满 18 岁，继续导入
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </span>
   );
 }
