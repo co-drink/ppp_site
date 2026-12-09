@@ -3145,3 +3145,31 @@ main {
 body {
   padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px));
 }
+
+/* ---------- 底部标签栏 v3（2026-12-09 Kevin 口径：贴边 + 外角与坞同形） ----------
+   v2 留了 5px 内边距、Tab 取 19px 圆角 ⇒ 坞四角与 Tab 外角之间会剩一道「缝」。
+   v3 改为：坞零内边距，Tab 直接贴到坞的左右外缘与上下边缘；
+   最外侧 Tab 的外角半径 = 坞半径（24px），两者弧线完全重合 ⇒
+   切换时那一角的底色自然跟着当前 Tab 变（不需要给容器上色，也不会有残留的直角/空缝）。
+   内侧两角保持直角（两块拼成分段控件），中间仍留 6px 空隙透出底层内容。 */
+.bottom-tabs {
+  padding: 0;
+  gap: 6px;
+  height: calc(54px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.bottom-tab {
+  height: 100%;
+  min-height: 44px;
+  border-radius: 0;
+}
+/* 左端 Tab：左上 + 左下 = 坞的 24px；右端 Tab：右上 + 右下 = 坞的 24px。
+   两个选择器都写死 24px（= .bottom-tabs 的 border-radius），改坞半径时同步改这里。 */
+.bottom-tab:first-child {
+  border-top-left-radius: 24px;
+  border-bottom-left-radius: 24px;
+}
+.bottom-tab:last-child {
+  border-top-right-radius: 24px;
+  border-bottom-right-radius: 24px;
+}
