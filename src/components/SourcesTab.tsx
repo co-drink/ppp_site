@@ -73,6 +73,8 @@ export default async function SourcesTab() {
   const statsList = await Promise.all(
     rows.map((s) => getSourceStats(s.id).catch(() => null))
   );
+  // 按 id 索引：下面的渲染走「排序后的 ordered」，不能再按下标取统计（否则徽标会串到别的卡）
+  const statsById = new Map(rows.map((r, i) => [r.id, statsList[i] ?? null]));
 
   // 燃料账户（惰性结算 PIN 消耗）→ PIN 火力 → 点赞/点踩
   const fuelById = await settleMany(rows.map((r) => r.id));
@@ -132,7 +134,7 @@ export default async function SourcesTab() {
                 </span>
               )}
               <div className="card-head-actions">
-                <StatsBadges stats={statsList[i] ?? null} />
+                <StatsBadges stats={statsById.get(s.id) ?? null} />
                 <FuelButton
                   sourceId={s.id}
                   sourceName={s.name}

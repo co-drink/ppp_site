@@ -1,19 +1,19 @@
 import type { SourceStats } from "@/lib/source-stats";
 
 /**
- * 卡片头部的两个统计小徽标（Kevin 2026-12-09：放在「增加当量」按钮左侧、上下排列）。
+ * 卡片头部的两个统计小徽标（Kevin 2026-12-09）。
  *
  *  - 上：汉字「总」做成的 SVG 图标 + **片总量**
  *  - 下：汉字「今」做成的 SVG 图标 + `+` + **今日新增**
  *
- * 规则（沿用 CR-源统计口径）：
- *  - `items === null` → 整块不渲染（不显示「未知」占位）；
- *  - `dailyNew === null` → 只显示上面那一格；
+ * 展示规则（Kevin 2026-12-09 追加：**两格都要有内容，缺值写「?」**）：
+ *  - 每张卡片**恒出两格**；`items` / `dailyNew` 为 `null` 时那一格显示 `?`（不显示 0，0 是「确实没有」）；
+ *  - 完全没有统计行的源（第三方 hpp / 未实现 stats）同样显示 `?`，保持视觉一致；
  *  - 估算值（estimate）在数字前加「约」；
  *  - 徽标刻意做小（13px 图标 / 11px 字），不参与主视觉层。
  *
  * 说明：本轮**先把「统计说明」弹层入口撤掉**（Kevin：以后再加入口），
- * 所以这里只做数字展示，不再带 `asOf` / 算法说明的交互。
+ * 所以这里只做数字展示，不再带 `asOf` / 算法说明的交互；`?` 的含义靠 `title` / `aria-label` 说明。
  */
 
 /** 汉字 → 内联 SVG（用 text 节点，字形由系统字体渲染；`aria-hidden` 由外层 aria-label 兜）。 */
@@ -57,29 +57,36 @@ function fmt(n: number, confidence: "exact" | "estimate"): string {
 }
 
 export default function StatsBadges({ stats }: { stats: SourceStats | null }) {
-  if (!stats || stats.items === null) return null;
-  const total = fmt(stats.items, stats.confidenceItems);
-  const daily =
-    stats.dailyNew === null ? null : fmt(stats.dailyNew, stats.confidenceDaily);
+  const totalKnown = stats !== null && stats.items !== null;
+  const dailyKnown = stats !== null && stats.dailyNew !== null;
+
+  // 缺值 ⇒ 「?」；两格都恒在（Kevin：都要有内容）
+  const totalText = totalKnown ? fmt(stats.items as number, stats.confidenceItems) : "?";
+  const dailyText = dailyKnown ? `+${fmt(stats.dailyNew as number, stats.confidenceDaily)}` : "?";
+
+  const totalTitle = totalKnown ? `片总量 ${group(stats.items as number)}` : "片总量 未知";
+  const dailyTitle = dailyKnown ? `今日新增 ${group(stats.dailyNew as number)}` : "今日新增 未知";
 
   return (
     <div className="stats-badges" data-testid="source-stats-badges">
-      <span className="stats-badge" aria-label={`片总量 ${stats.items}`} title={`片总量 ${group(stats.items)}`}>
+      <span
+        className="stats-badge"
+        data-unknown={totalKnown ? "false" : "true"}
+        aria-label={totalTitle}
+        title={totalTitle}
+      >
         <Glyph char="总" />
-        <b>{total}</b>
+        <b>{totalText}</b>
       </span>
-      {daily !== null && (
-        <span
-          className="stats-badge"
-          aria-label={`今日新增 ${stats.dailyNew}`}
-          title={`今日新增 ${group(stats.dailyNew ?? 0)}`}
-        >
-          <Glyph char="今" />
-          <b>
-            +{daily}
-          </b>
-        </span>
-      )}
+      <span
+        className="stats-badge"
+        data-unknown={dailyKnown ? "false" : "true"}
+        aria-label={dailyTitle}
+        title={dailyTitle}
+      >
+        <Glyph char="今" />
+        <b>{dailyText}</b>
+      </span>
     </div>
   );
 }
