@@ -598,3 +598,15 @@
 4. **未选中项**也要有自己的不透明底色（`var(--card)` + 1px `var(--border)` 描边），
    否则夜间与页面底色只差 6 级会糊在一起，看起来像「一块蓝 + 一段裸字」。文字色仍走 muted，不改配色逻辑。
 5. `body` 底部留白 80px，滚到底时最后一行停在坞上方。
+
+### 底部标签栏 v4：蓝色 bar + 凸出的圆角 Tab（2026-12-09 Kevin 口径）
+
+1. **bar**：满屏宽（`left:0/right:0`）、贴视口底、高 56px（+安全区），底色 `var(--accent-solid)`，四角不切圆角。
+2. **Tab**：立在这条 bar 的上沿、向上凸出 44px（`align-items:flex-start` + `margin-top:-44px`），
+   顶部圆角 14px，下角留在 bar 的上沿。
+3. **凹角**：Tab 下角与 bar 上沿之间用 `::before` / `::after` 画 16×16 的「拱肩」——
+   底色 `background: inherit`（跟着 Tab 自己的颜色），mask 挖掉一个以角为圆心的 16px 圆盘，
+   留下圆盘外侧的凹曲线 ⇒ Tab 看起来是从 bar 上「长」出来的，不是贴在 bar 上。
+4. **配色不动**：选中 Tab = `var(--accent-solid)`，与 bar 同色 ⇒ 连成一体（选中态由白字/白色图标 + 凸起形状表达）；
+   未选中 Tab = `var(--card)` + 1px `var(--border)`。
+5. `body` 底部留白 112px（bar 56 + 凸出 44），滚到底内容不被遮。

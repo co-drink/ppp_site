@@ -3173,3 +3173,81 @@ body {
   border-top-right-radius: 24px;
   border-bottom-right-radius: 24px;
 }
+
+/* ---------- 底部标签栏 v4（2026-12-09 Kevin 口径：蓝色 bar 满屏 + 两个凸出的圆角 Tab） ----------
+   结构：一条**满屏宽**的蓝色 bar 贴视口底；两个 Tab 立在这条 bar 的上沿、向上凸出；
+   Tab 的下角与 bar 的上沿之间用**凹角（圆角凹口）**过渡，看起来是 Tab 长在 bar 上的。
+   颜色不动：选中 Tab = --accent-solid（与 bar 同色 ⇒ 与 bar 连成一体），未选中 Tab = --card 灰。
+   凹角用伪元素画：底色 `background: inherit` 取 Tab 自己的颜色，再用 mask 挖掉一个四分之一圆。 */
+.bottom-tabs {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: auto;
+  max-width: none;
+  margin: 0;
+  height: calc(56px + env(safe-area-inset-bottom, 0px));
+  padding: 0 16px env(safe-area-inset-bottom, 0px);
+  gap: 12px;
+  justify-content: center;
+  align-items: flex-start;
+  /* 蓝色 bar，满屏宽；到屏幕底边不切圆角 */
+  background: var(--accent-solid);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  /* Tab 要凸出到 bar 上方 ⇒ 不能裁剪 */
+  overflow: visible;
+}
+.bottom-tabs::before,
+.bottom-tabs::after {
+  content: none;
+  display: none;
+}
+/* Tab：从 bar 上沿往上长 44px，下角留在 bar 上沿（由凹角过渡进去） */
+.bottom-tab,
+.bottom-tab:first-child,
+.bottom-tab:last-child {
+  position: relative;
+  flex: 0 0 auto;
+  height: 44px;
+  min-height: 44px;
+  margin-top: -44px;
+  padding: 0 20px;
+  border-radius: 14px 14px 0 0;
+  border: 0;
+}
+/* 凹角：左右各一个 14×14 的方块，底色继承 Tab 自身颜色，
+   mask 挖掉圆心在**上角**的圆 ⇒ 留下的正是 Tab 侧面与 bar 上沿之间的过渡曲线。 */
+.bottom-tab::before,
+.bottom-tab::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  width: 16px;
+  height: 16px;
+  background: inherit;
+  /* 透明区 = 圆心在上角的圆盘；留下的是圆盘外的四分之一「拱肩」，
+     正好把 Tab 的竖边与 bar 的上沿连成一条内凹的曲线。 */
+  -webkit-mask-image: radial-gradient(circle at 0 0, transparent 16px, #000 16px);
+  mask-image: radial-gradient(circle at 0 0, transparent 16px, #000 16px);
+  pointer-events: none;
+}
+.bottom-tab::before {
+  left: -16px;
+}
+.bottom-tab::after {
+  right: -16px;
+  transform: scaleX(-1);
+}
+/* 未选中项在蓝 bar 上要能看清：底色仍是 --card，描边留着 */
+.bottom-tab:not([aria-current="page"]) {
+  border: 1px solid var(--border);
+  border-bottom: 0;
+}
+/* 页面底部留白：bar 56 + 凸出的 Tab 44 */
+body {
+  padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px));
+}
