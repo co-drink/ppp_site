@@ -46,14 +46,16 @@ function group(n: number): string {
   return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 }
 
-/** 数字展示：estimate 加「约」；≥10000 用「万」（1 位小数）省宽度。 */
-function fmt(n: number, confidence: "exact" | "estimate"): string {
+/** 纯数字展示：≥10000 用「万」（1 位小数）省宽度，其余千分位。 */
+function number(n: number): string {
   const abs = Math.abs(n);
-  if (abs >= 10000) {
-    const wan = (n / 10000).toFixed(1).replace(/\.0$/, "");
-    return `${confidence === "estimate" ? "约 " : ""}${wan}万`;
-  }
-  return `${confidence === "estimate" ? "约 " : ""}${group(n)}`;
+  if (abs >= 10000) return `${(n / 10000).toFixed(1).replace(/\.0$/, "")}万`;
+  return group(n);
+}
+
+/** 数字展示：estimate 加「约」前缀。 */
+function fmt(n: number, confidence: "exact" | "estimate"): string {
+  return `${confidence === "estimate" ? "约 " : ""}${number(n)}`;
 }
 
 export default function StatsBadges({ stats }: { stats: SourceStats | null }) {
@@ -62,7 +64,10 @@ export default function StatsBadges({ stats }: { stats: SourceStats | null }) {
 
   // 缺值 ⇒ 「?」；两格都恒在（Kevin：都要有内容）
   const totalText = totalKnown ? fmt(stats.items as number, stats.confidenceItems) : "?";
-  const dailyText = dailyKnown ? `+${fmt(stats.dailyNew as number, stats.confidenceDaily)}` : "?";
+  // 估算值把「约」放在 `+` 前面，读作「约 +150」而不是「+约150」
+  const dailyText = dailyKnown
+    ? `${stats.confidenceDaily === "estimate" ? "约 " : ""}+${number(stats.dailyNew as number)}`
+    : "?";
 
   const totalTitle = totalKnown ? `片总量 ${group(stats.items as number)}` : "片总量 未知";
   const dailyTitle = dailyKnown ? `今日新增 ${group(stats.dailyNew as number)}` : "今日新增 未知";
