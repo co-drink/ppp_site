@@ -10,6 +10,7 @@ import { mirrorsBySourceIds } from "@/lib/source-mirrors";
 import { detectSource } from "@/lib/source-detect";
 import { autoRate } from "@/lib/auto-rate";
 import { duplicateSourceResponse, matureFromRate, rateLabel } from "@/lib/ppp-uri";
+import { isZeroAddress, shortAddress as maskAddress } from "@/lib/format";
 import { normalizeSourceUrl } from "@/lib/url-norm";
 
 export const dynamic = "force-dynamic";
@@ -53,7 +54,17 @@ async function duplicateFromDb(urlNorm: string): Promise<Response> {
  * `ratingLabel` / `mature` 都是 `rate` 的派生视图，`importUri` 的字母 = `rate`。
  */
 function toSourceEntry(r: SourceRow, mirrors: string[] = []): Record<string, unknown> {
-  const { trust_weight, sha256, rate: rawRate, protocol, content_type, source_id, ...rest } = r;
+  // `submitted_by_address` 不外泄完整地址（Kevin 2026-12-09）：公开接口统一给掩码。
+  const {
+    trust_weight,
+    sha256,
+    rate: rawRate,
+    protocol,
+    content_type,
+    source_id,
+    submitted_by_address,
+    ...rest
+  } = r;
   const hash = typeof sha256 === "string" && HEX64_RE.test(sha256) ? sha256 : null;
   const rate = typeof rawRate === "string" && rawRate ? rawRate : null;
   return {
@@ -62,6 +73,11 @@ function toSourceEntry(r: SourceRow, mirrors: string[] = []): Record<string, unk
     ...(protocol ? { protocol } : {}),
     ...(content_type ? { content_type } : {}),
     trustWeight: Number(trust_weight ?? 0),
+    // 全零地址（seed 真值）等同「未提供」→ null，不给用户看 `0x00…00`
+    publisher:
+      submitted_by_address && !isZeroAddress(submitted_by_address)
+        ? maskAddress(submitted_by_address)
+        : null,
     mature: matureFromRate(rate), // 派生：唯一真相源是 rate
     rate,
     ratingLabel: rateLabel(rate),

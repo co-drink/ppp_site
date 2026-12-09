@@ -50,7 +50,7 @@ export default function AuthBar() {
         <Link className="btn btn-ghost" href="/wallet" data-testid="nav-wallet">
           钱包
         </Link>
-        <span className="auth-email" title={address}>
+        <span className="auth-email" title={shortAddress(address) ?? undefined}>
           {shortAddress(address)}
         </span>
         <button className="btn btn-ghost" type="button" onClick={() => void signOut()}>

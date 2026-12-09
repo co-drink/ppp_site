@@ -2,6 +2,7 @@ import { query } from "@/lib/db";
 import { requireSession } from "@/lib/session";
 import { checkRateLimit } from "@/lib/ratelimit";
 import { validatePost, jsonError, jsonOk } from "@/lib/validate";
+import { shortAddress } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +17,13 @@ export async function GET() {
        order by p.created_at desc
        limit 200`
     );
-    return jsonOk({ posts: rows });
+    // 公开接口**不返回完整钱包地址**（Kevin 2026-12-09）：统一掩码成 `0x59…b0`
+    return jsonOk({
+      posts: (rows as Array<Record<string, unknown> & { author_address?: string | null }>).map((r) => ({
+        ...r,
+        author_address: r.author_address ? shortAddress(r.author_address) : null,
+      })),
+    });
   } catch {
     return jsonError("数据库不可用", 500);
   }

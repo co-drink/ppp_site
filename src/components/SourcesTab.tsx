@@ -5,8 +5,9 @@ import { getSessionAddress, isAdmin } from "@/lib/session";
 import { hexEncode, plainIntro } from "@/lib/plain";
 import Icon from "@/components/Icon";
 import ImportPlayerButton from "@/components/ImportPlayerButton";
-import ImportUriRow from "@/components/ImportUriRow";
-import OriginalUrlRow from "@/components/OriginalUrlRow";
+import UriBlock from "@/components/UriBlock";
+import UriCopyButton from "@/components/UriCopyButton";
+import OriginDialog from "@/components/OriginDialog";
 import PublisherMeta from "@/components/PublisherMeta";
 import StakeButton from "@/components/StakeButton";
 import StatsBadges from "@/components/StatsBadges";
@@ -127,31 +128,33 @@ export default async function SourcesTab() {
             <div className="card-core">
               {importUri ? (
                 <>
-                  <ImportUriRow
-                    code={hexEncode(importUri)}
-                    notice={
-                      activeMirrors.length > 0
-                        ? `地址已更新（已含 ${activeMirrors.length} 个备用域名），请重新导入播放器`
-                        : null
-                    }
-                    trailing={
-                      <MirrorDialog
-                        sourceId={s.id}
-                        sourceName={s.name}
-                        nextFee={nextMirrorFee}
-                        mirrors={mirrorList}
-                        loggedIn={!!address}
-                        canRemove={
-                          admin ||
-                          (!!address &&
-                            !!s.submitted_by_address &&
-                            s.submitted_by_address.toLowerCase() === address.toLowerCase())
-                        }
-                      />
-                    }
-                  />
+                  {/* 地址块：折叠态 2 行（与主按钮同高），溢出时右下角出「展开/收起」 */}
+                  <UriBlock code={hexEncode(importUri)} />
+                  {/* 右侧两枚 22px 图标按钮，上下两行，整体 44 高 = 主按钮高度 */}
+                  <div className="uri-tools" data-testid="uri-tools">
+                    <MirrorDialog
+                      sourceId={s.id}
+                      sourceName={s.name}
+                      nextFee={nextMirrorFee}
+                      mirrors={mirrorList}
+                      loggedIn={!!address}
+                      canRemove={
+                        admin ||
+                        (!!address &&
+                          !!s.submitted_by_address &&
+                          s.submitted_by_address.toLowerCase() === address.toLowerCase())
+                      }
+                    />
+                    <UriCopyButton
+                      code={hexEncode(importUri)}
+                      notice={
+                        activeMirrors.length > 0
+                          ? `地址已更新（已含 ${activeMirrors.length} 个备用域名），请重新导入播放器`
+                          : null
+                      }
+                    />
+                  </div>
                   <ImportPlayerButton code={hexEncode(importUri)} />
-                  {/* 分享（Kevin 2026-12-09）：主按钮右侧、刻意做弱；一键复制「一句话 + 短链」 */}
                   <ShareButton
                     sourceName={s.name}
                     shortUrl={`https://love3p.com/${s.source_id}`}
@@ -162,8 +165,6 @@ export default async function SourcesTab() {
                   该源的导入地址暂时无法生成，请联系管理员。
                 </p>
               )}
-              {/* 管理员专属编辑入口（右紧邻「导入到播放器」）：44×44 触控，
-                  普通用户由上面的 admin=false 直接跳过，DOM 里不存在该元素 */}
               {admin && (
                 <a
                   className="admin-edit"
@@ -185,8 +186,8 @@ export default async function SourcesTab() {
                 at={s.created_at}
                 fallback="匿名提交"
               />
-              {/* 原始地址行：单行省略、无展开、纯图标复制（弱于上面的核心行） */}
-              <OriginalUrlRow code={hexEncode(s.url)} />
+              {/* 原始地址：卡片上只留一枚地球按钮，完整地址与复制进模态框 */}
+              <OriginDialog code={hexEncode(s.url)} />
             </div>
           </article>
         );

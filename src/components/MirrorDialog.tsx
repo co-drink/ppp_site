@@ -171,7 +171,7 @@ export default function MirrorDialog({ sourceId, sourceName, nextFee, mirrors, c
       <button
         ref={btnRef}
         type="button"
-        className="import-uri-btn mirror-info-btn"
+        className="uri-tool uri-mirror"
         aria-label="备用域名"
         title={mirrors.length > 0 ? `备用域名（已有 ${mirrors.length} 个）` : "备用域名"}
         data-testid="source-mirror-info"

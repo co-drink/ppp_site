@@ -22,7 +22,7 @@ export default function PublisherMeta({
   at,
   fallback,
 }: {
-  /** 完整提交人地址（空 / 全零 `0x000…000` 均不给 title）。 */
+  /** 提交人地址（仅用于**生成掩码**；完整值不落 DOM）。 */
   address: string | null | undefined;
   /** 发布时间（`created_at`：string / Date / 时间戳均可）。 */
   at: TimeInput;
@@ -30,9 +30,9 @@ export default function PublisherMeta({
   fallback: string;
 }) {
   const masked = isZeroAddress(address) ? null : shortAddress(address);
-  const full = masked && address ? address.trim() : null;
   return (
-    <p className="card-publisher" data-testid="card-publisher" title={full ?? undefined}>
+    // title 也用掩码：**绝不**把完整钱包地址放进 DOM 属性（Kevin 2026-12-09 指出 alt/title 泄露）
+    <p className="card-publisher" data-testid="card-publisher" title={masked ?? undefined}>
       <span className="card-publisher-icon" role="img" aria-label="发布者">
         <Icon name="person" size={16} />
       </span>

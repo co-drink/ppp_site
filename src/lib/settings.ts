@@ -79,3 +79,55 @@ export async function setFuelRate(rate: number): Promise<number> {
   }
   return readback;
 }
+
+// ── 源统计接口（`stats_endpoint`）──────────────────────────────────────────────
+// 与兑换率同理：**后台可改**，不必改代码/重部署。读取顺序：
+//   ① `settings.stats_endpoint`（运维直接写库即可，改完 30s 内生效）
+//   ② 环境变量 `PPP_STATS_ENDPOINT`（构建期注入的兜底）
+// 两者都空 ⇒ 站点不显示任何 L1 统计（现状），这是合法状态，不是故障。
+export const STATS_ENDPOINT_KEY = "stats_endpoint";
+
+type EndpointCache = { value: string | null; at: number };
+let endpointCache: EndpointCache | null = null;
+
+/** 只认绝对 https 地址；其它一律当"未配置"。 */
+function parseEndpoint(raw: unknown): string | null {
+  const s = String(raw ?? "").trim();
+  if (!s) return null;
+  if (!/^https:\/\/[^\s]+$/i.test(s)) return null;
+  return s;
+}
+
+export async function getStatsEndpoint(): Promise<string | null> {
+  const now = Date.now();
+  if (endpointCache && now - endpointCache.at < CACHE_TTL_MS) return endpointCache.value;
+  let fromDb: string | null = null;
+  try {
+    const row = await queryOne<{ value: string }>(
+      "select value from settings where key = $1",
+      [STATS_ENDPOINT_KEY]
+    );
+    fromDb = parseEndpoint(row?.value);
+  } catch {
+    /* 读库失败：不写缓存，走 env 兜底 */
+  }
+  const value = fromDb ?? parseEndpoint(process.env.PPP_STATS_ENDPOINT);
+  endpointCache = { value, at: now };
+  return value;
+}
+
+/** 供后台/脚本用：写入并回读校验（与 setFuelRate 同口径）。 */
+export async function setStatsEndpoint(url: string | null): Promise<string | null> {
+  const value = parseEndpoint(url);
+  await queryOne(
+    "insert into settings (key, value) values ($1, $2) on conflict (key) do update set value = excluded.value, updated_at = now() returning key",
+    [STATS_ENDPOINT_KEY, value ?? ""]
+  );
+  endpointCache = null;
+  const check = await queryOne<{ value: string }>(
+    "select value from settings where key = $1",
+    [STATS_ENDPOINT_KEY]
+  );
+  if (parseEndpoint(check?.value) !== value) throw new Error("stats_endpoint 写入校验失败");
+  return value;
+}

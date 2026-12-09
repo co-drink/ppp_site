@@ -20,6 +20,7 @@
  */
 import { query, queryOne } from "@/lib/db";
 import { computeSourceSha256 } from "@/lib/source-hash";
+import { getStatsEndpoint } from "@/lib/settings";
 
 export type Confidence = "exact" | "estimate";
 
@@ -266,10 +267,9 @@ async function observeL0(url: string): Promise<ObservationResult> {
 /* ─────────────────────────── L1：只认 ppp 侧接入点 ─────────────────────────── */
 
 /** 读 `PPP_STATS_ENDPOINT`（运行时读，不进构建期常量）；空值 = 未配置。 */
-function statsEndpoint(): string | null {
-  const raw = process.env[ENDPOINT_ENV];
-  const url = nonEmptyString(raw);
-  return url;
+/** 端点来源：`settings.stats_endpoint`（可后台改）→ 环境变量兜底；都没有 = 未配置。 */
+async function statsEndpoint(): Promise<string | null> {
+  return await getStatsEndpoint();
 }
 
 /**
@@ -365,7 +365,7 @@ async function compute(sourceId: number): Promise<SourceStats | null> {
   if (!src) return null;
 
   const isL0 = src.protocol === "l0";
-  const endpoint = isL0 ? null : statsEndpoint();
+  const endpoint = isL0 ? null : await statsEndpoint();
   // L1 未配置接入点 ⇒ 该源不显示统计行（不写行、不打网络、不算失败）。
   if (!isL0 && !endpoint) return null;
 
