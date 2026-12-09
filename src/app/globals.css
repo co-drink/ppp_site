@@ -3251,3 +3251,24 @@ body {
 body {
   padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px));
 }
+
+/* ---------- 底部标签栏 v5（2026-12-09 Kevin 口径：bar 高度 = 原 56px 的 1/20） ----------
+   56 / 20 = 2.8px：蓝色 bar 收成一道细线，Tab 仍然立在这道线上、向上凸出，
+   拱肩（::before/::after）跟着 bar 顶边上移，内凹过渡不变。
+   用变量 --tabbar-h 统一控制，后续调高度只改这一处。 */
+.bottom-tabs {
+  --tabbar-h: 2.8px;
+  height: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px));
+}
+/* 底部留白同步：bar 2.8 + Tab 凸出 44 + 余量 */
+body {
+  padding-bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+}
+
+/* ---------- 只有选中态粘连（Kevin 口径）：未选中的 Tab 不画拱肩 ----------
+   未选中那块只是立在 bar 上的独立圆角块，左右下角保持直角收口，不做内凹过渡。 */
+.bottom-tab:not([aria-current="page"])::before,
+.bottom-tab:not([aria-current="page"])::after {
+  content: none;
+  display: none;
+}

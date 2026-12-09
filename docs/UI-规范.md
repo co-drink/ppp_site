@@ -610,3 +610,11 @@
 4. **配色不动**：选中 Tab = `var(--accent-solid)`，与 bar 同色 ⇒ 连成一体（选中态由白字/白色图标 + 凸起形状表达）；
    未选中 Tab = `var(--card)` + 1px `var(--border)`。
 5. `body` 底部留白 112px（bar 56 + 凸出 44），滚到底内容不被遮。
+
+### 底部标签栏 v5：细蓝线 + 仅选中态粘连（2026-12-09 Kevin 口径）
+
+1. **bar 高度** = 原 56px 的 1/20 = **2.8px**（变量 `--tabbar-h`），蓝色细线贴视口底；
+2. **只有选中态粘连**：Tab 下角的两瓣拱肩（`::before` / `::after`）只画在 `[aria-current="page"]` 上；
+   未选中 Tab 用 `content: none` 关掉，左右下角直角收口，只作为立在线上的一块独立圆角块；
+3. Tab 仍向上凸出 44px，拱肩半径 16px，配色不变（选中 `--accent-solid`、未选中 `--card` + 1px `--border`）；
+4. `body` 底部留白 56px（线 2.8 + Tab 44 + 余量）。
