@@ -5,6 +5,7 @@
 //   · 链上回执只用于「验证一笔充值」，且 from 必须等于当前会话地址；
 //   · 本模块不碰私钥、不代签、不缓存任何链上数据。
 import { randomUUID } from "node:crypto";
+import { payReferralRebates } from "./referral";
 import { query, queryOne, withTransaction } from "./db";
 import { getFuelRate } from "./settings";
 
@@ -167,6 +168,14 @@ export async function creditDeposit(
         "insert into star_ledger (address, delta, kind, ref) values ($1, $2::numeric, 'deposit', $3)",
         [address, stars, input.txHash.toLowerCase()]
       );
+      // 邀请返点：沿 referred_by 向上最多 N 级分润（同一事务；幂等靠 star_ledger 的唯一 ref）。
+      // 失败不能回滚充值本身 ⇒ 单独 try：返点发不出去时只记日志，充值照常入账。
+      try {
+        await payReferralRebates(tx, { txHash: input.txHash, buyerAddress: address, baseFuel: Number(stars) });
+      } catch (err) {
+        console.error("[referral] 返点发放失败:", err instanceof Error ? err.message : err);
+      }
+
       const rows = await tx.query<{ v: string }>(
         "select coalesce(sum(delta), 0)::text as v from star_ledger where address = $1",
         [address]

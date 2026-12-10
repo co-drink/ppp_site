@@ -3,6 +3,7 @@ import { getSessionAddress, isAdmin, isAdminConfigured } from "@/lib/session";
 import { shortAddress } from "@/lib/format";
 import { query } from "@/lib/db";
 import AdminPanel from "@/components/AdminPanel";
+import AdminReferralCard from "@/components/AdminReferralCard";
 
 export const dynamic = "force-dynamic";
 
@@ -54,6 +55,7 @@ export default async function AdminPage() {
       <h1 className="page-title">管理</h1>
       <p className="page-sub">当前管理员：{shortAddress(address)}</p>
       <AdminPanel pending={pending} posts={posts} />
+      <AdminReferralCard />
     </div>
   );
 }

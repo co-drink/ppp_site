@@ -3272,3 +3272,73 @@ body {
   content: none;
   display: none;
 }
+
+/* ---------- 邀请返点：后台配置卡片 + 钱包邀请卡（2026-12-09） ---------- */
+.admin-referral {
+  margin-top: 20px;
+}
+.admin-referral-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-end;
+  margin: 12px 0 8px;
+}
+.admin-referral-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.admin-referral-form input {
+  width: 180px;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+}
+.admin-referral-ladder {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.admin-referral-chip {
+  padding: 3px 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--fg) 6%, transparent);
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+}
+.form-ok {
+  margin: 6px 0 0;
+  color: var(--accent);
+  font-size: 13px;
+}
+.invite-card {
+  margin-top: 20px;
+}
+.invite-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.invite-url {
+  flex: 1 1 260px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}

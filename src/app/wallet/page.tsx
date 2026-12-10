@@ -3,6 +3,8 @@ import FuelIcon from "@/components/FuelIcon";
 import { getFuelRate } from "@/lib/settings";
 import SignInButton from "@/components/SignInButton";
 import WalletPanel from "@/components/WalletPanel";
+import InviteCard from "@/components/InviteCard";
+import { getInviteInfo } from "@/lib/referral";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +18,9 @@ export default async function WalletPage() {
   const treasury = (process.env.TREASURY_ADDRESS ?? "").trim();
   // 兑换率来自 settings（管理员可改）；读不到时回落 1000，页面绝不因此挂掉。
   const fuelRate = await getFuelRate();
+  // 邀请链接：`/<在架源>/<base36(我的用户 id)>`；未登录 / 取不到源时不出卡片。
+  const invite = address ? await getInviteInfo(address) : null;
+  const inviteUrl = invite ? `https://love3p.com/${invite.sourceId}/${invite.code}` : null;
 
   return (
     <div>
@@ -38,6 +43,8 @@ export default async function WalletPage() {
       )}
 
       <WalletPanel address={address} treasury={treasury} fuelRate={fuelRate} />
+
+      {inviteUrl && <InviteCard url={inviteUrl} />}
     </div>
   );
 }

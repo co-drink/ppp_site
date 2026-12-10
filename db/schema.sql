@@ -460,3 +460,32 @@ BEGIN
   INSERT INTO settings (key, value) VALUES ('fuel_integer_v2', '1')
     ON CONFLICT (key) DO NOTHING;
 END $$;
+
+-- ── 邀请注册 + 多级返点（Kevin 2026-12-09）──────────────────────────────────
+-- 邀请链接 `/<sourceId>/<base36(用户id)>`：middleware 种 `ppp_ref` cookie，
+-- 被邀请人首次连钱包时把 `referred_by` 绑到邀请人（先来后到，不覆盖）。
+ALTER TABLE users ADD COLUMN IF NOT EXISTS referred_by integer REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS referred_at timestamptz;
+CREATE INDEX IF NOT EXISTS idx_users_referred_by ON users (referred_by);
+
+-- 返点明细：一笔充值 × 一级 = 一行；`(deposit_tx, level)` 唯一 ⇒ 同一笔不会重复发。
+CREATE TABLE IF NOT EXISTS referral_rebates (
+  id bigserial PRIMARY KEY,
+  deposit_tx text NOT NULL,
+  buyer_address text NOT NULL,
+  beneficiary_address text NOT NULL,
+  level smallint NOT NULL CHECK (level >= 1),
+  rate_bp integer NOT NULL CHECK (rate_bp >= 0),
+  base_fuel bigint NOT NULL CHECK (base_fuel >= 0),
+  fuel bigint NOT NULL CHECK (fuel >= 1),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (deposit_tx, level)
+);
+CREATE INDEX IF NOT EXISTS idx_referral_rebates_beneficiary ON referral_rebates (beneficiary_address);
+
+-- 可配置项：级数 / 首级比例（基点）/ 每级递减比率（基点）。缺行时回落代码默认值 5 / 1000 / 3000。
+INSERT INTO settings (key, value) VALUES
+  ('referral_levels', '5'),
+  ('referral_l1_bp', '1000'),
+  ('referral_decay_bp', '3000')
+ON CONFLICT (key) DO NOTHING;

@@ -1,10 +1,12 @@
 // POST /api/auth/verify —— 钱包签名登录第二步：验签 + 消费挑战码 + 签发会话 cookie。
 // body: { address, signature, challengeToken }
 // 顺序是安全语义，不得调换：解 token → 读库 → 校验未过期/地址一致 → viem 验签 → 原子删行（单次使用）。
+import { cookies } from "next/headers";
 import { recoverMessageAddress } from "viem";
 import { query, queryOne } from "@/lib/db";
 import { signJwt, verifyJwt } from "@/lib/jwt";
 import { SESSION_MAX_AGE_SECONDS, buildSessionCookie } from "@/lib/session";
+import { bindReferral } from "@/lib/referral";
 import { normalizeAddress } from "@/lib/wallet-auth";
 import { jsonError } from "@/lib/validate";
 
@@ -91,6 +93,15 @@ export async function POST(req: Request) {
     );
   } catch {
     return jsonError("会话写入失败", 500);
+  }
+
+  // ⑥.5 邀请绑定：访问过 `/<sourceId>/<邀请码>` 的浏览器带着 `ppp_ref` cookie，
+  //      首次登录时把 referred_by 绑到邀请人（先来后到，已有邀请人不覆盖；失败不影响登录）。
+  try {
+    const ref = (await cookies()).get("ppp_ref")?.value ?? null;
+    if (ref) await bindReferral(address, ref);
+  } catch {
+    /* cookie 读不到 / 绑定失败都不该挡住登录 */
   }
 
   // ⑦ 签发会话 JWT → httpOnly + Secure + SameSite=Lax cookie（7 天）
