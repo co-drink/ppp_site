@@ -47,8 +47,8 @@ export default function AuthBar() {
   if (address) {
     return (
       <span className="auth-bar">
-        <Link className="btn btn-ghost" href="/wallet" data-testid="nav-wallet">
-          钱包
+        <Link className="btn btn-ghost" href="/my" data-testid="nav-my">
+          我的
         </Link>
         <span className="auth-email" title={shortAddress(address) ?? undefined}>
           {shortAddress(address)}

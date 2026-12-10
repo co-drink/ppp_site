@@ -9,6 +9,10 @@ const nextConfig = {
   outputFileTracingRoot: root,
   turbopack: { root },
   // 浏览器/爬虫会硬请求 /favicon.ico，不能 404；用 32px PNG 兜底。
+  // 2026-12-10：钱包页改名叫「我的」⇒ /wallet 永久跳 /my（旧书签、外部链接不断）。
+  async redirects() {
+    return [{ source: "/wallet", destination: "/my", permanent: true }];
+  },
   async rewrites() {
     return {
       beforeFiles: [

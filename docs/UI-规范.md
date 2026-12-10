@@ -114,18 +114,18 @@
   - 依据：`src/components/StakeButton.tsx:117-120`（`<Icon>` + `.heat-count` 数字）、
     `src/components/PlayersSection.tsx:84-85`（图标 +「下载」）、
     `src/components/ImportUriRow.tsx:85`、`src/components/OriginalUrlRow.tsx:76`（纯图标复制）。
-- emoji 例外**只保留在内页文案**里：`/wallet` 的 `❄️ 冷却` 按钮（**过渡态**——反向操作口径未定，先不动）、
+- emoji 例外**只保留在内页文案**里：`/my`（原 `/wallet`）的 `❄️ 冷却` 按钮（**过渡态**——反向操作口径未定，先不动）、
   `/submit` 的成功提示 `✅ 已上线…` / `⚠️ 已上线，但未能…`（文案本体，非 UI 图标）、
   `/submit?type=player` 的 `✅ 已提交…`。
   - 依据：`src/components/WalletPanel.tsx:297`（`❄️ 冷却` 按钮文案）、`src/components/SubmitForm.tsx:127,130`、
     `src/components/PlayerSubmitForm.tsx:126`——全仓 `src/` 检索 `🔥` **0 命中**、`❄️` **仅
-    `WalletPanel.tsx:297` 一处**；`WalletPanel` 只在 `/wallet` 使用（`src/app/wallet/page.tsx:3,36`）。
+    `WalletPanel.tsx:297` 一处**；`WalletPanel` 只在 `/my` 使用（`src/app/my/page.tsx`）。
   - 内页引导语已随卡片口径同步去 emoji：`src/components/WalletPanel.tsx:268` 现为
     `去源卡片点蘑菇云图标（增加当量）`（旧文案「去源卡片点『🔥 加热』」已不存在）。
   - **观察项（文案与图标不同步，待同步）**：卡片按钮图标已从 `explosion`（蘑菇云）换成
     `local_fire_department`（`StakeButton.tsx:117`），而 `WalletPanel.tsx:268` 仍写「蘑菇云图标」——
     改码时把该句改成与卡片一致的叫法，本文不代改码。
-- 「减少当量」**不在卡片上**，属内页（`/wallet`），Kevin 尚未构思 ⇒ 内页现有 `❄️ 冷却` 按钮
+- 「减少当量」**不在卡片上**，属内页（`/my`），Kevin 尚未构思 ⇒ 内页现有 `❄️ 冷却` 按钮
   **保持原样**（本批未改）；将来换图标时按 §1.7 清单取 `ac_unit`（加热对 `local_fire_department`）。
 
 ### 1.7 图标清单（现存 13 条 path）
@@ -618,3 +618,11 @@
    未选中 Tab 用 `content: none` 关掉，左右下角直角收口，只作为立在线上的一块独立圆角块；
 3. Tab 仍向上凸出 44px，拱肩半径 16px，配色不变（选中 `--accent-solid`、未选中 `--card` + 1px `--border`）；
 4. `body` 底部留白 56px（线 2.8 + Tab 44 + 余量）。
+
+### 「我的」页（2026-12-10 改名 + 重排）
+
+- 路径 `/wallet` → **`/my`**（`next.config.mjs` 里 308 永久跳转；顶栏入口文案「我的」）；
+- 版面顺序：标题「我的」→ 三张余额卡 → **「充值」按钮** → 我的燃料投入 → 最近充值 → 邀请链接；
+- **充值表单收进模态框**（`.modal-backdrop` / `.modal`）：收款地址 + tx hash + 提交，正文不再常驻表单；
+- 「我的燃料投入」「最近充值」各自是 `.card` 分区；最近充值默认 5 条，超出给「展开全部（N）」；
+- 空状态给入口链接「去媒体源」。

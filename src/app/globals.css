@@ -3342,3 +3342,47 @@ body {
   font-size: 13px;
   overflow-wrap: anywhere;
 }
+
+/* ---------- /my（原 /wallet）：操作行 + 分区标题 + 充值模态框（2026-12-10） ---------- */
+.my-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 4px 0 18px;
+}
+.my-section {
+  margin-bottom: 24px;
+}
+.my-section-title {
+  margin: 0 0 4px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.my-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 10px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.my-more:hover {
+  color: var(--fg);
+}
+.deposit-modal {
+  max-width: 520px;
+  width: 100%;
+}
+/* /my：空状态里的「去媒体源」小链接 */
+.my-cta {
+  margin-left: 6px;
+  color: var(--accent);
+  text-decoration: underline;
+}

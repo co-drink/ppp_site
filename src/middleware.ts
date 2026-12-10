@@ -6,7 +6,7 @@
 // 因此 `/[id]` 的二维码、复制按钮、非导航请求 302 行为**一行都不用改**。
 //
 // 只认 `[a-z0-9]{8}` 的 sourceId（v1.2 形态）+ 1..8 位 `[0-9a-z]` 的邀请码；
-// 其它两段式路径（`/posts/<id>`、`/wallet/x` …）原样放行，不做任何处理。
+// 其它两段式路径（`/posts/<id>`、`/my/x` …）原样放行，不做任何处理。
 import { NextResponse, type NextRequest } from "next/server";
 import { REFERRAL_COOKIE } from "@/lib/referral-cookie";
 

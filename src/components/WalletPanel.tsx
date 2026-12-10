@@ -1,9 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import CopyButton from "@/components/CopyButton";
 import FuelIcon from "@/components/FuelIcon";
+import Icon from "@/components/Icon";
 import SignInButton from "@/components/SignInButton";
 import { shortAddress } from "@/lib/format";
 import { hexEncode } from "@/lib/plain";
@@ -17,7 +18,7 @@ type Deposit = {
   logIndex: number | null;
   createdAt: string;
 };
-type Stake = { sourceId: number; sourceName: string; amount: number; updatedAt: string };
+type FuelRow = { sourceId: number; sourceName: string; amount: number; updatedAt: string };
 type Me = {
   address: string;
   available: number;
@@ -26,8 +27,8 @@ type Me = {
   total: number;
   deposits: Deposit[];
   /** 我给各源添加过的燃料（fuel_add 聚合，只读）。 */
-  fuel: Stake[];
-  stakes: Stake[];
+  fuel: FuelRow[];
+  stakes: FuelRow[];
 };
 
 const ERROR_TEXT: Record<string, string> = {
@@ -52,6 +53,8 @@ const ERROR_TEXT: Record<string, string> = {
 };
 
 const TX_HASH_RE = /^0x[0-9a-fA-F]{64}$/;
+/** 「最近充值」默认只露 5 条，其余折叠。 */
+const RECENT_LIMIT = 5;
 
 function fmtTime(iso: string): string {
   try {
@@ -69,8 +72,13 @@ function fmtTime(iso: string): string {
 }
 
 /**
- * /wallet 主体（客户端）：余额卡片 + 充值区 + 我的燃料投入（只读）+ 最近充值。
- * 未登录时余额/燃料投入/充值记录给出「连接钱包」引导，充值区照常可见（可先粘贴 tx hash）。
+ * /my（原 /wallet）主体（客户端）：
+ *   ① 余额三卡（可用 / 已投入燃料 / 总计）+ 「充值」按钮
+ *   ② 充值表单**收进模态框**（收款地址 + tx hash），正文版面只留一个按钮
+ *   ③ 我的燃料投入（只读）
+ *   ④ 最近充值（默认 5 条，可展开全部）
+ *
+ * 未登录时余额与列表给「连接钱包」引导；充值按钮仍然可点，框内提示先连钱包。
  */
 export default function WalletPanel({
   address,
@@ -79,15 +87,16 @@ export default function WalletPanel({
 }: {
   address: string | null;
   treasury: string;
-  /** 当前兑换率（1 USDC = fuelRate FUEL）；由 /wallet 服务端读 settings 后传入。 */
+  /** 当前兑换率（1 USDC = fuelRate FUEL）；由 /my 服务端读 settings 后传入。 */
   fuelRate?: number;
 }) {
-  const router = useRouter();
   const [me, setMe] = useState<Me | null>(null);
   const [loadErr, setLoadErr] = useState<string | null>(null);
   const [txHash, setTxHash] = useState("");
   const [depositBusy, setDepositBusy] = useState(false);
   const [depositMsg, setDepositMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const [depositOpen, setDepositOpen] = useState(false);
+  const [showAllDeposits, setShowAllDeposits] = useState(false);
 
   const load = useCallback(async () => {
     if (!address) {
@@ -116,6 +125,16 @@ export default function WalletPanel({
   useEffect(() => {
     void load();
   }, [load]);
+
+  // 模态框：Esc 关闭
+  useEffect(() => {
+    if (!depositOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setDepositOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [depositOpen]);
 
   const submitDeposit = async () => {
     setDepositBusy(true);
@@ -159,51 +178,53 @@ export default function WalletPanel({
   };
 
   const needLogin = !address;
+  const fuelTotal = (me?.fuel ?? []).reduce((n, f) => n + f.amount, 0);
+  const deposits = me?.deposits ?? [];
+  const visibleDeposits = showAllDeposits ? deposits : deposits.slice(0, RECENT_LIMIT);
 
   return (
     <div>
-      {/* ── 余额卡片 ── */}
+      {/* ── 余额 ── */}
       <div className="wallet-cards">
         <div className="wallet-card" data-testid="balance-available">
           <div className="label">可用</div>
-          <div className="value">
-            {me ? (
-              <>
-                {me.available} <FuelIcon />
-              </>
-            ) : (
-              "—"
-            )}
-          </div>
+          <div className="value">{me ? <>{me.available} <FuelIcon /></> : "—"}</div>
         </div>
         <div className="wallet-card" data-testid="balance-staked">
           <div className="label">已投入燃料</div>
-          <div className="value">
-            {me ? (
-              <>
-                {(me.fuel ?? []).reduce((n, f) => n + f.amount, 0)} <FuelIcon />
-              </>
-            ) : (
-              "—"
-            )}
-          </div>
+          <div className="value">{me ? <>{fuelTotal} <FuelIcon /></> : "—"}</div>
         </div>
         <div className="wallet-card" data-testid="balance-total">
           <div className="label">总计</div>
-          <div className="value">
-            {me ? (
-              <>
-                {me.total} <FuelIcon />
-              </>
-            ) : (
-              "—"
-            )}
-          </div>
+          <div className="value">{me ? <>{me.total} <FuelIcon /></> : "—"}</div>
         </div>
       </div>
+
+      {/* ── 操作行：充值（开模态框） ── */}
+      <div className="my-actions">
+        <button
+          type="button"
+          className="btn btn-primary"
+          onClick={() => {
+            setDepositMsg(null);
+            setDepositOpen(true);
+          }}
+          data-testid="deposit-open"
+        >
+          充值
+        </button>
+        {needLogin ? (
+          <SignInButton label="连接钱包" />
+        ) : (
+          <span className="chain-hint" style={{ margin: 0 }} data-testid="my-address">
+            {shortAddress(address) ?? address}
+          </span>
+        )}
+      </div>
+
       {needLogin && (
         <p className="chain-hint" data-testid="wallet-login-hint">
-          未连接钱包：连接后显示余额、我的燃料投入与充值记录。
+          未连接钱包：连接后可查看余额、我的燃料投入与充值记录。
         </p>
       )}
       {loadErr && (
@@ -212,53 +233,99 @@ export default function WalletPanel({
         </p>
       )}
 
-      {/* ── 充值区 ── */}
-      <section className="card" style={{ marginBottom: 22 }}>
-        <h3 style={{ margin: 0, fontSize: 16 }}>充值 · 添加燃料用</h3>
-        <p className="chain-hint">
-          链：Base 主网（chainId 8453） · 币种：USDC（6 位小数） · 汇率：1 USDC ={" "}
-          {fuelRate} <FuelIcon /> · 燃料用于添加/维持 PIN，「添加燃料」不退。
-        </p>
-        <div className="addr-box" data-testid="treasury-address">
-          <span className="chain-hint" style={{ margin: 0 }}>
-            收款地址
-          </span>
-          <code>{treasury || "（未配置 TREASURY_ADDRESS）"}</code>
-          {treasury && <CopyButton code={hexEncode(treasury)} label="复制" />}
-        </div>
-        <div className="field" style={{ marginTop: 12 }}>
-          <label htmlFor="deposit-tx">交易 tx hash</label>
-          <input
-            id="deposit-tx"
-            data-testid="deposit-tx-input"
-            type="text"
-            placeholder="0x…（Base 上转 USDC 到收款地址的那笔交易）"
-            value={txHash}
-            onChange={(e) => setTxHash(e.target.value)}
-          />
-        </div>
-        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-          <button
-            className="btn btn-primary"
-            type="button"
-            data-testid="deposit-submit"
-            disabled={depositBusy || !txHash}
-            onClick={() => void submitDeposit()}
+      {/* ── 充值模态框 ── */}
+      {depositOpen && (
+        <div
+          className="modal-backdrop"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setDepositOpen(false);
+          }}
+        >
+          <div
+            className="modal deposit-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="deposit-title"
+            data-testid="deposit-modal"
           >
-            {depositBusy ? "验证中…" : "提交入账"}
-          </button>
-          {needLogin && <SignInButton label="连接钱包后入账" />}
+            <h3 id="deposit-title">充值</h3>
+            <p className="chain-hint">
+              链：Base 主网（chainId 8453） · 币种：USDC（6 位小数） · 汇率：1 USDC = {fuelRate}{" "}
+              <FuelIcon />。
+              <br />
+              先转 USDC 到下面的收款地址，再把那笔交易的 hash 填进来入账。燃料用于添加 / 维持 PIN，
+              「添加燃料」不退。
+            </p>
+
+            <div className="addr-box" data-testid="treasury-address">
+              <span className="chain-hint" style={{ margin: 0 }}>
+                收款地址
+              </span>
+              <code>{treasury || "（未配置 TREASURY_ADDRESS）"}</code>
+              {treasury && <CopyButton code={hexEncode(treasury)} label="复制" />}
+            </div>
+
+            <div className="field" style={{ marginTop: 12 }}>
+              <label htmlFor="deposit-tx">交易 tx hash</label>
+              <input
+                id="deposit-tx"
+                data-testid="deposit-tx-input"
+                type="text"
+                placeholder="0x…（Base 上转 USDC 到收款地址的那笔交易）"
+                value={txHash}
+                onChange={(e) => {
+                  setTxHash(e.target.value);
+                  if (depositMsg) setDepositMsg(null);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && txHash && !depositBusy) {
+                    e.preventDefault();
+                    void submitDeposit();
+                  }
+                }}
+              />
+            </div>
+
+            {depositMsg && (
+              <p
+                className={depositMsg.kind === "ok" ? "form-ok" : "form-error"}
+                role="alert"
+                data-testid="deposit-msg"
+              >
+                {depositMsg.text}
+              </p>
+            )}
+
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="btn"
+                onClick={() => setDepositOpen(false)}
+                disabled={depositBusy}
+              >
+                关闭
+              </button>
+              {needLogin ? (
+                <SignInButton label="连接钱包后入账" />
+              ) : (
+                <button
+                  className="btn btn-primary"
+                  type="button"
+                  data-testid="deposit-submit"
+                  disabled={depositBusy || !txHash}
+                  onClick={() => void submitDeposit()}
+                >
+                  {depositBusy ? "验证中…" : "提交入账"}
+                </button>
+              )}
+            </div>
+          </div>
         </div>
-        {depositMsg && (
-          <p className={depositMsg.kind === "ok" ? "form-ok" : "form-error"} role="alert" data-testid="deposit-msg">
-            {depositMsg.text}
-          </p>
-        )}
-      </section>
+      )}
 
       {/* ── 我的燃料投入（只读：燃料已划转到源账户，不退） ── */}
-      <section style={{ marginBottom: 22 }}>
-        <h3 style={{ fontSize: 16, marginTop: 0 }}>我的燃料投入</h3>
+      <section className="card my-section">
+        <h2 className="my-section-title">我的燃料投入</h2>
         <p className="chain-hint">
           燃料从你的余额划转到各源账户后<b>不再退回</b>；PIN 的源会持续消耗该账户，烧完自动解除 PIN。
         </p>
@@ -267,7 +334,12 @@ export default function WalletPanel({
         ) : !me ? (
           <p className="chain-hint">加载中…</p>
         ) : (me.fuel ?? []).length === 0 ? (
-          <p className="chain-hint">还没有为任何源添加燃料。去源卡片点油桶图标。</p>
+          <p className="chain-hint">
+            还没有为任何源添加燃料。
+            <Link className="my-cta" href="/">
+              去媒体源
+            </Link>
+          </p>
         ) : (
           <div className="card-list" data-testid="fuel-list">
             {(me.fuel ?? []).map((s) => (
@@ -286,28 +358,41 @@ export default function WalletPanel({
       </section>
 
       {/* ── 最近充值 ── */}
-      <section>
-        <h3 style={{ fontSize: 16, marginTop: 0 }}>最近充值</h3>
+      <section className="card my-section">
+        <h2 className="my-section-title">最近充值</h2>
         {!address ? (
           <p className="chain-hint">连接钱包后可查看充值记录。</p>
         ) : !me ? (
           <p className="chain-hint">加载中…</p>
-        ) : me.deposits.length === 0 ? (
+        ) : deposits.length === 0 ? (
           <p className="chain-hint">暂无充值记录。</p>
         ) : (
-          <div className="deposit-list" data-testid="deposits-list">
-            {me.deposits.map((d) => (
-              <div className="deposit-item" key={d.txHash}>
-                <span style={{ color: "var(--green)", fontWeight: 600 }}>
-                  +{d.tnt ?? d.stars} <FuelIcon />
-                </span>
-                <span>USDC {d.usdcAmount}</span>
-                <code title={d.txHash}>{shortAddress(d.txHash) ?? d.txHash}</code>
-                <span>{fmtTime(d.createdAt)}</span>
-                {d.blockNumber !== null && <span>块 {d.blockNumber}</span>}
-              </div>
-            ))}
-          </div>
+          <>
+            <div className="deposit-list" data-testid="deposits-list">
+              {visibleDeposits.map((d) => (
+                <div className="deposit-item" key={d.txHash}>
+                  <span style={{ color: "var(--green)", fontWeight: 600 }}>
+                    +{d.tnt ?? d.stars} <FuelIcon />
+                  </span>
+                  <span>USDC {d.usdcAmount}</span>
+                  <code title={d.txHash}>{shortAddress(d.txHash) ?? d.txHash}</code>
+                  <span>{fmtTime(d.createdAt)}</span>
+                  {d.blockNumber !== null && <span>块 {d.blockNumber}</span>}
+                </div>
+              ))}
+            </div>
+            {deposits.length > RECENT_LIMIT && (
+              <button
+                type="button"
+                className="my-more"
+                onClick={() => setShowAllDeposits((v) => !v)}
+                data-testid="deposits-toggle"
+              >
+                {showAllDeposits ? "收起" : `展开全部（${deposits.length}）`}
+                <Icon name={showAllDeposits ? "expand_less" : "expand_more"} size={18} />
+              </button>
+            )}
+          </>
         )}
       </section>
     </div>
