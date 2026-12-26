@@ -626,3 +626,142 @@
 - **充值表单收进模态框**（`.modal-backdrop` / `.modal`）：收款地址 + tx hash + 提交，正文不再常驻表单；
 - 「我的燃料投入」「最近充值」各自是 `.card` 分区；最近充值默认 5 条，超出给「展开全部（N）」；
 - 空状态给入口链接「去媒体源」。
+
+## 卡片分享模态框与暗色海报（2026-12-26 定案）
+
+本节记录卡片分享的入口行为、分享文案、分享模态框与海报口径。归属标注见本节末「归属标注」小节：
+**「Kevin 拍板 · 2026-12-26」** = 风格选择（暗色海报）与「点击同时复制并开模态框」；
+**「Zang 裁定 · 一句话可改」** = 二维码编码目标与上限退回、客户端 Canvas 渲染、按钮组构成。
+未落盘的实现一律标 **「待实现」**，不给行号。
+
+### 入口：分享按钮一点做两件事（Kevin 拍板 · 2026-12-26）
+
+- 入口是卡片上**既有**的分享按钮 `ShareButton`（`data-testid="source-share"`）。
+  依据：`ShareButton()`@`src/components/ShareButton.tsx`（`data-testid="source-share"` 已在该文件）。
+- 点一下**同时做两件事**，顺序固定：
+  1. **先把分享文案复制进剪贴板并弹既有 toast**——复制必须在**用户手势内先发起**（不得先开模态再补复制）；
+  2. **再打开分享模态框**。
+  - 依据：复制 + toast 链路已有——`copyText()`@`src/lib/clipboard.ts`、`useToast()`@`src/components/Toast.tsx`（现由 `onShare()`@`src/components/ShareButton.tsx` 调用）；
+    「点击同时复制并开模态框」与「先复制后开模态」的顺序为 **Kevin 拍板 · 2026-12-26**，开模态部分 ~~**待实现**~~ **已实现**（原标「待实现」，实现已落盘）——
+    `SharePosterModal()`@`src/components/SharePosterModal.tsx`；入口 `ShareButton()`@`src/components/ShareButton.tsx`（`onClick()` 先复制、后 `setOpen(true)` 开模态）。
+
+### 分享文案（逐字，不得出现第二种措辞）
+
+文案只有这一种写法（`{源名}` = 源名、`{短链}` = 短链）：
+
+```
+「{源名}」用 PPP 播放器一个链接就能装进去：{短链}
+免注册，导入前先校验来源；换播放器也不用重来。
+```
+
+- 两行之间是**换行**（`\n`），中间不得加空行、标点或其它修饰；**不得出现第二种措辞**。
+- 依据：`shareText()`@`src/components/ShareButton.tsx`（旧名，**已被改名取代**，旧名保留留痕——现名 `shareTextFor()`）；
+  现依据 `shareTextFor()` 与 `ShareButton()`@`src/components/ShareButton.tsx`（现已是该逐字文案）。
+
+### 分享模态框（`share-modal`）
+
+- 容器 `data-testid="share-modal"`，`aria-label` 逐字为「分享这个源」。
+- 关闭方式三种，任一即可：**Esc / 点遮罩 / 关闭按钮**（关闭按钮 `data-testid="share-close"`）。
+- 内部结构 = **海报图 + 三个按钮**：
+  - 海报图：`data-testid="share-poster-img"`，`alt` 逐字为「源名的分享海报」（`{源名}` 取实际源名）；
+  - 按钮组（构成属 **Zang 裁定 · 一句话可改**）：复制文案（`data-testid="share-copy-text"`）、
+    保存图片（`data-testid="share-save-img"`）、复制图片（`data-testid="share-copy-img"`）。
+- 依据：以上 testid / 结构 ~~**待实现**~~ **已实现**（原标「待实现」，实现已落盘）——`SharePosterModal()`@`src/components/SharePosterModal.tsx`；
+  模态框样式挂既有 `.modal-backdrop` / `.modal`（`src/app/globals.css`，参照「我的」页充值模态框），
+  另有 `share-` 前缀规则在 `src/app/globals.css` 文件末尾（只记选择器名，不给行号）：
+  `.share-modal`、`.share-modal-head`、`.share-modal-head h3`、`.share-close`、`.share-close:hover`、`.share-poster-img`、`.share-poster-note`。
+
+### 暗色海报（B 构型，1080 × 1350 PNG）
+
+- Kevin 拍板选**暗色海报（B 构型）**（**Kevin 拍板 · 2026-12-26**）：只此一版，不再出浅色 / 其它构型。
+- 逻辑尺寸 **1080 × 1350**，导出 **PNG**。
+- **全部在浏览器端用 Canvas 2D 绘制**（**Zang 裁定 · 一句话可改**）：**服务端不出图、不调任何在线出图服务**。
+  - 依据：~~**待实现**~~ **已实现**（原标「待实现」，实现已落盘）——海报渲染 `renderSharePoster()`@`src/lib/share-poster.ts`
+    （**1080 × 1350**，浏览器端 Canvas 2D）；二维码绘制复用已装的 `qrcode`（`package.json`），但出图仍只发生在浏览器端。
+
+### 海报必含元素（逐字，自上而下）
+
+1. 顶部左：**「PPP · 可插拔载荷协议」**加站点 logo（`/ppp-icon.svg`，**加载失败跳过**、不画占位）；
+   依据：logo 源件 `public/ppp-icon.svg`（单一真源，同 `src/app/layout.tsx` 的 `/ppp-icon.svg` 用法）。
+2. 顶部右：**「love3p.com」**。
+3. 标题 = **源名**（最多 **2 行**，超出**省略号**）。
+4. **成人源**（`rate` 属成人档、`matureFromRate` 为真）画**「仅限成人」**徽标；非成人源不画。
+   依据：`matureFromRate()`@`src/lib/ppp-uri.ts`。
+5. **一句话介绍**（`plainIntro` 结果，最多 **3 行**，为空**不画**）。
+   依据：`plainIntro()`@`src/lib/plain.ts`。
+6. **统计行**（有值才画，「N 条内容」与「每日 +M」用**「 · 」**连接，都无则**不画**）。
+7. **白底圆角二维码方块**（见下节二维码口径）。
+8. 二维码下方**小字**（文案见下节，随二维码分支变化）。
+9. **短链文本**（`shortUrl` **去掉协议头**）。
+10. 底部一行逐字：**「一个链接，把媒体源装进播放器」**。
+
+### 二维码编码目标（Zang 裁定 · 一句话可改）
+
+- **（旧口径 · 已被取代，原句保留留痕，不再执行）** **编码导入地址 `importUri`**；**仅当 `importUri` 长度超过 `QR_MAX_CHARS`（800，源 `src/app/[id]/qr-limit.ts`）时**，
+  退回编码短链 `shortUrl`。
+  **已被 v-next（512 显示态，Kevin 拍板 · 2026-12-26）取代。**
+- **新口径（v-next · 512 显示态，Kevin 拍板 · 2026-12-26）**：分享海报二维码一律编码**「512 显示态」**：
+  - 先调 `compactImportUri()`（`src/lib/ppp-uri.ts`，阈值常量 `SHARE_URI_MAX` = **512**）**从尾部逐条删 `m=` 备用域名**，
+    直到整串**不大于 512**；
+  - **永不删 `src` / `sha256` / `id` 三段**；**不做字符串硬截断，不重新编码**；
+  - 理由：参数顺序固定为 `src` → `m` → `sha256` → `id`，`m` 按声明顺序即优先级，且 `m` 不进 `addressIdentity`
+    （规范 v1.1 第②条：加删 `m` 不改导入身份、不产生第二条源记录、不分裂缓存）。
+  - **仅当压缩后仍大于 `QR_MAX_CHARS`（800）才退回编码短链**（这是最后的扫码可用性硬线）。
+  - **若删光 `m` 仍大于 512**：仍用无镜像版（核心三件套完整），**不回退短链**（**Zang 裁定 · 一句话可改**）。
+- **（旧口径 · 已被取代，原句保留留痕，不再执行）** 二维码下方小字两分支，逐字：
+  - 正常分支（编码 `importUri`）：**「扫码导入到 PPP 播放器」**；
+  - 退回短链分支（编码 `shortUrl`）：**「扫码打开，点「在播放器中打开」」**。
+  **已被 v-next 四分支口径取代**（分支拆分见下）。
+- **新口径：二维码下方小字四分支**，逐字：
+  - `full`：**「扫码导入到 PPP 播放器」**；
+  - `compact` 且 `droppedMirrors` **大于 0**：**「扫码导入到 PPP 播放器（已省略 N 个备用域名）」**（N = 实际删除条数）；
+  - `compact` 且 `droppedMirrors` **为 0**：同上一种写法（**无省略后缀**），即 **「扫码导入到 PPP 播放器」**；
+  - `short`：**「扫码打开，点「在播放器中打开」」**。
+- **不静默**：省略了多少条备用域名**必须在图上告知用户**。
+- 上限与退回依据：`QR_MAX_CHARS`（= 800）与 `shouldRenderQr()`@`src/app/[id]/qr-limit.ts`（上限定值的既有理由注释同文件）。
+- 实现依据（二维码目标项原为「待实现」，现**已实现**、原标保留留痕）：
+  三态 `posterQrTarget()`@`src/lib/share-poster.ts`（`full` / `compact` / `short`）；
+  压缩 `compactImportUri()` 与 `SHARE_URI_MAX`@`src/lib/ppp-uri.ts`；阈值 `QR_MAX_CHARS`@`src/app/[id]/qr-limit.ts`。
+- **实测记录**：已实测线上 6 条 active 源 `importUri` 最长 **372 字符**，均在 800 以内
+  （取样时刻 2026-12-26，来源 `https://love3p.com/api/sources.json`，**6 条均 `droppedMirrors` 为 0**）——即现状下二维码走正常分支。
+  - 合成用例一：**559 字符、带 3 条 `m`** → 丢 2 条得 **469 字符**，且 `src` / `sha256` / `id` 三段仍在；
+  - 合成用例二：**624 字符、无 `m`** → **原样返回、不抛错**。
+
+### 海报纵向布局（底部不重叠，2026-12-26 实测定值）
+
+- 画布 **1080 × 1350**（下文 H = 1350）。
+- 二维码白底方块：**边长 400**，`boxY = H − 616`（方块底 = **1134**）。
+- 二维码下方提示行：最多 **2 行**，**行高 40**；**末行 y = H − 150**，两行时**首行 y = H − 190**。
+- **短链行 y = H − 102**。
+- **标语行 y = H − 60**。
+- **实测无重叠、无裁切**（底部各行互不压字、不被画布裁掉）。
+- 模态框约束：海报图 **`max-height: 56vh`**；模态 **`max-height: 88vh`、可滚动**——避免竖图把按钮顶出视口。
+- 依据：版面数值在 `renderSharePoster()`@`src/lib/share-poster.ts`；
+  模态样式 `.share-poster-img`（`max-height: 56vh`）与 `.share-modal`（`max-height: 88vh`、`overflow-y: auto`）@`src/app/globals.css` 文件末尾。
+
+### 明文硬线不变（沿用 §2.4）
+
+- 导入地址以 **hex 进浏览器**（`hexEncode()` / `hexDecode()`@`src/lib/plain.ts`），**SSR HTML 与 RSC payload 不得含 `ppp://` 明文**——
+  分享海报 / 模态框这条线**不豁免**：海报是客户端 Canvas 产物，`importUri` 只以 hex 形态进组件 props。
+- 依据：同 §2.4（`hexEncode` / `hexDecode`@`src/lib/plain.ts`）。
+
+### 失败面（不得进死胡同）
+
+- **海报生成失败**：模态框显示逐字文案**「海报生成失败，可直接复制文案分享」**，
+  **禁用**「保存图片」与「复制图片」两个按钮，**复制文案仍可用**——分享动作始终有一条活路。
+- **复制图片**在不支持的环境（如部分浏览器 / 非安全上下文）：toast 逐字**「复制图片失败，请长按图片保存」**。
+- **保存图片文件名**：`ppp-share-` + `sourceId` + `.png`。
+- 依据：失败面 ~~**待实现**~~ **已实现**（原标「待实现」，实现已落盘）——`SharePosterModal()`@`src/components/SharePosterModal.tsx`
+  （`error` 态文案与两按钮 `disabled`、文件名 `ppp-share-${sourceId}.png`、复制图片失败 toast 均在该文件）；toast 走 `notify()`@`src/components/Toast.tsx`（error 态）。
+
+### 归属标注
+
+| 条目 | 归属 |
+|---|---|
+| 风格选择（暗色海报 B 构型） | **Kevin 拍板 · 2026-12-26** |
+| 点击同时复制并开模态框（复制先发起） | **Kevin 拍板 · 2026-12-26** |
+| 二维码编码目标与上限退回（`importUri` / 800 / 短链退回；其中「编码目标」一条已被 v-next（512 显示态）取代，原句留痕） | **Zang 裁定 · 一句话可改** |
+| 客户端 Canvas 2D 渲染（服务端不出图） | **Zang 裁定 · 一句话可改** |
+| 模态框按钮组构成（复制文案 / 保存图片 / 复制图片） | **Zang 裁定 · 一句话可改** |
+| 512 显示态（丢尾部 `m`、保留核心） | **Kevin 拍板 · 2026-12-26** |
+| 无 `m` 可删时保核心、>800 才退短链 | **Zang 裁定 · 一句话可改** |

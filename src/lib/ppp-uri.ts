@@ -37,6 +37,47 @@ const IPV6_LITERAL_RE = /^\[[0-9A-Fa-f:.]+\]$/;
 const HEX64_RE = /^[0-9a-f]{64}$/;
 /** 生成侧硬线（规范 §3.8）：编码后整串 >2048 不得输出（为二维码预留）。 */
 export const IMPORT_URI_MAX = 2048;
+
+/** 分享海报二维码「显示态」上限（字符）：整串超过就从尾部丢 `m=` 备用域名压缩。 */
+export const SHARE_URI_MAX = 512;
+
+/**
+ * 分享二维码的**显示态**压缩：把导入地址尾部的 `m=` 备用域名逐条丢掉，
+ * 直到整串长度不大于 `limit`（默认 `SHARE_URI_MAX` = 512）。
+ *
+ * 口径（Kevin 2026-12-26 裁定）：ppp 导入地址参数顺序固定 `src` → `m` → `sha256` → `id`，
+ * `m` 按声明顺序即优先级（越靠前越优先），且 `m` 不进 addressIdentity —— 加删 `m`
+ * 不改身份、不产生第二条源记录。因此只允许**从尾部**逐条删 `m=`，绝不碰
+ * `src` / `sha256` / `id`，不重编码、不改写任何段的内容；删到没有 `m=` 为止，
+ * 此时长度可能仍超限，但一个核心参数不少（不要抛错，返回当前能拼出的版本）。
+ *
+ * **不静默**：调用方必须把 `droppedMirrors`（被丢弃的备用域名条数）告知用户。
+ *
+ * 纯函数、无 import，客户端可用。禁止字符串硬截断。
+ */
+export function compactImportUri(
+  uri: string,
+  limit: number = SHARE_URI_MAX
+): { uri: string; droppedMirrors: number } {
+  if (uri.length <= limit) return { uri, droppedMirrors: 0 };
+  const parts = uri.split('&');
+  let droppedMirrors = 0;
+  for (;;) {
+    if (parts.join('&').length <= limit) break;
+    // 找到数组里最后一个 `m=` 段（尾部优先：m 的声明顺序即优先级，越靠前越优先）。
+    let last = -1;
+    for (let i = parts.length - 1; i >= 0; i -= 1) {
+      if (parts[i].startsWith('m=')) {
+        last = i;
+        break;
+      }
+    }
+    if (last < 0) break; // 已无 m= 段：停（长度可能仍大于 limit，但 src / sha256 / id 一个不少）
+    parts.splice(last, 1);
+    droppedMirrors += 1;
+  }
+  return { uri: parts.join('&'), droppedMirrors };
+}
 /** v1.2 `sourceId`（§0.1 / §3.2）：8 位小写字母 + 数字、无前缀（v1.1 旧形态已整列回填作废）。 */
 const SOURCE_ID_RE = /^[a-z0-9]{8}$/;
 

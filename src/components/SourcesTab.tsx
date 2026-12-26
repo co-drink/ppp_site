@@ -119,6 +119,7 @@ export default async function SourcesTab() {
         // 实际接入的镜像（可能被退掉几条）——加号按钮的「已有 N 个」与下一档价格按它算
         const activeMirrors = built?.mirrors ?? [];
         const intro = plainIntro(s.description);
+        const statRow = statsById.get(s.id) ?? null;
         // 备用域名入口 = 导入地址末尾的圆形 i 按钮（对所有人可见，列表是公开信息；
         // 添加需登录、移除限发布者/管理员）。价格 = 下一条的斐波那契档。
         const nextMirrorFee = mirrorFee(activeMirrors.length + 1);
@@ -195,6 +196,10 @@ export default async function SourcesTab() {
                   <ShareButton
                     sourceName={s.name}
                     shortUrl={`https://love3p.com/${s.source_id}`}
+                    code={hexEncode(importUri)}
+                    intro={intro}
+                    mature={matureFromRate(rate)}
+                    stats={statRow ? { items: statRow.items, dailyNew: statRow.dailyNew } : null}
                   />
                 </>
               ) : (
